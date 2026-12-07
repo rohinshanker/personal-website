@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the public `/modeling/` portfolio route, the shoot data it shares with Home, and Home's two new-tab entry points to it.
 - Scope: `modeling/index.html`, `modeling/style.css`, `modeling/script.js`, `scripts/home/modeling-portfolio.js`, the Home Modeling window and its pinned row, the `modeling-portfolio-alert` random event, the matching pinned Substack row in Writing, release packaging, and the sitemap.
-- Last verified: 2026-11-14
+- Last verified: 2026-12-07
 
 ## Data contract
 
@@ -28,7 +28,8 @@
 - Opening the Modeling window shows no prompt. Its selector list starts with a hand-written pinned row above the `BEGIN generated modeling selector rows` marker, so regeneration never moves it: an `<a class="selector-item selector-item--link">` to `/modeling/` with `target="_blank"` and `rel="noopener noreferrer"`, the Modeling icon (`accessibility_window_objs.ico`), the title `Modeling Portfolio Site`, and no date. It has no `data-view`, never becomes active, and leaves the current shoot selected.
 - `resetWindowToFirstTab` in `scripts/home/core/windows.js` selects the first `.selector-item[data-view]`, so every open lands on the newest published shoot. A view-less link row is skipped by selection and by hidden-panel prewarming.
 - Writing pins Substack the same way: a link row to `https://rohins.substack.com/` first, no Substack panel, and Structural Bioinformatics as the default view.
-- The `modeling-portfolio-alert` random event (`scripts/home/events/prompts.js`, interactive) shows `#modeling-portfolio-alert-window`, a `random-alert-window` titled System Alert with a title-bar Close, the Modeling icon, `Check out my modeling portfolio!`, and a Sure! `.button-link` anchor to `/modeling/` in a new tab. Sure! follows the link and dismisses the alert; Close dismisses it. Both links are real anchors, so no pop-up blocker handling is needed.
+- The `modeling-portfolio-alert` random event (`scripts/home/events/prompts.js`, interactive) shows `#modeling-portfolio-alert-window`, a `random-alert-window` titled System Alert with a title-bar Close, the Modeling icon, `Check out my modeling portfolio!`, and a gold-glowing Sure! anchor (`button-link button-link--gold-glow`, like the Projects open-site buttons) to `/modeling/` in a new tab. Sure! follows the link and dismisses the alert; Close dismisses it. Both links are real anchors, so no pop-up blocker handling is needed.
+- The `.button-link`, gold-glow and `gold-button-halo` rules live in `styles/home/base.css`, not `portfolio.css`: the Administrator event preview renders in a shadow root that loads only `style.css`, `base.css` and `random-events.css`, so a button style defined elsewhere shows there as a plain underlined link. The links spec checks Sure!'s look both live and in the preview.
 - `NEW_TAB_LAUNCH_PROMPTS` now holds only the Video Editor prompt.
 
 ## Verification

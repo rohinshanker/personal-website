@@ -4,8 +4,9 @@
  * The Modeling window opens straight onto its newest shoot under a pinned
  * "Modeling Portfolio Site" row that is a plain new-tab link, never a view.
  * The `modeling-portfolio-alert` random event offers the same route through
- * a Sure! link beside a Close control. These cases render both at every review
- * viewport and follow each link into a real popup.
+ * a gold-glowing Sure! link beside a Close control. These cases render both at
+ * every review viewport, follow each link into a real popup, and check that the
+ * Administrator preview draws Sure! the same way Home does.
  */
 
 import { expect, test } from "./deterministic.mjs";
@@ -59,6 +60,26 @@ const forceModelingAlert = async (page) => {
   await settleRender(page);
   return win;
 };
+
+/** How Sure! is drawn: a raised button with the gold outline and pulsing halo. */
+const readSureLook = (sure) =>
+  sure.evaluate((link) => {
+    const style = getComputedStyle(link);
+    const halo = getComputedStyle(link, "::after");
+    return {
+      underlined: style.textDecorationLine.includes("underline"),
+      goldOutline: style.boxShadow.includes("rgba(214, 170, 46, 0.9)"),
+      haloAnimation: halo.animationName,
+      haloContent: halo.content,
+    };
+  });
+
+const GOLD_SURE_LOOK = Object.freeze({
+  underlined: false,
+  goldOutline: true,
+  haloAnimation: "gold-button-halo",
+  haloContent: '""',
+});
 
 const expectDecoded = (image) =>
   expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
@@ -177,6 +198,8 @@ test("the Modeling portfolio alert renders its logo, message, Sure! and Close at
       await expect(sure).toHaveAttribute("href", "/modeling/");
       await expect(sure).toHaveAttribute("target", "_blank");
       await expect(sure).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(sure).toHaveClass("button-link button-link--gold-glow");
+      expect(await readSureLook(sure)).toEqual(GOLD_SURE_LOOK);
       const close = win.getByRole("button", { name: "Close" });
       await expect(close).toBeVisible();
       await expect(win.locator(".window-body").getByRole("button")).toHaveCount(0);
@@ -226,4 +249,53 @@ test("Sure! opens /modeling/ in a detached new tab and dismisses the alert", asy
 
   // The event can fire again once dismissed.
   await forceModelingAlert(page);
+});
+
+test("the Administrator preview draws the alert's Sure! as the same gold button", async ({
+  page,
+}) => {
+  await page.setViewportSize(REVIEW_VIEWPORT.desktop);
+  await page.addInitScript(
+    ({ profile, proof }) => {
+      const initializedKey = "modeling-links-playwright-initialized";
+      if (sessionStorage.getItem(initializedKey) !== "true") {
+        localStorage.clear();
+        sessionStorage.clear();
+        sessionStorage.setItem(initializedKey, "true");
+        localStorage.setItem("personalSitePlayerProfileV1", JSON.stringify(profile));
+        sessionStorage.setItem(
+          "personalSiteAdministratorProofV1",
+          JSON.stringify({ proof, expiresAt: new Date(Date.now() + 60 * 60_000).toISOString() }),
+        );
+      }
+      Math.random = () => 0.999999;
+    },
+    {
+      profile: {
+        id: "player-rohin-neko",
+        name: "rohin ^.^",
+        icon: "assets/neko-assets/sprites/yawn1.png",
+        rerollCount: 0,
+      },
+      proof: `${"a".repeat(32)}.${"b".repeat(32)}`,
+    },
+  );
+  await page.goto("/home.html", { waitUntil: "load" });
+  const aboutClose = page.locator('#about-window [data-close="about"]');
+  if (await aboutClose.isVisible()) await aboutClose.click();
+
+  await page.locator('.taskbar-icon[data-app="admin-controls"]').click();
+  const admin = page.locator("#admin-controls-window");
+  await expect(admin).toBeVisible();
+  await page.locator('[data-admin-tab="events"]').click();
+  await page.locator("#admin-event-list").selectOption("modeling-portfolio-alert");
+
+  const preview = page.locator(
+    '#admin-event-preview [data-admin-event-preview-window="modeling-portfolio-alert"]',
+  );
+  await expect(preview).toBeVisible();
+  const sure = preview.locator("#modeling-portfolio-alert-sure");
+  await expect(sure).toHaveText("Sure!");
+  // The preview's shadow root loads its stylesheets asynchronously.
+  await expect.poll(() => readSureLook(sure)).toEqual(GOLD_SURE_LOOK);
 });

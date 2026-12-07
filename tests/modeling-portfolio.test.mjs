@@ -369,6 +369,7 @@ test("the Modeling portfolio random event offers a Sure! new-tab link and a Clos
   assert.match(sure[0], /href="\/modeling\/"/);
   assert.match(sure[0], /target="_blank"/);
   assert.match(sure[0], /rel="noopener noreferrer"/);
+  assert.match(sure[0], /class="button-link button-link--gold-glow"/, "Sure! glows gold");
   assert.equal((section.match(/<(?:button|a)\b/g) || []).length, 2, "only Close and Sure!");
 
   const registration = prompts.slice(prompts.indexOf('id: "modeling-portfolio-alert"'));
@@ -391,6 +392,28 @@ test("the Modeling portfolio random event offers a Sure! new-tab link and a Clos
   assert.match(
     prompts,
     /registerRandomEventWindows\(\(\) => \[[\s\S]*?modelingPortfolioAlertWindow,[\s\S]*?\]\)/,
+  );
+});
+
+test("the button-link styles live in base.css, which the Admin event preview loads", async () => {
+  const [base, portfolio, admin] = await Promise.all([
+    read("styles/home/base.css"),
+    read("styles/home/portfolio.css"),
+    read("scripts/home/admin-controls.js"),
+  ]);
+  for (const rule of [
+    ".button-link {",
+    ".button-link--gold-glow {",
+    ".button-link--gold-glow::after {",
+    ".button-link:active {",
+    "@keyframes gold-button-halo {",
+  ]) {
+    assert.equal(base.split(rule).length - 1, 1, `base.css defines ${rule} once`);
+    assert.ok(!portfolio.includes(rule), `portfolio.css does not redefine ${rule}`);
+  }
+  assert.match(
+    admin,
+    /const EVENT_PREVIEW_STYLESHEETS = Object\.freeze\(\[[^\]]*"styles\/home\/base\.css\?v=/,
   );
 });
 
