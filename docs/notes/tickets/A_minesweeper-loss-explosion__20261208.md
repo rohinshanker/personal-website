@@ -1,12 +1,21 @@
-# O_minesweeper-loss-explosion__20261208 — Open
+# A_minesweeper-loss-explosion__20261208 — Active
 
 - Scope: Occasionally, losing at Minesweeper blows the app up: a sped-up explosion plays, the tiles fly everywhere and a hole is left in the window that shows what is behind it. Clicking the smiley face snaps the scattered pieces back in, like Solitaire's completion animation, and starts a new game.
-- Status: open
+- Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-08
-- Current State: Not started. Specified by the owner on 2026-12-08; the open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-09
+- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `agent/random-events-minesweeper`. Nothing is on `main`, the event itself is not implemented, and the seven open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: Node tests for the trigger chance, the scatter plan and the unchanged game result; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that forces the explosion, samples the hole with `document.elementFromPoint()`, clicks the face where it sits, checks every piece returns to its exact slot, and covers every other way out (difficulty change, closing the window, dragging it, resizing) under both motion preferences; `node scripts/update-game-integrity.mjs --check`; the Minesweeper and shared-game suites; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable contract (trigger, scatter, hole, snap-back, guards) into a validation document, then delete this ticket and its queue row.
+
+## Draft round (2026-12-09)
+
+Agent-started record; the owner asked for drafts and has not read this section.
+
+- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 031bc79c (Codex Sol 6.1), test port 4402.
+- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
+- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
+- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
 
 ## Owner review gate
 

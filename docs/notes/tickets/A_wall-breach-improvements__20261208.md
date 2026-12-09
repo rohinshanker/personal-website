@@ -1,12 +1,21 @@
-# O_wall-breach-improvements__20261208 — Open
+# A_wall-breach-improvements__20261208 — Active
 
 - Scope: Improve the Attack on Titan random event (`wall-breach`): its build-up, the breach itself and its alert window.
-- Status: open
+- Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-08
-- Current State: Not started. The owner asked on 2026-12-08 to improve this event and did not say how; the direction below is an agent's proposal awaiting the owner's choice. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-09
+- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `agent/random-events-wall-breach`. Nothing is on `main`, the event itself is not implemented, and the three open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+
+## Draft round (2026-12-09)
+
+Agent-started record; the owner asked for drafts and has not read this section.
+
+- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 0924f5af (Codex Sol 6.1), test port 4403.
+- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
+- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
+- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
 
 ## Owner review gate
 

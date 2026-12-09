@@ -1,12 +1,21 @@
-# O_wikipedia-donation-alert__20261208 — Open
+# A_wikipedia-donation-alert__20261208 — Active
 
 - Scope: A random event with a link that opens Wikipedia's donation page.
-- Status: open
+- Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-08
-- Current State: Not started. The owner asked for the event on 2026-12-08 and gave no copy or look; those are open below. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-09
+- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wikipedia-donation/` on local branch `agent/random-events-wikipedia`. Nothing is on `main`, the event itself is not implemented, and the four open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: `node --test tests/managed-random-event-windows.test.mjs tests/random-event-cooldown.test.mjs tests/gears-nest.test.mjs`; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that checks the link's `href`, `target` and `rel`, that following it dismisses the alert, focus handling, Escape and the close button, under both motion preferences, plus an axe scan; the Administrator preview and direct trigger; `node scripts/update-game-integrity.mjs --check`; the full gates in `docs/validation/site-quality-gates.md`; a manual check that the donation URL resolves; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. If the link pattern is reused, record it in `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+
+## Draft round (2026-12-09)
+
+Agent-started record; the owner asked for drafts and has not read this section.
+
+- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 5c312746 (Codex Sol 6.1), test port 4404.
+- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
+- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
+- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
 
 ## Owner review gate
 
