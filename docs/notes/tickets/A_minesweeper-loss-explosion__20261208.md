@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-09
-- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `agent/random-events-minesweeper`. Nothing is on `main`, the event itself is not implemented, and the seven open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: Drafts are ready for the owner's review (built 2026-12-09 at the owner's request): two versions that play on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `random-events/integration`. Nothing is on `main`, the event itself is not implemented, and the seven open decisions below stay open until the owner has looked. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: Node tests for the trigger chance, the scatter plan and the unchanged game result; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that forces the explosion, samples the hole with `document.elementFromPoint()`, clicks the face where it sits, checks every piece returns to its exact slot, and covers every other way out (difficulty change, closing the window, dragging it, resizing) under both motion preferences; `node scripts/update-game-integrity.mjs --check`; the Minesweeper and shared-game suites; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable contract (trigger, scatter, hole, snap-back, guards) into a validation document, then delete this ticket and its queue row.
 
@@ -12,10 +12,12 @@
 
 Agent-started record; the owner asked for drafts and has not read this section.
 
-- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 031bc79c (Codex Sol 6.1), test port 4402.
-- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
-- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
-- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
+- Where: local branch `random-events/integration` at `28aa2c1`: `main` `eb723a2` plus the drafts and their review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
+- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that branch and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`. The owner asked for the localhost to be opened when they ask, so no server is left running.
+- Versions: `minesweeper-explosion-a` "Desktop scatter": only the tiles fly, and they rest across the desktop; the face and the frame stay. `minesweeper-explosion-b` "Taskbar wreckage": tiles, counters and the real face tumble into a pile above the taskbar, and the face resets the game from where it lies. In both, the hole is cut with a clip-path so the pointer passes through it, the "you lose" banner is hidden while exploded, the explosion is the site's `pixel-explosion.gif` played 2.5× faster, and there is no blast sound (Solitaire's impact plays on each returning row).
+- Each version's gallery card lists its answer to every open decision below, so the owner can decide by looking.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-minesweeper-explosion.spec.mjs` (20 tests) passes on that commit, and the coordinator rendered every version at 375×812 and 1280×800 and read the frames.
+- Left open by the round: every loss explodes in the draft; one in six is only proposed (decision 1). The draft loses a real local game through the normal engine and records no result, so the production guards on statistics, the verified session and the leaderboard are not exercised. How the faster explosion ships (a re-encode or a sprite sheet) and the Administrator control are not built.
 
 ## Owner review gate
 

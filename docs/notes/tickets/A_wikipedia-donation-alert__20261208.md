@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-09
-- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wikipedia-donation/` on local branch `agent/random-events-wikipedia`. Nothing is on `main`, the event itself is not implemented, and the four open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: Drafts are ready for the owner's review (built 2026-12-09 at the owner's request): three versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wikipedia-donation/` on local branch `random-events/integration`. Nothing is on `main`, the event itself is not implemented, and the four open decisions below stay open until the owner has looked. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: `node --test tests/managed-random-event-windows.test.mjs tests/random-event-cooldown.test.mjs tests/gears-nest.test.mjs`; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that checks the link's `href`, `target` and `rel`, that following it dismisses the alert, focus handling, Escape and the close button, under both motion preferences, plus an axe scan; the Administrator preview and direct trigger; `node scripts/update-game-integrity.mjs --check`; the full gates in `docs/validation/site-quality-gates.md`; a manual check that the donation URL resolves; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. If the link pattern is reused, record it in `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
 
@@ -12,10 +12,12 @@
 
 Agent-started record; the owner asked for drafts and has not read this section.
 
-- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 5c312746 (Codex Sol 6.1), test port 4404.
-- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
-- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
-- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
+- Where: local branch `random-events/integration` at `28aa2c1`: `main` `eb723a2` plus the drafts and their review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
+- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that branch and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`. The owner asked for the localhost to be opened when they ask, so no server is left running.
+- Versions: `wikipedia-donation-a` "Plain system alert", `wikipedia-donation-b` "Desktop appeal banner" and `wikipedia-donation-c` "One last reminder", where Maybe later brings the alert back once after 12 seconds. Each has a real link to `https://donate.wikimedia.org/` that opens a new tab with `noopener noreferrer` and no tracking parameters, and each uses text only.
+- Each version's gallery card lists its answer to every open decision below, so the owner can decide by looking.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-wikipedia-donation.spec.mjs` (18 tests) passes on that commit, and the coordinator rendered every version at 375×812 and 1280×800 and read the frames.
+- Left open by the round: the donation address is still the agent's assumption, and the tests answer it with a local stand-in page, so the real page was never opened. No Wikipedia logo or wordmark is used (decision 3). The production trigger and frequency are not built (decision 4).
 
 ## Owner review gate
 

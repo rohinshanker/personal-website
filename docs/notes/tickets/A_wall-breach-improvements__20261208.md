@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-09
-- Current State: Drafts for the owner's review are being built (started 2026-12-09 at the owner's request): reviewable versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `agent/random-events-wall-breach`. Nothing is on `main`, the event itself is not implemented, and the three open decisions below are unanswered. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: Drafts are ready for the owner's review (built 2026-12-09 at the owner's request): three versions that play on the real Home page, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main`, the event itself is not implemented, and the three open decisions below stay open until the owner has looked. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
 
@@ -12,10 +12,12 @@
 
 Agent-started record; the owner asked for drafts and has not read this section.
 
-- Coordinator: Paseo agent `0ee19e8a` (workspace "Create open tickets for new random events"). Writer: Paseo agent 0924f5af (Codex Sol 6.1), test port 4403.
-- Baseline `random-events/baseline` (`8e8691a`): `main` `eb723a2` plus the review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Local branches only; nothing is pushed.
-- Each version answers this ticket's open decisions differently and lists its answers on its gallery card, so the owner can decide by looking.
-- Draft art is original stand-in art with swap-in slots. No game, show or site art is copied.
+- Where: local branch `random-events/integration` at `28aa2c1`: `main` `eb723a2` plus the drafts and their review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
+- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that branch and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`. The owner asked for the localhost to be opened when they ask, so no server is left running.
+- Versions: `wall-breach-current` "Current, for comparison": the live event, unchanged. `wall-breach-a` "Footsteps and breach": four footsteps that speed up and strengthen, dust, a jagged breach, then an alert with two buttons. `wall-breach-b` "Something at the wall": the same build-up, a large anonymous shadow at the broken wall, and a choice between sending the Neko crew to posts on the desktop and retreating. None has sound.
+- Each version's gallery card lists its answer to every open decision below, so the owner can decide by looking.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-wall-breach.spec.mjs` (32 tests) passes on that commit, and the coordinator rendered every version at 375×812 and 1280×800 and read the frames.
+- Left open by the round: the wall and the shadow are original stand-ins and no show art was added (decision 3). The two improved versions only guess at what is wrong today (decision 2). The comparison version keeps the live timing of about 5.3 s, and Stop waits for it to finish.
 
 ## Owner review gate
 
@@ -46,7 +48,7 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 ## Constraints
 
 - If anything on the desktop is knocked loose, it stays clickable and hoverable while displaced (the owner's rule for this batch).
-- The earthquake ticket (`O_earthquake-event__20261208`) also shakes the screen. The two events must read differently; share the shake code, not the look.
+- The earthquake ticket (`A_earthquake-event__20261208`) also shakes the screen. The two events must read differently; share the shake code, not the look.
 - Cap the white flash and give the shake a reduced-motion form.
 - Registration, binding, cache tokens and the Administrator preview follow `docs/validation/random-event-windows.md`; changing `prompts.js` or `random-events.css` requires the token bumps and integrity regeneration described there.
 
