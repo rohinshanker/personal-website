@@ -283,7 +283,7 @@ test("Home derives its modeling galleries from the shared data instead of duplic
 const homeModelingWindow = (home) =>
   home.slice(home.indexOf('data-app-window="modeling"'), home.indexOf('data-app-window="mec-pdf"'));
 
-test("Home pins a new-tab Modeling Portfolio Site row above the shoots and opens on the newest shoot", async () => {
+test("Home pins an underlined Modeling Portfolio view above the shoots and opens on the newest shoot", async () => {
   const [home, portfolio] = await Promise.all([read("home.html"), loadPortfolio()]);
   const modelingWindow = homeModelingWindow(home);
   const list = modelingWindow.slice(
@@ -297,33 +297,75 @@ test("Home pins a new-tab Modeling Portfolio Site row above the shoots and opens
     list.indexOf(pinned) < list.indexOf("<!-- BEGIN generated modeling selector rows"),
     "the pinned row sits outside the generated block, so regeneration keeps it first",
   );
-  assert.match(pinned, /^\s*<a\b/, "the pinned row is a link, not a view button");
-  assert.match(pinned, /class="selector-item selector-item--link"/);
-  assert.match(pinned, /href="\/modeling\/"/);
-  assert.match(pinned, /target="_blank"/);
-  assert.match(pinned, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(pinned, /data-view=/);
+  assert.match(
+    pinned,
+    /^\s*<button class="selector-item selector-item--pinned" type="button" data-view="pinned-modeling-portfolio">/,
+    "the pinned row is a view button, never the active one",
+  );
   assert.match(
     pinned,
     /<img class="selector-thumb" data-src="assets\/app-icons\/ico\/accessibility_window_objs\.ico" alt="" \/>/,
   );
-  assert.match(pinned, /<span class="selector-title">Modeling Portfolio Site<\/span>/);
-  assert.doesNotMatch(pinned, /selector-desc/, "the pinned row carries no date");
-
+  assert.match(pinned, /<span class="selector-title">Modeling Portfolio<\/span>/);
+  assert.match(pinned, /<span class="selector-desc">Full Portfolio<\/span>/);
   assert.equal(
-    rows.filter((row) => row.includes("selector-item--link")).length,
+    rows.filter((row) => row.includes("selector-item--pinned")).length,
     1,
     "only one pinned row",
   );
+
+  const viewer = modelingWindow.slice(modelingWindow.indexOf('class="viewer-panel"'));
+  const panelStart = viewer.indexOf(
+    '<div class="viewer-content is-hidden" data-view="pinned-modeling-portfolio">',
+  );
+  assert.notEqual(panelStart, -1, "the pinned view has a hidden panel");
+  assert.ok(
+    panelStart < viewer.indexOf("<!-- BEGIN generated modeling viewer panels"),
+    "the pinned panel sits outside the generated block",
+  );
+  const panel = viewer.slice(
+    panelStart,
+    viewer.indexOf("<!-- BEGIN generated modeling viewer panels"),
+  );
+  assert.match(
+    panel,
+    /class="pinned-view-logo"\s+data-src="assets\/app-icons\/ico\/accessibility_window_objs\.ico"\s+width="64"\s+height="64"\s+alt=""/,
+  );
+  assert.match(panel, /<h3>Modeling Portfolio<\/h3>/);
+  const links = Array.from(panel.matchAll(/<a\b([^>]*)>\s*([^<]*?)\s*<\/a>/g));
+  assert.equal(links.length, 1, "one button in the pinned panel");
+  const [, attributes, label] = links[0];
+  assert.equal(label, "Open in separate tab");
+  assert.match(attributes, /class="button-link button-link--gold-glow"/, "the button glows gold");
+  assert.match(attributes, /href="\/modeling\/"/);
+  assert.match(attributes, /target="_blank"/);
+  assert.match(attributes, /rel="noopener noreferrer"/);
+
   const firstShoot = portfolio.shoots.find((shoot) => shoot.files.length).id;
   assert.match(
     rows[1],
     new RegExp(`class="selector-item is-active" type="button" data-view="${firstShoot}"`),
   );
   assert.equal((modelingWindow.match(/selector-item[^"]*is-active/g) || []).length, 1);
+  assert.match(
+    modelingWindow,
+    new RegExp(`<div class="viewer-content" data-view="${firstShoot}">`),
+  );
 });
 
-test("Opening Modeling shows no prompt; the first tab skips pinned link rows", async () => {
+test("pinned selector titles are underlined and pinned panels show a 64px logo", async () => {
+  const css = await read("styles/home/portfolio.css");
+  assert.match(
+    css,
+    /\.selector-item--pinned \.selector-title \{\s*text-decoration: underline;\s*\}/,
+  );
+  assert.match(
+    css,
+    /\.pinned-view-logo \{[^}]*height: 64px;[^}]*image-rendering: pixelated;[^}]*width: 64px;/,
+  );
+});
+
+test("Opening Modeling shows no prompt; the first tab skips pinned rows", async () => {
   const [home, windows] = await Promise.all([read("home.html"), readHomeScriptText("windows")]);
   assert.doesNotMatch(home, /modeling-launch/);
   assert.match(home, /class="desktop-icon" data-app="modeling"/);
@@ -331,7 +373,7 @@ test("Opening Modeling shows no prompt; the first tab skips pinned link rows", a
   assert.doesNotMatch(windows, /modeling-launch|openModelingLaunchPrompt|MODELING_LAUNCH/);
   assert.match(
     windows,
-    /const resetWindowToFirstTab = \(win\) => \{[\s\S]*?win\.querySelector\("\.selector-item\[data-view\]"\)/,
+    /const resetWindowToFirstTab = \(win\) => \{[\s\S]*?win\.querySelector\("\.selector-item\[data-view\]:not\(\.selector-item--pinned\)"\)/,
   );
 });
 

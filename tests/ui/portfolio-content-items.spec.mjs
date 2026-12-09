@@ -1,7 +1,7 @@
 // The newest Projects items render as the default views and their carousels
 // step through every figure with real images; Writing opens on Structural
-// Bioinformatics under a pinned Substack row that opens a new tab; nothing
-// overflows at the four review viewports.
+// Bioinformatics under an underlined, pinned Substack row whose view opens
+// Substack in a new tab; nothing overflows at the four review viewports.
 
 import { expect, test } from "./deterministic.mjs";
 import { openApp } from "./helpers/rendered-site.mjs";
@@ -99,26 +99,56 @@ for (const viewport of viewports) {
     await expect(writing.locator(`.viewer-content${bioinformatics}`)).toBeVisible();
     await expect(writing.locator(".selector-item.is-active")).toHaveCount(1);
 
-    const substack = writing.locator(".selector-list > li").first().getByRole("link", {
+    const substackRow = writing.locator(".selector-list > li").first().getByRole("button", {
       name: "Substack Latest publications.",
     });
-    await expect(substack).toHaveAttribute("href", "https://rohins.substack.com/");
-    await expect(substack).toHaveAttribute("target", "_blank");
-    await expect(substack).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(substack).not.toHaveClass(/is-active/);
-    const icon = substack.locator(".selector-thumb");
+    await expect(substackRow).toHaveClass(/selector-item--pinned/);
+    await expect(substackRow).not.toHaveClass(/is-active/);
+    expect(
+      await substackRow.evaluate(
+        (row) => getComputedStyle(row.querySelector(".selector-title")).textDecorationLine,
+      ),
+    ).toBe("underline");
+    const icon = substackRow.locator(".selector-thumb");
     await expect
       .poll(() => icon.evaluate((img) => img.complete && img.naturalWidth))
       .toBeGreaterThan(0);
 
+    await substackRow.click();
+    const substackPanel = writing.locator('.viewer-content[data-view="writing-substack"]');
+    await expect(substackPanel).toBeVisible();
+    await expect(writing.locator(`.viewer-content${bioinformatics}`)).toBeHidden();
+    await expect(substackRow).toHaveClass(/is-active/);
+    const logo = substackPanel.locator(".pinned-view-logo");
+    await expect
+      .poll(() => logo.evaluate((img) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+    const openSubstack = substackPanel.getByRole("link", { name: "Open Substack" });
+    await expect(openSubstack).toHaveClass("button-link button-link--gold-glow");
+    await expect(openSubstack).toHaveAttribute("target", "_blank");
+    await expect(openSubstack).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(substackPanel.getByRole("link", { name: "Subscribe" })).toHaveAttribute(
+      "href",
+      "https://rohins.substack.com/subscribe",
+    );
+    await expectContained(writing, "writing-substack");
+
     const popupPromise = page.waitForEvent("popup");
-    await substack.click();
+    await openSubstack.click();
     const popup = await popupPromise;
     await popup.waitForLoadState("domcontentloaded");
     expect(popup.url()).toBe("https://rohins.substack.com/");
     expect(await popup.evaluate(() => window.opener)).toBeNull();
     await popup.close();
+    await expect(substackPanel).toBeVisible();
+
+    // Reopening Writing resets to Structural Bioinformatics, never to the pinned view.
+    await writing.getByRole("button", { name: "Close" }).click();
+    await expect(writing).toBeHidden();
+    await openApp(page, "taskmgr");
     await expect(writing.locator(`.selector-item${bioinformatics}`)).toHaveClass(/is-active/);
+    await expect(writing.locator(`.viewer-content${bioinformatics}`)).toBeVisible();
+    await expect(substackPanel).toBeHidden();
     await expectContained(writing, "writing-structural-bioinformatics");
   });
 }

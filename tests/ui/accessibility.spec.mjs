@@ -185,7 +185,7 @@ test.describe("modeling portfolio route accessibility", () => {
     const modeling = page.locator('[data-app-window="modeling"]');
     await expect(modeling).toBeVisible();
     await expect(modeling).not.toHaveClass(/is-opening/);
-    await expect(modeling.locator(".selector-item--link")).toBeVisible();
+    await expect(modeling.locator(".selector-item--pinned")).toBeVisible();
     await settleRender(page);
     expect(await scanForViolations(page, testInfo, "home-modeling")).toEqual([]);
 

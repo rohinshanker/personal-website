@@ -231,7 +231,7 @@ for (const viewport of viewports) {
     await page.locator('.desktop-icon[data-app="modeling"]').evaluate((button) => button.click());
     const modelingWindow = page.locator('[data-app-window="modeling"]');
     await expectDecodedImages(
-      modelingWindow.locator(".selector-item--link"),
+      modelingWindow.locator(".selector-item--pinned"),
       "modeling pinned row",
     );
     await modelingWindow.locator('[data-close="modeling"]').click();

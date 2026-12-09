@@ -113,10 +113,10 @@
     <link rel="stylesheet" href="styles/home/apps/snake.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/apps/sudoku.css?v=sudoku-mobile-actions-20260928" />
     <!-- The Sudoku generator runs in a worker; main.js reads its versioned URL from here. -->
-    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" as="worker" />
+    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" as="worker" />
     <link rel="stylesheet" href="styles/home/apps/game-stats.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/apps/life-counter.css?v=html-semantics-20260927" />
-    <link rel="stylesheet" href="styles/home/portfolio.css?v=gold-sure-20261207" />
+    <link rel="stylesheet" href="styles/home/portfolio.css?v=pinned-views-20261209" />
     <link rel="stylesheet" href="styles/home/study-resources.css?v=study-row-hover-20261001" />
     <link rel="stylesheet" href="styles/home/cursors.css?v=asset-paths-20261018" />
     <script
@@ -124,7 +124,7 @@
       defer
     ></script>
     <script
-      src="scripts/home/core/resources.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02"
+      src="scripts/home/core/resources.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4"
       defer
     ></script>
   </head>
@@ -1272,18 +1272,13 @@
           <div class="selector-panel">
             <ul class="selector-list">
               <li>
-                <a
-                  class="selector-item selector-item--link"
-                  href="https://rohins.substack.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <button class="selector-item selector-item--pinned" type="button" data-view="writing-substack">
                   <img class="selector-thumb" data-src="assets/app-icons/ico/newspaper.ico" alt="" />
                   <span>
                     <span class="selector-title">Substack</span>
                     <span class="selector-desc">Latest publications.</span>
                   </span>
-                </a>
+                </button>
               </li>
               <li>
                 <button class="selector-item is-active" type="button" data-view="writing-structural-bioinformatics">
@@ -1344,6 +1339,35 @@
           </div>
           <div class="panel-divider" role="separator" aria-orientation="vertical"></div>
           <div class="viewer-panel">
+            <div class="viewer-content is-hidden" data-view="writing-substack">
+              <img
+                class="pinned-view-logo"
+                data-src="assets/app-icons/ico/newspaper.ico"
+                width="64"
+                height="64"
+                alt=""
+              />
+              <h3>Substack</h3>
+              <p>Read my latest publications on Substack!</p>
+              <div class="pdf-actions">
+                <a
+                  class="button-link button-link--gold-glow"
+                  href="https://rohins.substack.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open Substack
+                </a>
+                <a
+                  class="button-link"
+                  href="https://rohins.substack.com/subscribe"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Subscribe
+                </a>
+              </div>
+            </div>
             <div class="viewer-content" data-view="writing-structural-bioinformatics">
               <h3>Structural Bioinformatics</h3>
               <p class="project-view-subtitle">Spring 2026</p>
@@ -1471,17 +1495,13 @@
           <div class="selector-panel">
             <ul class="selector-list">
               <li>
-                <a
-                  class="selector-item selector-item--link"
-                  href="/modeling/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <button class="selector-item selector-item--pinned" type="button" data-view="pinned-modeling-portfolio">
                   <img class="selector-thumb" data-src="assets/app-icons/ico/accessibility_window_objs.ico" alt="" />
                   <span>
-                    <span class="selector-title">Modeling Portfolio Site</span>
+                    <span class="selector-title">Modeling Portfolio</span>
+                    <span class="selector-desc">Full Portfolio</span>
                   </span>
-                </a>
+                </button>
               </li>
               <!-- BEGIN generated modeling selector rows: node scripts/build-modeling-markup.mjs -->
               <li>
@@ -1687,6 +1707,26 @@
           </div>
           <div class="panel-divider" role="separator" aria-orientation="vertical"></div>
           <div class="viewer-panel">
+            <div class="viewer-content is-hidden" data-view="pinned-modeling-portfolio">
+              <img
+                class="pinned-view-logo"
+                data-src="assets/app-icons/ico/accessibility_window_objs.ico"
+                width="64"
+                height="64"
+                alt=""
+              />
+              <h3>Modeling Portfolio</h3>
+              <div class="pdf-actions">
+                <a
+                  class="button-link button-link--gold-glow"
+                  href="/modeling/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open in separate tab
+                </a>
+              </div>
+            </div>
             <!-- BEGIN generated modeling viewer panels: node scripts/build-modeling-markup.mjs -->
             <div class="viewer-content" data-view="modeling-digitals-miffy-sep2026">
               <h3>Digitals</h3>
@@ -7347,35 +7387,35 @@
         </div>
       </div>
     </div>
-    <script src="scripts/home/game-stats-backend.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
+    <script src="scripts/home/game-stats-backend.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
     <script src="scripts/home/app-icon-manifest.js?v=game-stats-cloudflare-20260721" defer></script>
     <script src="scripts/home/system-alerts.js?v=repo-hygiene-20260927" defer></script>
-    <script src="scripts/home/core/dom.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/media.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/administrator-session.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
+    <script src="scripts/home/core/dom.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/media.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/administrator-session.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
     <script src="scripts/home/core/cursor-mode.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/core/util.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/pointer-cursor.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/static-noise.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/activity.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/activation.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/core/windows.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
+    <script src="scripts/home/core/util.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/pointer-cursor.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/static-noise.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/activity.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/activation.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/core/windows.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
     <script src="scripts/home/modeling-portfolio.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/features/about.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/desktop.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/gallery.js?v=content-items-20261018" defer></script>
     <script src="scripts/home/features/study.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/games/rules.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/games/minesweeper.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/games/snake.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/games/solitaire.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/games/sudoku.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/games/session.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/features/game-stats.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/features/snake.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/features/minesweeper.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/features/solitaire.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
-    <script src="scripts/home/features/sudoku.js?v=game-build-e51e5008d462402083a7a913b85d44e2a5cb4a601e7a91580bf0106f745e1f02" defer></script>
+    <script src="scripts/home/games/rules.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/games/minesweeper.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/games/snake.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/games/solitaire.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/games/sudoku.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/games/session.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/features/game-stats.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/features/snake.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/features/minesweeper.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/features/solitaire.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
+    <script src="scripts/home/features/sudoku.js?v=game-build-35243a371bc77cbc0f1b9cc711fff005df37c520e227f37de6ca982a0469d0d4" defer></script>
     <script src="scripts/home/features/life-counter.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/neko.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/events/lightning.js?v=home-feature-modules-20261003" defer></script>

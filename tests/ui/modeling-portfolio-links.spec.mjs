@@ -1,12 +1,13 @@
 /**
  * Home's two ways to the standalone /modeling/ route.
  *
- * The Modeling window opens straight onto its newest shoot under a pinned
- * "Modeling Portfolio Site" row that is a plain new-tab link, never a view.
- * The `modeling-portfolio-alert` random event offers the same route through
- * a gold-glowing Sure! link beside a Close control. These cases render both at
- * every review viewport, follow each link into a real popup, and check that the
- * Administrator preview draws Sure! the same way Home does.
+ * The Modeling window opens straight onto its newest shoot under a pinned,
+ * underlined "Modeling Portfolio" row whose view holds a gold-glowing
+ * "Open in separate tab" link. The `modeling-portfolio-alert` random event
+ * offers the same route through a gold Sure! link beside a Close control.
+ * These cases render both at every review viewport, follow each link into a
+ * real popup, and check that the Administrator preview draws Sure! the same
+ * way Home does.
  */
 
 import { expect, test } from "./deterministic.mjs";
@@ -23,10 +24,14 @@ test.setTimeout(120_000);
 const MODELING_ICON = "assets/app-icons/ico/accessibility_window_objs.ico";
 const NEWEST_SHOOT = "modeling-digitals-miffy-sep2026";
 const OTHER_SHOOT = "modeling-stand-still-drop";
+const PINNED_VIEW = "pinned-modeling-portfolio";
 
 const modelingWindow = (page) => page.locator('[data-app-window="modeling"]');
-const pinnedRow = (page) => modelingWindow(page).locator(".selector-list > li").first();
-const pinnedLink = (page) => pinnedRow(page).getByRole("link", { name: "Modeling Portfolio Site" });
+const pinnedRow = (page) =>
+  modelingWindow(page).locator(".selector-list > li").first().locator(".selector-item--pinned");
+const pinnedPanel = (page) =>
+  modelingWindow(page).locator(`.viewer-content[data-view="${PINNED_VIEW}"]`);
+const openInTab = (page) => pinnedPanel(page).getByRole("link", { name: "Open in separate tab" });
 const shootRow = (page, id) => modelingWindow(page).locator(`.selector-item[data-view="${id}"]`);
 const shootPanel = (page, id) => modelingWindow(page).locator(`.viewer-content[data-view="${id}"]`);
 
@@ -61,9 +66,9 @@ const forceModelingAlert = async (page) => {
   return win;
 };
 
-/** How Sure! is drawn: a raised button with the gold outline and pulsing halo. */
-const readSureLook = (sure) =>
-  sure.evaluate((link) => {
+/** How a gold link is drawn: a raised button with the gold outline and pulsing halo. */
+const readGoldLook = (button) =>
+  button.evaluate((link) => {
     const style = getComputedStyle(link);
     const halo = getComputedStyle(link, "::after");
     return {
@@ -74,7 +79,7 @@ const readSureLook = (sure) =>
     };
   });
 
-const GOLD_SURE_LOOK = Object.freeze({
+const GOLD_LOOK = Object.freeze({
   underlined: false,
   goldOutline: true,
   haloAnimation: "gold-button-halo",
@@ -98,7 +103,14 @@ const expectPortfolioPopup = async (page, activate) => {
   await popup.close();
 };
 
-test("Modeling opens on its newest shoot under the pinned portfolio row at every review viewport", async ({
+/** Whether a selector row's title and subtitle are underlined. */
+const readRowUnderlines = (row) =>
+  row.evaluate((button) => ({
+    title: getComputedStyle(button.querySelector(".selector-title")).textDecorationLine,
+    desc: getComputedStyle(button.querySelector(".selector-desc")).textDecorationLine,
+  }));
+
+test("Modeling opens on its newest shoot under the underlined pinned row, whose view fits at every review viewport", async ({
   page,
 }) => {
   for (const viewport of REVIEW_VIEWPORTS) {
@@ -109,34 +121,37 @@ test("Modeling opens on its newest shoot under the pinned portfolio row at every
       await expect(page.locator(".launch-prompt-window:visible")).toHaveCount(0);
       await expect(page.locator("#modeling-launch-window")).toHaveCount(0);
 
-      const link = pinnedLink(page);
-      await expect(link).toBeVisible();
-      await expect(link).toHaveAttribute("href", "/modeling/");
-      await expect(link).toHaveAttribute("target", "_blank");
-      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-      await expect(link).not.toHaveClass(/is-active/);
-      await expect(link).not.toHaveAttribute("data-view");
-      await expect(link.locator(".selector-desc")).toHaveCount(0);
-      const icon = link.locator(".selector-thumb");
+      const pinned = pinnedRow(page);
+      await expect(pinned).toBeVisible();
+      await expect(pinned).toHaveAttribute("data-view", PINNED_VIEW);
+      await expect(pinned).toHaveAccessibleName("Modeling Portfolio Full Portfolio");
+      await expect(pinned).not.toHaveClass(/is-active/);
+      expect(await readRowUnderlines(pinned)).toEqual({ title: "underline", desc: "none" });
+      expect(await readRowUnderlines(shootRow(page, NEWEST_SHOOT))).toEqual({
+        title: "none",
+        desc: "none",
+      });
+      const icon = pinned.locator(".selector-thumb");
       await expect(icon).toHaveAttribute("src", MODELING_ICON);
       await expectDecoded(icon);
 
       await expect(shootRow(page, NEWEST_SHOOT)).toHaveClass(/is-active/);
       await expect(modelingWindow(page).locator(".selector-item.is-active")).toHaveCount(1);
       await expect(shootPanel(page, NEWEST_SHOOT)).toBeVisible();
+      await expect(pinnedPanel(page)).toBeHidden();
 
       const geometry = await modelingWindow(page).evaluate((win, newest) => {
         const list = win.querySelector(".selector-list");
-        const pinned = list.querySelector(".selector-item--link").getBoundingClientRect();
+        const pinnedRect = list.querySelector(".selector-item--pinned").getBoundingClientRect();
         const shoot = list
           .querySelector(`.selector-item[data-view="${newest}"]`)
           .getBoundingClientRect();
         const listRect = list.getBoundingClientRect();
         return {
-          pinnedAboveShoot: pinned.bottom <= shoot.top + 0.5,
+          pinnedAboveShoot: pinnedRect.bottom <= shoot.top + 0.5,
           pinnedInsideList:
-            pinned.left >= listRect.left - 0.5 && pinned.right <= listRect.right + 0.5,
-          sameWidth: Math.abs(pinned.width - shoot.width) < 1,
+            pinnedRect.left >= listRect.left - 0.5 && pinnedRect.right <= listRect.right + 0.5,
+          sameWidth: Math.abs(pinnedRect.width - shoot.width) < 1,
           listOverflowX: list.scrollWidth > list.clientWidth + 1,
         };
       }, NEWEST_SHOOT);
@@ -147,36 +162,85 @@ test("Modeling opens on its newest shoot under the pinned portfolio row at every
         listOverflowX: false,
       });
 
+      await pinned.click();
+      await expect(pinned).toHaveClass(/is-active/);
+      await expect(modelingWindow(page).locator(".selector-item.is-active")).toHaveCount(1);
+      await expect(pinnedPanel(page)).toBeVisible();
+      await expect(shootPanel(page, NEWEST_SHOOT)).toBeHidden();
+      await expect(pinnedPanel(page).getByRole("heading", { level: 3 })).toHaveText(
+        "Modeling Portfolio",
+      );
+      const logo = pinnedPanel(page).locator(".pinned-view-logo");
+      await expect(logo).toHaveAttribute("src", MODELING_ICON);
+      await expectDecoded(logo);
+      const button = openInTab(page);
+      await expect(button).toHaveClass("button-link button-link--gold-glow");
+      await expect(button).toHaveAttribute("href", "/modeling/");
+      await expect(button).toHaveAttribute("target", "_blank");
+      await expect(button).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(pinnedPanel(page).getByRole("link")).toHaveCount(1);
+      await settleRender(page);
+      expect(await readGoldLook(button)).toEqual(GOLD_LOOK);
+
+      const panelFit = await pinnedPanel(page).evaluate((panel) => {
+        const viewer = panel.closest(".viewer-panel");
+        const viewerRect = viewer.getBoundingClientRect();
+        const logoRect = panel.querySelector(".pinned-view-logo").getBoundingClientRect();
+        const linkRect = panel.querySelector(".button-link").getBoundingClientRect();
+        return {
+          logoSize: [Math.round(logoRect.width), Math.round(logoRect.height)],
+          linkInside:
+            linkRect.left >= viewerRect.left - 0.5 && linkRect.right <= viewerRect.right + 0.5,
+          linkBelowLogo: linkRect.top >= logoRect.bottom,
+          viewerOverflowX: viewer.scrollWidth > viewer.clientWidth + 1,
+          pageOverflowX:
+            document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+      expect(panelFit).toEqual({
+        logoSize: [64, 64],
+        linkInside: true,
+        linkBelowLogo: true,
+        viewerOverflowX: false,
+        pageOverflowX: false,
+      });
+
       await modelingWindow(page).locator('[data-close="modeling"]').click();
       await expect(modelingWindow(page)).toBeHidden();
     });
   }
 });
 
-test("the pinned row opens /modeling/ in a detached new tab by click or Enter and keeps the shoot", async ({
+test("the pinned view's gold button opens /modeling/ in a detached new tab by click or Enter", async ({
   page,
 }) => {
   await openHome(page, REVIEW_VIEWPORT.desktop);
   await launchModeling(page);
-  await shootRow(page, OTHER_SHOOT).click();
-  await expect(shootPanel(page, OTHER_SHOOT)).toBeVisible();
+  await pinnedRow(page).focus();
+  await pinnedRow(page).press("Enter");
+  await expect(pinnedPanel(page)).toBeVisible();
 
-  await expectPortfolioPopup(page, () => pinnedLink(page).click());
+  await expectPortfolioPopup(page, () => openInTab(page).click());
   await expect(modelingWindow(page)).toBeVisible();
-  await expect(shootRow(page, OTHER_SHOOT)).toHaveClass(/is-active/);
-  await expect(shootPanel(page, OTHER_SHOOT)).toBeVisible();
+  await expect(pinnedRow(page)).toHaveClass(/is-active/);
+  await expect(pinnedPanel(page)).toBeVisible();
 
-  await pinnedLink(page).focus();
-  await expectPortfolioPopup(page, () => pinnedLink(page).press("Enter"));
-  await expect(shootRow(page, OTHER_SHOOT)).toHaveClass(/is-active/);
+  await openInTab(page).focus();
+  await expectPortfolioPopup(page, () => openInTab(page).press("Enter"));
+  await expect(pinnedPanel(page)).toBeVisible();
 
-  // Reopening resets to the newest shoot, never to the pinned link.
+  // Reopening resets to the newest shoot, never to the pinned view.
   await modelingWindow(page).locator('[data-close="modeling"]').click();
   await expect(modelingWindow(page)).toBeHidden();
   await launchModeling(page);
   await expect(shootRow(page, NEWEST_SHOOT)).toHaveClass(/is-active/);
   await expect(shootPanel(page, NEWEST_SHOOT)).toBeVisible();
-  await expect(shootPanel(page, OTHER_SHOOT)).toBeHidden();
+  await expect(pinnedPanel(page)).toBeHidden();
+
+  // Another shoot stays selectable from the reset window.
+  await shootRow(page, OTHER_SHOOT).click();
+  await expect(shootPanel(page, OTHER_SHOOT)).toBeVisible();
+  await expect(shootPanel(page, NEWEST_SHOOT)).toBeHidden();
 });
 
 test("the Modeling portfolio alert renders its logo, message, Sure! and Close at every review viewport", async ({
@@ -199,7 +263,7 @@ test("the Modeling portfolio alert renders its logo, message, Sure! and Close at
       await expect(sure).toHaveAttribute("target", "_blank");
       await expect(sure).toHaveAttribute("rel", "noopener noreferrer");
       await expect(sure).toHaveClass("button-link button-link--gold-glow");
-      expect(await readSureLook(sure)).toEqual(GOLD_SURE_LOOK);
+      expect(await readGoldLook(sure)).toEqual(GOLD_LOOK);
       const close = win.getByRole("button", { name: "Close" });
       await expect(close).toBeVisible();
       await expect(win.locator(".window-body").getByRole("button")).toHaveCount(0);
@@ -297,5 +361,5 @@ test("the Administrator preview draws the alert's Sure! as the same gold button"
   const sure = preview.locator("#modeling-portfolio-alert-sure");
   await expect(sure).toHaveText("Sure!");
   // The preview's shadow root loads its stylesheets asynchronously.
-  await expect.poll(() => readSureLook(sure)).toEqual(GOLD_SURE_LOOK);
+  await expect.poll(() => readGoldLook(sure)).toEqual(GOLD_LOOK);
 });

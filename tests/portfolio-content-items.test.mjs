@@ -78,7 +78,7 @@ test("Projects opens on the Cyano visualizer with the kit second and older items
   }
 });
 
-test("Writing pins a new-tab Substack row first and opens on Structural Bioinformatics", async () => {
+test("Writing pins an underlined Substack view first and opens on Structural Bioinformatics", async () => {
   const writing = windowMarkup(await read("home.html"), "taskmgr");
   const list = writing.slice(
     writing.indexOf('<ul class="selector-list">'),
@@ -86,33 +86,57 @@ test("Writing pins a new-tab Substack row first and opens on Structural Bioinfor
   );
   const pinned = list.match(/<li>([\s\S]*?)<\/li>/)[1];
 
-  assert.match(pinned, /^\s*<a\b/, "the pinned row is a link, not a view button");
-  assert.match(pinned, /class="selector-item selector-item--link"/);
-  assert.match(pinned, /href="https:\/\/rohins\.substack\.com\/"/);
-  assert.match(pinned, /target="_blank"/);
-  assert.match(pinned, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(pinned, /data-view=/);
+  assert.match(
+    pinned,
+    /^\s*<button class="selector-item selector-item--pinned" type="button" data-view="writing-substack">/,
+    "the pinned row is a view button, never the active one",
+  );
   assert.match(
     pinned,
     /<img class="selector-thumb" data-src="assets\/app-icons\/ico\/newspaper\.ico" alt="" \/>/,
     "the Substack row uses the same newspaper icon as the Socials entry",
   );
   assert.match(pinned, /<span class="selector-title">Substack<\/span>/);
-  assert.equal((list.match(/selector-item--link/g) || []).length, 1, "only one pinned row");
+  assert.match(pinned, /<span class="selector-desc">Latest publications\.<\/span>/);
+  assert.equal((list.match(/selector-item--pinned/g) || []).length, 1, "only one pinned row");
 
   const views = selectorViews(writing);
-  assert.equal(views[0], "writing-structural-bioinformatics");
-  assert.ok(!views.includes("writing-substack"), "Substack no longer has a view");
-  assert.doesNotMatch(writing, /data-view="writing-substack"/);
+  assert.deepEqual(views.slice(0, 2), ["writing-substack", "writing-structural-bioinformatics"]);
   assert.match(
     writing,
     /class="selector-item is-active" type="button" data-view="writing-structural-bioinformatics"/,
   );
-  assert.equal((writing.match(/class="selector-item is-active"/g) || []).length, 1);
+  assert.equal((writing.match(/class="selector-item[^"]*is-active"/g) || []).length, 1);
   assert.match(
     writing,
     /<div class="viewer-content" data-view="writing-structural-bioinformatics">/,
   );
+
+  const substack = panel(writing, "writing-substack");
+  assert.match(writing, /<div class="viewer-content is-hidden" data-view="writing-substack">/);
+  assert.match(
+    substack,
+    /class="pinned-view-logo"\s+data-src="assets\/app-icons\/ico\/newspaper\.ico"\s+width="64"\s+height="64"\s+alt=""/,
+  );
+  assert.match(substack, /<h3>Substack<\/h3>/);
+  assert.match(substack, /<p>Read my latest publications on Substack!<\/p>/);
+  const links = Array.from(substack.matchAll(/<a\b([^>]*)>\s*([^<]*?)\s*<\/a>/g));
+  assert.deepEqual(
+    links.map(([, , label]) => label),
+    ["Open Substack", "Subscribe"],
+  );
+  assert.match(
+    links[0][1],
+    /class="button-link button-link--gold-glow"/,
+    "Open Substack glows gold",
+  );
+  assert.match(links[0][1], /href="https:\/\/rohins\.substack\.com\/"/);
+  assert.match(links[1][1], /class="button-link"/);
+  assert.match(links[1][1], /href="https:\/\/rohins\.substack\.com\/subscribe"/);
+  for (const [, attributes] of links) {
+    assert.match(attributes, /target="_blank"/);
+    assert.match(attributes, /rel="noopener noreferrer"/);
+  }
 });
 
 test("the new carousels list figures that exist, and their markup shows the first figure", async () => {

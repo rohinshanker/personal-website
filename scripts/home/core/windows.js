@@ -437,10 +437,10 @@
     });
   };
 
-  /** Selects the first row that owns a view; pinned new-tab link rows are skipped. */
+  /** Opens a window on its first dated entry; a pinned row is never the default. */
   const resetWindowToFirstTab = (win) => {
     if (!win) return;
-    const firstButton = win.querySelector(".selector-item[data-view]");
+    const firstButton = win.querySelector(".selector-item[data-view]:not(.selector-item--pinned)");
     if (firstButton) selectWindowTab(win, firstButton.getAttribute("data-view"));
   };
 
