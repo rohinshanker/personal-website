@@ -1,7 +1,7 @@
 # Site Quality Gates
 
 - Purpose: Repeatable repository quality gates and rendered UI validation.
-- Scope: Site JavaScript, generated artifacts, browser UI, and repository secrets.
+- Scope: Site JavaScript, generated artifacts, browser UI, repository secrets, and triage of a failing test.
 - Last verified: 2026-10-18
 
 Use the smallest relevant set while developing, then run the full suite before
@@ -9,6 +9,28 @@ shipping changes that affect site behavior.
 
 The site is static HTML, CSS, and vanilla JavaScript. It has a package manifest
 for test scripts but no bundled build step.
+
+## When a test fails
+
+Before changing anything, establish which of two things happened.
+
+- **The test is stale.** The behaviour changed on purpose and the test, fixture
+  or reference image was not updated with it. Find the commit that changed what
+  the test pins (`git log` on those files since the last green run) and confirm
+  the new behaviour is the intended one. Then update the test or reference
+  through its own procedure; for screenshots that is "Regenerating" in
+  [browser-visual-accessibility.md](browser-visual-accessibility.md).
+- **The code is actually failing.** No intended change explains the result. Fix
+  the code. Never edit an assertion or regenerate a reference to turn a real
+  failure green.
+
+A stale test fails the same way on every run. A result that comes and goes is a
+timing problem; find the race before touching the test or the code.
+
+Check how far back the failure goes (`gh run list --workflow <name>`) before
+blaming the latest push: a gate that is already red fails every later push for
+the same reason, and the release workflow deploys nothing while it is red. Say
+in the commit message which of the two it was.
 
 ## Baseline
 
