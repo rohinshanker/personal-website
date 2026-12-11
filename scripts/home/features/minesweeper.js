@@ -559,7 +559,7 @@
   };
 
   const msNewGame = (difficulty) => {
-    window.homeMinesweeperExplosion?.reset();
+    window.homeMinesweeperExplosion?.reset({ newGame: true });
     const config = msConfig[difficulty] || msConfig.beginner;
     msState.cols = config.cols;
     msState.rows = config.rows;
@@ -824,7 +824,8 @@
     // A damaged terminal board keeps its holes across close; ordinary boards reset.
     afterDismiss: () => {
       setWindowOpen("minesweeper-controls", false);
-      if (window.homeMinesweeperExplosion?.hasDamage()) window.homeMinesweeperExplosion.close();
+      if (msState.gameOver && window.homeMinesweeperExplosion?.hasDamage())
+        window.homeMinesweeperExplosion.close();
       else msNewGame(msDifficulty ? msDifficulty.value : "beginner");
     },
   });

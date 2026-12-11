@@ -72,8 +72,8 @@
   const layer = document.createElement("div");
   layer.className = "ms-blast-debris";
   layer.setAttribute("aria-hidden", "true");
-  const explosionFrames = new Image();
-  explosionFrames.src = "assets/random-events/minesweeper/explosion-frames.png";
+  let explosionFrames = null;
+  let originalBannerVisible = false;
   const audio = new Audio("assets/random-events/minesweeper/rocket-explosion.mp3");
   audio.preload = "auto";
   audio.dataset.minesweeperExplosionSound = "";
@@ -85,6 +85,7 @@
   const stopWork = () => {
     for (const cancel of [...pendingWaits, ...pendingFrames]) cancel();
     audio.pause();
+    audio.currentTime = 0;
   };
   const kit = {
     get reducedMotion() {
@@ -168,7 +169,7 @@
         if (!layer.childElementCount) layer.remove();
       });
   };
-  const clearDamage = () => {
+  const clearDamage = ({ newGame = false } = {}) => {
     generation++;
     stopWork();
     missing.forEach(({ element, style }) => {
@@ -185,23 +186,24 @@
     pieces = [];
     win.style.clipPath = originalClipPath;
     // Retire the old loss transition before restoring the banner style.
-    banner.classList.remove("is-visible");
+    banner.classList.toggle("is-visible", !newGame && originalBannerVisible);
     banner.getAnimations().forEach((animation) => {
       animation.cancel();
     });
     restoreStyle(banner, originalBannerStyle);
     delete win.dataset.msBlastState;
-    // Keep the old loss banner hidden through the engine's opacity transition.
     state = "armed";
   };
   const cutHoles = () => {
     const outer = win.getBoundingClientRect();
-    let path = `M0 0H${outer.width}V${outer.height}H0Z`;
+    const sx = outer.width / win.offsetWidth || 1;
+    const sy = outer.height / win.offsetHeight || 1;
+    let path = `M0 0H${win.offsetWidth}V${win.offsetHeight}H0Z`;
     for (const { element } of missing) {
       const rect = element.getBoundingClientRect();
-      const x = rect.left - outer.left;
-      const y = rect.top - outer.top;
-      path += `M${x} ${y}h${rect.width}v${rect.height}h-${rect.width}Z`;
+      const x = (rect.left - outer.left) / sx;
+      const y = (rect.top - outer.top) / sy;
+      path += `M${x} ${y}h${rect.width / sx}v${rect.height / sy}h-${rect.width / sx}Z`;
     }
     win.style.clipPath = `path(evenodd, "${path}")`;
   };
@@ -279,11 +281,15 @@
   };
   const blast = async () => {
     if (state !== "armed") reset();
+    originalBannerVisible = banner.classList.contains("is-visible");
     // Match the shared drag handler: holes use the final, unscaled geometry.
     for (const animation of win.getAnimations()) {
       if (animation.animationName === "retro-window-open") animation.finish();
     }
     originalClipPath = win.style.clipPath;
+    const cells = [...grid.querySelectorAll(".ms-cell")];
+    const mine = grid.querySelector(".is-blown") || cells[0];
+    if (!mine) return;
     document.body.append(layer);
     const token = ++generation;
     if (!document.body.classList.contains("is-admin-audio-off")) {
@@ -295,12 +301,6 @@
       }
     }
     mark("blasting");
-    const cells = [...grid.querySelectorAll(".ms-cell")];
-    const mine = grid.querySelector(".is-blown") || grid.querySelector(".ms-cell");
-    if (!mine) {
-      mark("armed");
-      return;
-    }
     const index = cells.indexOf(mine);
     const cols = Number(grid.getAttribute("aria-colcount"));
     const rect = mine.getBoundingClientRect();
@@ -356,9 +356,9 @@
     mark("settled");
   };
 
-  const reset = () => {
+  const reset = (options) => {
     if (state === "armed") return;
-    clearDamage();
+    clearDamage(options);
     fade();
   };
   const close = () => {
@@ -368,9 +368,7 @@
     fade();
   };
   const visible = () =>
-    !win.classList.contains("is-hidden") &&
-    !win.classList.contains("is-minimized") &&
-    !win.classList.contains("is-closing");
+    !win.classList.contains("is-hidden") && !win.classList.contains("is-closing");
   const enabled = () => !document.body.classList.contains("is-admin-vfx-off");
   const tryLoss = () => {
     if (!ready || !visible() || !enabled()) return false;
@@ -395,6 +393,9 @@
   });
   observer.observe(win, { attributes: true, attributeFilter: ["class"] });
   observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new ResizeObserver(() => {
+    if (missing.length && visible()) cutHoles();
+  }).observe(win);
   window.addEventListener("resize", () => {
     if (missing.length) cutHoles();
   });
@@ -414,8 +415,13 @@
       forced = true;
     },
     prepare: async () => {
-      await explosionFrames.decode();
+      if (ready) return true;
+      const image = new Image();
+      image.src = "assets/random-events/minesweeper/explosion-frames.png";
+      await image.decode();
+      explosionFrames = image;
       ready = true;
+      return true;
     },
   });
 })();

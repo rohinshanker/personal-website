@@ -3,7 +3,7 @@
     randomEventStyles: "styles/home/random-events.css?v=pinned-links-20261114",
     adminStyles: "styles/home/admin-controls.css?v=admin-seed-counts-20261018",
     adminOrchestrator: "scripts/home/admin/orchestrator.js?v=dialog-semantics-20261012",
-    adminControls: "scripts/home/admin-controls.js?v=ms-blast-20261210",
+    adminControls: "scripts/home/admin-controls.js?v=ms-blast-repair-20261210",
   });
 
   const resourceStates = new Map();
@@ -90,13 +90,14 @@
       ),
       loadClassicScript(
         "minesweeper-explosion",
-        "scripts/home/features/minesweeper-explosion.js?v=ms-blast-20261210",
+        "scripts/home/features/minesweeper-explosion.js?v=ms-blast-repair-20261210",
         () => Boolean(window.homeMinesweeperExplosion),
       ),
     ])
       .then(() => window.homeMinesweeperExplosion.prepare())
       .catch(() => {
         explosionPromise = null;
+        return false;
       });
     return explosionPromise;
   };

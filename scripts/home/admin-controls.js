@@ -1667,15 +1667,25 @@
       setLaunchersRunning(false);
     });
     const prepareBlast = async () => {
-      await window.homeResources.loadMinesweeperExplosion();
-      return window.homeMinesweeperExplosion;
+      const loaded = await window.homeResources.loadMinesweeperExplosion();
+      return loaded ? window.homeMinesweeperExplosion : null;
     };
     byId("admin-ms-force")?.addEventListener("click", async () => {
-      (await prepareBlast())?.forceNext();
+      const blast = await prepareBlast();
+      if (!blast) {
+        announce("Minesweeper blast could not load. Try again.");
+        return;
+      }
+      blast.forceNext();
       announce("The next visible Minesweeper loss will explode when effects are enabled.");
     });
     byId("admin-ms-preview")?.addEventListener("click", async () => {
-      const started = (await prepareBlast())?.preview();
+      const blast = await prepareBlast();
+      if (!blast) {
+        announce("Minesweeper blast could not load. Try again.");
+        return;
+      }
+      const started = blast.preview();
       announce(
         started
           ? "Minesweeper blast preview."

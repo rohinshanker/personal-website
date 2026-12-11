@@ -30,9 +30,12 @@ never intercept input. Even-odd clipping leaves real holes in the window.
 Dragging moves the holes with the board.
 
 New game and difficulty changes restore original cells/digits immediately and
-fade debris over 400 ms. Close stops animation/sound and fades debris, retaining
-holes in the terminal board until reset. Page exit removes the layer. Effects-off
-repairs the board. Reduced motion keeps static holes and one dim damaged digit,
+fade debris over 400 ms. Close stops animation/sound and fades debris. It retains holes only on an
+exploded game-over board; closing any unfinished board, including an Administrator
+preview, stops the timer, drops its session and deals a fresh game. Page exit
+removes the layer. Effects-off repairs the board and restores the ordinary loss banner on a lost game. Clearing
+damage without starting a new game also restores that banner. Reduced motion
+keeps static holes and one dim damaged digit,
 without flight, flash or flicker.
 
 ## Sound and loading
