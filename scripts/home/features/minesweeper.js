@@ -432,7 +432,8 @@
       msSetFace("lose");
       if (msLoseBanner) msLoseBanner.classList.add("is-visible");
       msRevealAllMines();
-      notifyActivity("gameLoss", { game: "minesweeper" });
+      const explosion = window.homeMinesweeperExplosion?.tryLoss() || false;
+      notifyActivity("gameLoss", { game: "minesweeper", explosion });
       return;
     }
     if (result.won) {
@@ -558,6 +559,7 @@
   };
 
   const msNewGame = (difficulty) => {
+    window.homeMinesweeperExplosion?.reset();
     const config = msConfig[difficulty] || msConfig.beginner;
     msState.cols = config.cols;
     msState.rows = config.rows;
@@ -817,12 +819,13 @@
   registerWindowLifecycle("minesweeper", {
     beforeOpen: () => {
       void preloadMinesweeperNumberAssets();
+      void window.homeResources.loadMinesweeperExplosion();
     },
-    // Dismissing the board also puts the controls away and deals a fresh game,
-    // so reopening never resumes a board the player walked away from.
+    // A damaged terminal board keeps its holes across close; ordinary boards reset.
     afterDismiss: () => {
       setWindowOpen("minesweeper-controls", false);
-      msNewGame(msDifficulty ? msDifficulty.value : "beginner");
+      if (window.homeMinesweeperExplosion?.hasDamage()) window.homeMinesweeperExplosion.close();
+      else msNewGame(msDifficulty ? msDifficulty.value : "beginner");
     },
   });
 

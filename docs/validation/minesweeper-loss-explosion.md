@@ -1,0 +1,62 @@
+# Minesweeper loss explosion
+
+- Purpose: Preserve the approved local-blast presentation independently of gameplay.
+- Scope: `features/minesweeper-explosion.js`, its lazy stylesheet, sprite and MP3.
+- Last verified: 2026-12-10
+
+## Trigger and integrity
+
+`LOSS_CHANCE` is 0.33 per eligible loss, using the site's `Math.random` source.
+The Administrator force control arms the next visible loss. Effects-off blocks
+both natural and preview blasts. Natural blasts also honor the shared
+Administrator pause and seeded-control task suppression; explicit force bypasses
+that pause. The loss input is recorded before the blast
+hook; the ordinary `gameLoss` activity carries `explosion: true`, suppressing its
+other random events. Other active events may continue independently.
+
+The module reads rendered cells and never reads or writes engine/session data.
+The normal result, completion handling, statistics and leaderboard remain owned
+by the game. Preview changes only presentation on the current visible board.
+A minimized/closed board cannot begin a blast. If resources are not ready when
+the loss occurs it proceeds normally; loading never delays gameplay.
+
+## Presentation and exits
+
+All 3×3 neighbours fly; out to three cells the chance falls with distance.
+One counter digit flies, another glitches. The fixed 1/240-second integrator uses
+gravity, spin, restitution and friction; debris bounces at viewport edges and
+rests above the taskbar. Clones are decorative, hidden from accessibility and
+never intercept input. Even-odd clipping leaves real holes in the window.
+Dragging moves the holes with the board.
+
+New game and difficulty changes restore original cells/digits immediately and
+fade debris over 400 ms. Close stops animation/sound and fades debris, retaining
+holes in the terminal board until reset. Page exit removes the layer. Effects-off
+repairs the board. Reduced motion keeps static holes and one dim damaged digit,
+without flight, flash or flicker.
+
+## Sound and loading
+
+Opening Minesweeper requests the module and stylesheet through the shared
+resource loader. They warm the sprite and MP3; none is in the entry warm-up.
+The 17-frame sprite plays over 680 ms. The MP3 plays once from the first blast
+frame; rejection never delays drawing. Administrator audio-off and media mute
+are honored. Reduced motion still permits audio, following Solitaire's impact
+sound precedent. Source and exact encoder command are in
+`docs/assets-src/random-events/minesweeper/SOURCE.md`.
+
+## Review and tests
+
+Admin Controls → Run offers **Explode next Minesweeper loss** and
+**Preview Minesweeper blast**. Open Minesweeper before previewing. Reset Scene
+reloads and clears any live damage or force flag.
+
+```sh
+node --test tests/minesweeper-explosion.test.mjs
+UI_TEST_PORT=4424 npx playwright test tests/ui/minesweeper-explosion.spec.mjs --workers=1
+node scripts/update-game-integrity.mjs --check
+```
+
+The browser scenarios compare the same seeded terminal engine state with and
+without a blast, drive reset/close/reopen/difficulty and motion modes, and inspect
+media requests. Screenshot evidence belongs in ignored `test-results/`.

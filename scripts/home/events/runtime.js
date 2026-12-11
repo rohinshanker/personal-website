@@ -929,6 +929,7 @@
   };
 
   const triggerRandomEvents = (triggerName, detail = {}) => {
+    if (triggerName === "gameLoss" && detail.explosion) return false;
     if (!isHomeActivationReady()) return false;
     if (shouldPauseNaturalRandomEvents()) return false;
     if (isRandomEventGameplayLockActive()) return false;
@@ -1425,6 +1426,7 @@
     setRandomEventCompactnessWeightProvider,
     setRandomEventWindowPosition,
     showManagedRandomEventWindow,
+    shouldPauseNaturalRandomEvents,
     suppressAdminNaturalTriggersForCurrentTask,
     trackActiveAppDwell,
   });

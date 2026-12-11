@@ -1,0 +1,16 @@
+.ms-blast-debris {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+}
+.ms-blast-debris * {
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.ms-blast-explosion {
+  position: fixed;
+  width: 200px;
+  height: 282px;
+  transform: translate(-50%, -50%);
+}

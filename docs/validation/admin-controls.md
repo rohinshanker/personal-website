@@ -88,6 +88,11 @@
 - Reset Scene reloads the page without deleting Admin configuration or unrelated
   session storage. Clear Admin Data removes only the Admin local-storage entry.
 
+The Run panel includes **Explode next Minesweeper loss** and **Preview
+Minesweeper blast**. Preview requires a visible board and enabled effects and
+never records a game result. The next-loss flag lasts until an eligible loss or
+page exit. See [minesweeper-loss-explosion.md](minesweeper-loss-explosion.md).
+
 ## Focus and keyboard contract
 
 - Both launchers expose `aria-haspopup="dialog"`, use the Program Manager icon,

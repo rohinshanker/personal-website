@@ -38,6 +38,12 @@ Keep media, focus, and geometry work in `afterShow` when it depends on the lazy
 stylesheet. Administrator previews use the same style gate as ordinary and
 scheduled events.
 
+## Minesweeper explosion activation
+
+Opening Minesweeper warms its on-demand explosion script and stylesheet, then
+its sprite sheet and MP3. No explosion asset belongs in the entry warm-up list.
+A loss before readiness stays ordinary; see [minesweeper-loss-explosion.md](minesweeper-loss-explosion.md).
+
 ## Administrator activation
 
 - Check the live, unexpired Administrator proof before requesting resources and

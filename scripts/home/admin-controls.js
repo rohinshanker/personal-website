@@ -1666,6 +1666,22 @@
       stopTake(cancelled ? "" : "Take stopped.");
       setLaunchersRunning(false);
     });
+    const prepareBlast = async () => {
+      await window.homeResources.loadMinesweeperExplosion();
+      return window.homeMinesweeperExplosion;
+    };
+    byId("admin-ms-force")?.addEventListener("click", async () => {
+      (await prepareBlast())?.forceNext();
+      announce("The next visible Minesweeper loss will explode when effects are enabled.");
+    });
+    byId("admin-ms-preview")?.addEventListener("click", async () => {
+      const started = (await prepareBlast())?.preview();
+      announce(
+        started
+          ? "Minesweeper blast preview."
+          : "Open Minesweeper and enable visual effects first.",
+      );
+    });
     controls.resetScene.addEventListener("click", () => {
       cancelCountdown("");
       stopTake("");
