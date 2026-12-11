@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the approved local-blast presentation independently of gameplay.
 - Scope: `features/minesweeper-explosion.js`, its lazy stylesheet, sprite and MP3.
-- Last verified: 2026-12-10
+- Last verified: 2026-12-11
 
 ## Trigger and integrity
 
@@ -30,13 +30,14 @@ never intercept input. Even-odd clipping leaves real holes in the window.
 Dragging moves the holes with the board.
 
 New game and difficulty changes restore original cells/digits immediately and
-fade debris over 400 ms. Close stops animation/sound and fades debris. It retains holes only on an
-exploded game-over board; closing any unfinished board, including an Administrator
-preview, stops the timer, drops its session and deals a fresh game. Page exit
-removes the layer. Effects-off repairs the board and restores the ordinary loss banner on a lost game. Clearing
-damage without starting a new game also restores that banner. Reduced motion
-keeps static holes and one dim damaged digit,
-without flight, flash or flicker.
+fade debris over 400 ms. Close stops animation/sound and fades debris. It retains
+holes only on a lost board; closing a won or unfinished board, including one
+damaged by an Administrator preview, stops the timer, drops its session and
+deals a fresh game. Page exit removes the layer. The game owns the loss banner:
+damage hides it, and clearing damage without a new game (effects off, a second
+blast) shows it again on a lost board, whether or not that loss exploded.
+Reduced motion keeps static holes and one dim damaged digit, without flight,
+flash or flicker.
 
 ## Sound and loading
 
@@ -45,8 +46,11 @@ resource loader. They warm the sprite and MP3; none is in the entry warm-up.
 The 17-frame sprite plays over 680 ms. The MP3 plays once from the first blast
 frame; rejection never delays drawing. Administrator audio-off and media mute
 are honored. Reduced motion still permits audio, following Solitaire's impact
-sound precedent. Source and exact encoder command are in
-`docs/assets-src/random-events/minesweeper/SOURCE.md`.
+sound precedent. The sound's source and exact encoder command are in
+`docs/assets-src/random-events/minesweeper/SOURCE.md`. The sprite is the 17
+frames of the site's existing `assets/random-events/pixel-explosion.gif` in one
+row, written by `ffmpeg -i assets/random-events/pixel-explosion.gif -vf tile=17x1
+-frames:v 1 assets/random-events/minesweeper/explosion-frames.png`; no new art.
 
 ## Review and tests
 

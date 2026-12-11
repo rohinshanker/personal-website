@@ -1,5 +1,7 @@
 (() => {
   const MARGIN = 4;
+  /** The least distance, in px, an element must drop for the move to read as a fall. */
+  const MIN_DROP = 12;
   const WINDOW_SELECTOR = "[data-app-window], .app-window, .random-event-window";
   const easeOut = (p) => 1 - (1 - p) * (1 - p);
 
@@ -124,12 +126,12 @@
 
       /**
        * The pose that lands the element on the floor near `x`, turned
-       * `rotate` degrees. With `findSpace`, the nearest spot that no other
-       * window and no other falling or fallen element covers, so a real
-       * pointer can reach it there. A full floor stacks: the element lands
-       * on the row above, resting on what already lies there. Only when no
-       * row has room clear of windows does it land under one (still clear
-       * of every fallen element), as an icon can lie under a window.
+       * `rotate` degrees: the nearest spot that no open window and no other
+       * falling or fallen element covers, so a real pointer can reach it
+       * there. A full floor stacks: the element lands on the row above,
+       * resting on what already lies there. Null when no such row lies at
+       * least `MIN_DROP` below where the element is now: it has nowhere to
+       * fall, and must not move up the screen or come to rest under a window.
        */
       const floorPose = (x, rotate) => {
         const area = bounds();
@@ -164,14 +166,13 @@
             .filter(free)
             .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
         };
-        for (const boxes of [[...windows, ...fallen], fallen]) {
-          for (let cy = floor; cy - half.y >= area.top; cy -= 2 * half.y) {
-            const cx = spotOn(cy, boxes);
-            if (cx !== undefined) return centred(cx, cy);
-          }
+        const lowestCentre = state.pose.y + MIN_DROP + height / 2;
+        const boxes = [...windows, ...fallen];
+        for (let cy = floor; cy >= lowestCentre; cy -= 2 * half.y) {
+          const cx = spotOn(cy, boxes);
+          if (cx !== undefined) return centred(cx, cy);
         }
-        // Wider than the resting area, or every row is full: the floor, where it aimed.
-        return centred(wanted, floor);
+        return null;
       };
 
       /** The box the element covers at `pose`, `[left, right, top, bottom]`. */
@@ -229,7 +230,6 @@
 
         /** The element's home slot now: `{ left, top, width, height }` in layout pixels. */
         home: () => ({ ...state.home }),
-        /** The current pose. */
         /** Where the element is drawn now (a viewport `DOMRect`, rotation included). */
         rect: () => element.getBoundingClientRect(),
         isReleased: () => state.released,
@@ -270,6 +270,8 @@
          * Drops an icon to the floor line above the taskbar and bounces it to rest. `onImpact(x,
          * y, index)` is called at each touch of the floor with the point on
          * the floor under its centre, in viewport pixels: the place for dust.
+         * Resolves true when it came to rest; false, with the icon left where
+         * it is, when it has nowhere clear below it to land.
          */
         async fall({
           x = state.pose.x + kit.between(-48, 48),
@@ -280,6 +282,7 @@
         } = {}) {
           if (!usable()) return false;
           const target = floorPose(x, rotate);
+          if (!target) return false;
           state.claim = claimAt(target);
           if (kit.reducedMotion) {
             const arrived = await fadeTo(target);
@@ -409,9 +412,7 @@
     const visible = (selector) =>
       [...new Set(document.querySelectorAll(selector))].filter((element) => canTake(element).ok);
 
-    /**
-     * Visible desktop icons only. Game controls never enter the pool.
-     */
+    /** Visible desktop icons only, game launchers included. Nothing inside a window enters the pool. */
     const candidates = () => ({
       icons: visible(".desktop .desktop-icon"),
     });

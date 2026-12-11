@@ -821,10 +821,10 @@
       void preloadMinesweeperNumberAssets();
       void window.homeResources.loadMinesweeperExplosion();
     },
-    // A damaged terminal board keeps its holes across close; ordinary boards reset.
+    // A lost board with blast damage keeps its holes across close; every other board resets.
     afterDismiss: () => {
       setWindowOpen("minesweeper-controls", false);
-      if (msState.gameOver && window.homeMinesweeperExplosion?.hasDamage())
+      if (msState.engineState?.lost && window.homeMinesweeperExplosion?.hasDamage())
         window.homeMinesweeperExplosion.close();
       else msNewGame(msDifficulty ? msDifficulty.value : "beginner");
     },

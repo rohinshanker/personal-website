@@ -73,7 +73,6 @@
   layer.className = "ms-blast-debris";
   layer.setAttribute("aria-hidden", "true");
   let explosionFrames = null;
-  let originalBannerVisible = false;
   const audio = new Audio("assets/random-events/minesweeper/rocket-explosion.mp3");
   audio.preload = "auto";
   audio.dataset.minesweeperExplosionSound = "";
@@ -185,8 +184,9 @@
     changeDamagedDigit = null;
     pieces = [];
     win.style.clipPath = originalClipPath;
-    // Retire the old loss transition before restoring the banner style.
-    banner.classList.toggle("is-visible", !newGame && originalBannerVisible);
+    // The game owns the banner's class. A new game retires it, and its transition, before
+    // the style comes back.
+    if (newGame) banner.classList.remove("is-visible");
     banner.getAnimations().forEach((animation) => {
       animation.cancel();
     });
@@ -281,7 +281,6 @@
   };
   const blast = async () => {
     if (state !== "armed") reset();
-    originalBannerVisible = banner.classList.contains("is-visible");
     // Match the shared drag handler: holes use the final, unscaled geometry.
     for (const animation of win.getAnimations()) {
       if (animation.animationName === "retro-window-open") animation.finish();
@@ -396,8 +395,9 @@
   new ResizeObserver(() => {
     if (missing.length && visible()) cutHoles();
   }).observe(win);
+  // A change of the window's scale does not reach the observer above.
   window.addEventListener("resize", () => {
-    if (missing.length) cutHoles();
+    if (missing.length && visible()) cutHoles();
   });
   window.addEventListener("pagehide", () => {
     forced = false;

@@ -204,6 +204,7 @@ for (const viewport of [
         await Promise.all(e.getAnimations().map((a) => a.finished));
       });
       expect(await page.locator("[data-ms-blast-missing]").count()).toBe(holes);
+      await expectRealHole(page);
       await page.screenshot({ path: info.outputPath("reopened.png") });
       await app.locator("#ms-reset").click();
       await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
@@ -436,6 +437,73 @@ test("clearing damage preserves the ordinary lost banner and empty-board preview
   await expect(page.locator(".ms-blast-debris")).toHaveCount(0);
   await expect(app).not.toHaveAttribute("data-ms-blast-state");
   expect(await page.evaluate(() => window.__plays)).toEqual([]);
+});
+
+for (const blast of [true, false])
+  test(`a loss after a preview on an unfinished board keeps its banner: blast ${blast}`, async ({
+    page,
+  }) => {
+    const app = await open(page, { width: 1280, height: 800 }, "reduce");
+    const banner = page.locator("#ms-lose-banner");
+    const shown = () =>
+      banner.evaluate((element) => ({
+        lost: element.classList.contains("is-visible"),
+        visibility: getComputedStyle(element).visibility,
+      }));
+    await page.evaluate(() => {
+      window.homeMinesweeper.msNewGame("beginner");
+      document.querySelectorAll("#ms-grid .ms-cell")[40].click();
+    });
+    await expect(page.locator("#ms-grid .is-revealed").first()).toBeVisible();
+    await page.evaluate(() => window.homeMinesweeperExplosion.preview());
+    await expect(app).toHaveAttribute("data-ms-blast-state", "settled");
+    await page.evaluate((blast) => {
+      if (blast) window.homeMinesweeperExplosion.forceNext();
+      document.querySelectorAll("#ms-grid .ms-cell")[0].click();
+    }, blast);
+    await expect(page.locator("#ms-reset")).toHaveAttribute("data-face", "lose");
+    await expect(app).toHaveAttribute("data-ms-blast-state", "settled");
+    // The damage hides the banner; the game still marks the board lost.
+    const damaged = await shown();
+    await page.evaluate(() => document.body.classList.add("is-admin-vfx-off"));
+    await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
+    const repaired = await shown();
+    await page.evaluate(() => document.body.classList.remove("is-admin-vfx-off"));
+    await app.locator("#ms-reset").click();
+    expect({ damaged, repaired, fresh: await shown() }).toEqual({
+      damaged: { lost: true, visibility: "hidden" },
+      repaired: { lost: true, visibility: "visible" },
+      fresh: { lost: false, visibility: "visible" },
+    });
+  });
+
+test("closing a won board with preview damage deals a fresh game", async ({ page }) => {
+  // A saved profile, as the Administrator has, keeps the win from asking for a name.
+  const app = await open(page, { width: 1280, height: 800 }, "reduce", true);
+  await page.evaluate(() => {
+    window.homeMinesweeper.msNewGame("beginner");
+    document.querySelectorAll("#ms-grid .ms-cell")[40].click();
+  });
+  await expect(page.locator("#ms-grid .is-revealed").first()).toBeVisible();
+  await page.evaluate(() => {
+    window.__msState().cells.forEach((cell, index) => {
+      if (!cell.mine) document.querySelectorAll("#ms-grid .ms-cell")[index].click();
+    });
+  });
+  await expect(page.locator("#ms-reset")).toHaveAttribute("data-face", "win");
+  await page.evaluate(() => window.homeMinesweeperExplosion.preview());
+  await expect(app).toHaveAttribute("data-ms-blast-state", "settled");
+  await app.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(app).toBeHidden();
+  await page
+    .getByRole("toolbar", { name: "Taskbar" })
+    .getByRole("button", { name: "Minesweeper", exact: true })
+    .click();
+  await expect(app).toBeVisible();
+  await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
+  await expect(app).not.toHaveAttribute("data-ms-blast-state");
+  await expect(page.locator("#ms-reset")).toHaveAttribute("data-face", "smile");
+  expect(await page.evaluate(() => window.__msState().gameOver)).toBe(false);
 });
 
 for (const blast of [true, false])

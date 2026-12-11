@@ -67,6 +67,53 @@ const start = async (page, bed = false) => {
     bed === true ? "neko" : bed || null,
   );
 };
+/** Stretches Home's About window across the desktop from `top` down to the taskbar. */
+const coverDesktopFrom = (page, top) =>
+  page.locator("#about-window").evaluate(async (about, top) => {
+    await Promise.all(about.getAnimations().map((animation) => animation.finished));
+    const floor = document.querySelector(".taskbar").getBoundingClientRect().top;
+    Object.assign(about.style, {
+      left: "0px",
+      top: `${top}px`,
+      width: "100vw",
+      height: `${floor - top}px`,
+      maxWidth: "none",
+      maxHeight: "none",
+      translate: "none",
+    });
+    const box = about.getBoundingClientRect();
+    return (
+      box.left <= 0 && box.right >= innerWidth && Math.abs(box.top - top) < 1 && box.bottom >= floor
+    );
+  }, top);
+/** Records, every frame of a run, what the scene and the displaced icons do. */
+const watchRun = (page) =>
+  page.evaluate(() => {
+    const icons = [...document.querySelectorAll(".desktop .desktop-icon")];
+    window.__run = { phases: [], rose: {}, moved: [], cats: 0, frames: 0 };
+    const sample = () => {
+      const scene = document.querySelector(".earthquake-scene");
+      if (!scene && window.__run.frames) return;
+      if (scene) {
+        const log = window.__run;
+        log.frames++;
+        if (!log.phases.includes(scene.dataset.phase)) log.phases.push(scene.dataset.phase);
+        log.cats = Math.max(log.cats, document.querySelectorAll(".earthquake-crew-cat").length);
+        for (const node of icons) {
+          // An icon picked for a later turn holds a zero translate until then.
+          const [x = 0, y = 0] = node.style.translate.split(" ").map(Number.parseFloat);
+          if (!(Math.hypot(x, y) > 0.5)) continue;
+          const app = node.dataset.app;
+          if (!log.moved.includes(app)) log.moved.push(app);
+          // The highest each icon gets above its slot before the cats lift it.
+          if (y < -1 && scene.dataset.phase !== "carry")
+            log.rose[app] = Math.min(y, log.rose[app] ?? 0);
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
 const iconStyles = (page) =>
   page
     .locator(".desktop .desktop-icon")
@@ -540,6 +587,69 @@ test("all fallen icons retain a hit target on every frame of the fall and carry"
   expect(samples.quake).toBeGreaterThan(20);
   expect(samples.carry).toBeGreaterThan(20);
   expect(samples.misses).toEqual([]);
+});
+
+test("an icon falls only onto a clear spot below it; one with none keeps its slot", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await prepare(page, { width: 375, height: 812 });
+  const before = await iconStyles(page);
+  // The window hides the floor and every row beneath the fourth row of icons.
+  expect(await coverDesktopFrom(page, 260)).toBe(true);
+  await watchRun(page);
+  // Solitaire sits in the bottom row, under the window: it has nowhere to fall.
+  await start(page, "solitaire");
+  await page.waitForFunction(
+    () => document.querySelector(".earthquake-scene")?.dataset.phase === "rest",
+  );
+  const rest = await page.evaluate(() => {
+    const cover = document.getElementById("about-window").getBoundingClientRect();
+    return [...document.querySelectorAll(".desktop .desktop-icon")]
+      .filter((node) => node.style.translate)
+      .map((node) => {
+        const box = node.getBoundingClientRect();
+        return {
+          app: node.dataset.app,
+          dropped: Number.parseFloat(node.style.translate.split(" ")[1]) >= 12,
+          reachable: node.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          ),
+          aboveWindow: box.bottom <= cover.top + 1,
+        };
+      });
+  });
+  const fell = rest.map((entry) => entry.app);
+  const others = (styles) => styles.filter((entry) => !fell.includes(entry.app));
+  expect({
+    landed: rest.map(({ app, ...facts }) => facts),
+    solitaireFell: fell.includes("solitaire"),
+    untouched: others(await iconStyles(page)),
+    rose: await page.evaluate(() => window.__run.rose),
+  }).toEqual({
+    landed: Array(3).fill({ dropped: true, reachable: true, aboveWindow: true }),
+    solitaireFell: false,
+    untouched: others(before),
+    rose: {},
+  });
+  await expect(page.locator(".earthquake-scene")).toHaveCount(0, { timeout: 40000 });
+  expect(await iconStyles(page)).toEqual(before);
+  expect(await page.evaluate(() => window.__run.rose)).toEqual({});
+});
+
+test("a desktop with nowhere to land gets the tremor alone", async ({ page }) => {
+  await prepare(page, { width: 375, height: 812 });
+  const before = await iconStyles(page);
+  expect(await coverDesktopFrom(page, 0)).toBe(true);
+  await watchRun(page);
+  await start(page);
+  await page.waitForFunction(() => window.__run.frames > 0);
+  await expect(page.locator(".earthquake-scene")).toHaveCount(0, { timeout: 15000 });
+  const { frames, ...seen } = await page.evaluate(() => window.__run);
+  expect(frames).toBeGreaterThan(20);
+  expect(seen).toEqual({ phases: ["quake"], rose: {}, moved: [], cats: 0 });
+  expect(await iconStyles(page)).toEqual(before);
+  await expect(page.locator(".earthquake-layer")).toHaveCount(0);
 });
 
 test("queued click after a completed real fetch is applied exactly once", async ({ page }) => {

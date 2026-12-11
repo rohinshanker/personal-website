@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the approved silent tremor and interactive icon recovery.
 - Scope: `scripts/home/events/{earthquake,displacement,carrying-crew}.js`, the Neko lease, lazy resources and Administrator event trigger.
-- Last verified: 2026-12-10
+- Last verified: 2026-12-11
 
 Three visible desktop icons are selected at random. The 2.8 second, decaying
 five pixel shake loosens them 650 milliseconds apart. They spin, bounce and
@@ -12,9 +12,13 @@ aftershock or sound. Windows and taskbar controls never fall.
 
 Displacement retains each real node in its original DOM slot. Its accessible
 name, tab order, hover, tooltip, focus and application handlers remain intact
-through fall, rest and carrying. Spatial claims keep resting icons apart and
-prefer floor slots clear of visible windows. Cats and their loads remain below
-open windows; cats never accept pointer input or appear in the accessibility tree.
+through fall, rest and carrying. Spatial claims keep resting icons apart. An
+icon lands on the lowest row with a spot clear of visible windows and of other
+fallen icons, and only when that row lies below it: it never moves up the
+screen or comes to rest under a window. An icon with no such spot keeps its
+slot and another takes its turn; when none can fall, the tremor is the whole
+event. Cats and their loads remain below open windows; cats never accept
+pointer input or appear in the accessibility tree.
 
 If the Neko icon falls, Home's own Neko retrieves it, waking first when asleep.
 A chasing cat walks over and resumes chasing afterwards. Clicks on the bed

@@ -3,7 +3,6 @@
   const isStopError = (error) => error instanceof EventStopped;
   const gameWindows =
     '[data-app-window="minesweeper"], [data-app-window="snake"], [data-app-window="solitaire"], [data-app-window="sudoku"]';
-  const activeGame = () => Boolean(window.homeWindows.getActiveWindow()?.matches(gameWindows));
   let current = null;
   const stop = () => current?.stop();
 
@@ -111,15 +110,9 @@
     kit.listen(document, "keydown", protectGame, true);
     kit.spawn(() =>
       kit.frames(() => {
-        if (
-          activeGame() ||
-          document.body.classList.contains("is-admin-vfx-off") ||
-          window.homeEventRuntime.isRandomEventGameplayLockActive()
-        ) {
-          kit.stop();
-          return false;
-        }
-        return true;
+        if (window.homeEventPrompts.canStartEarthquake()) return true;
+        kit.stop();
+        return false;
       }),
     );
     return kit;
@@ -174,9 +167,29 @@
         },
       };
       const pool = [...kit.displace.candidates().icons];
-      const handles = [];
-      while (handles.length < 3 && pool.length)
-        handles.push(kit.displace.take(pool.splice(Math.floor(kit.random() * pool.length), 1)[0]));
+      const draw = () =>
+        kit.displace.take(pool.splice(Math.floor(kit.random() * pool.length), 1)[0]);
+      const picks = [];
+      while (picks.length < 3 && pool.length) picks.push(draw());
+      /** The icons that fell, in landing order. */
+      const fallen = [];
+      // An icon with nowhere clear below it to land stays in its slot; another takes its turn.
+      const drop = async (first) => {
+        for (let handle = first; ; handle = draw()) {
+          const landed = await handle.fall({
+            rotate: kit.between(-18, 18),
+            onImpact: (x, y, bounce) => {
+              if (bounce === 0) kit.spawn(() => kit.fx.dust(x, y));
+            },
+          });
+          if (landed) {
+            fallen.push(handle);
+            return;
+          }
+          handle.release();
+          if (!pool.length || kit.isStopped()) return;
+        }
+      };
       scene.dataset.phase = "quake";
       const shake = kit.reducedMotion
         ? kit.wait(0)
@@ -188,20 +201,17 @@
           });
       await Promise.all([
         shake,
-        ...handles.map(async (handle, index) => {
+        ...picks.map(async (handle, index) => {
           await kit.wait(index * 650);
-          await handle.fall({
-            rotate: kit.between(-18, 18),
-            onImpact: (x, y, bounce) => {
-              if (bounce === 0) kit.spawn(() => kit.fx.dust(x, y));
-            },
-          });
+          await drop(handle);
         }),
       ]);
+      // Open windows left nowhere to land: the tremor was the whole event.
+      if (!fallen.length) return;
       scene.dataset.phase = "rest";
       await kit.wait(3000);
       scene.dataset.phase = "carry";
-      await kit.crew.dispatch(handles, { cats: 2, speed: 350 });
+      await kit.crew.dispatch(fallen, { cats: 2, speed: 350 });
       await kit.wait(800);
     } finally {
       kit.stop();

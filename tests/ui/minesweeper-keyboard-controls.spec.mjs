@@ -22,6 +22,10 @@ const prepareMinesweeper = async (page, viewport = VIEWPORTS[2]) => {
 
   const app = page.locator('[data-app-window="minesweeper"]');
   await expect(app).toBeVisible();
+  // The opening animation moves the grid: a hover taken before it ends lands on another cell.
+  await app.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
   return app;
 };
 
