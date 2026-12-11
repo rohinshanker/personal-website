@@ -240,6 +240,9 @@ for (const viewport of viewports) {
     const cursorWindow = page.locator('[data-app-window="cursor"]');
     await expectDecodedImages(cursorWindow, "cursor");
     await cursorWindow.locator("#cursor-settings-administrator").click();
+    // The window focuses Username again when its opening animation ends; typing before that can land there.
+    await expect(page.locator("#administrator-window")).toBeVisible();
+    await expect(page.locator("#administrator-window")).not.toHaveClass(/is-opening/);
     await page.locator("#administrator-username").fill("test-only-administrator");
     await page.locator("#administrator-password").fill("test-only-password");
     await page.locator("#administrator-sign-in").click();

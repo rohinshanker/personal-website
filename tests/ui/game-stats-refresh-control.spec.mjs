@@ -657,6 +657,8 @@ test("required authentication opens automatically, cancel restores focus, and si
 
   await stats.button.click();
   await expect(administratorWindow).toBeVisible();
+  // The window focuses Username again when its opening animation ends; typing before that can land there.
+  await expect(administratorWindow).not.toHaveClass(/is-opening/);
   await page.locator("#administrator-username").fill("test-only-administrator");
   await page.locator("#administrator-password").fill("test-only-password");
   await page.locator("#administrator-sign-in").click();
@@ -823,6 +825,7 @@ const submitAdministratorSignIn = async (page, beforeLoad) => {
   const administratorWindow = page.locator("#administrator-window");
   const submit = page.locator("#administrator-sign-in");
   await expect(administratorWindow).toBeVisible();
+  await expect(administratorWindow).not.toHaveClass(/is-opening/);
   await expect(page.locator("#administrator-username")).toBeFocused();
   const stats = await openStatsWindow(page, "minesweeper", {
     programmatic: true,

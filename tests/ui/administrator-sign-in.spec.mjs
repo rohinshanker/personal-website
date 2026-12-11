@@ -170,6 +170,8 @@ const openAdministratorWindow = async (page) => {
   await administratorButton.click();
   const windowElement = page.locator("#administrator-window");
   await expect(windowElement).toBeVisible();
+  // The window focuses Username again when its opening animation ends; typing before that can land there.
+  await expect(windowElement).not.toHaveClass(/is-opening/);
   await expect(page.locator("#administrator-username")).toBeFocused();
   return windowElement;
 };
