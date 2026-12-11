@@ -3,21 +3,22 @@
 - Scope: Occasionally, losing at Minesweeper blows the app up: a sped-up explosion plays, the tiles fly everywhere and a hole is left in the window that shows what is behind it. Clicking the smiley face snaps the scattered pieces back in, like Solitaire's completion animation, and starts a new game.
 - Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-09
-- Current State: Drafts are ready for the owner's review (built 2026-12-09 at the owner's request): two versions that play on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `random-events/integration`. Nothing is on `main`, the event itself is not implemented, and the seven open decisions below stay open until the owner has looked. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-10
+- Current State: A second-round draft is ready for the owner's review (built 2026-12-10 from his notes on the first round): one version, "Local blast", that plays on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: Node tests for the trigger chance, the scatter plan and the unchanged game result; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that forces the explosion, samples the hole with `document.elementFromPoint()`, clicks the face where it sits, checks every piece returns to its exact slot, and covers every other way out (difficulty change, closing the window, dragging it, resizing) under both motion preferences; `node scripts/update-game-integrity.mjs --check`; the Minesweeper and shared-game suites; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable contract (trigger, scatter, hole, snap-back, guards) into a validation document, then delete this ticket and its queue row.
 
-## Draft round (2026-12-09)
+## Draft round two (2026-12-10)
 
-Agent-started record; the owner asked for drafts and has not read this section.
+Agent-written record of the owner's review and what was built from it; he has not read this section.
 
-- Where: local branch `random-events/integration` at `28aa2c1`: `main` `eb723a2` plus the drafts and their review harness in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
-- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that branch and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`. The owner asked for the localhost to be opened when they ask, so no server is left running.
-- Versions: `minesweeper-explosion-a` "Desktop scatter": only the tiles fly, and they rest across the desktop; the face and the frame stay. `minesweeper-explosion-b` "Taskbar wreckage": tiles, counters and the real face tumble into a pile above the taskbar, and the face resets the game from where it lies. In both, the hole is cut with a clip-path so the pointer passes through it, the "you lose" banner is hidden while exploded, the explosion is the site's `pixel-explosion.gif` played 2.5× faster, and there is no blast sound (Solitaire's impact plays on each returning row).
-- Each version's gallery card lists its answer to every open decision below, so the owner can decide by looking.
-- Checked by agents, not by the owner: `tests/ui/random-event-draft-minesweeper-explosion.spec.mjs` (20 tests) passes on that commit, and the coordinator rendered every version at 375×812 and 1280×800 and read the frames.
-- Left open by the round: every loss explodes in the draft; one in six is only proposed (decision 1). The draft loses a real local game through the normal engine and records no result, so the production guards on statistics, the verified session and the leaderboard are not exercised. How the faster explosion ships (a re-encode or a sprite sheet) and the Administrator control are not built.
+- Owner's review of the first drafts (2026-12-10): "it should cause only a few of the tiles around the mine to explode, and then maybe a couple ones in a blast radius around the click should also have lower chances of being shot out. one of the numbers on the mines left counter should get knocked off by the explosion, and another one should glitch out a bit between values to indicate its damaged. the explosion itself should follow a similar pattern to roblox native items exploding, where things fly around violently+quickly. they should bounch off the walls and eventually settle on the ground. the reset button should just instantly reset the tiles back to their spots and the remainign ones should fade away. also, if minesweeper is closed, it should cause the tiles scattered to fade away, and the missing pieces in the the minesweeper window should still be there if the game is not reset again."
+- Where: local branch `random-events/integration` at `00dadd5`, in the worktree `/Users/Rohin/.paseo/worktrees/1mxrcfli/random-events-integration`: the drafts and their review harness are in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
+- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that worktree and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`.
+- Version: `minesweeper-explosion` "Local blast" replaces both first-round versions. The 3×3 block around the mine always goes; tiles out to three cells away go with a falling chance. The pieces are thrown fast, bounce off the screen's edges and the ground, and settle on the taskbar line. One digit of the mines-left counter is knocked off and flies with them; another flickers between values. Each missing tile leaves a hole you can see and click through. The face restores every tile at once and the debris fades. Closing the window fades the debris; reopening it shows the same holes until the face is pressed.
+- Agents' choices where his words left a gap: the "you lose" banner is hidden while the board is damaged; there is no blast sound; the snap-back flight from the first round is gone, since he asked for an instant reset.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-minesweeper-explosion.spec.mjs` (12 tests) passes on that commit, and the coordinator rendered the blast, the settled debris, the reset and the close-and-reopen path at 375×812 and 1280×800 and read the frames.
+- Left open by the round: every loss explodes in the draft (decision 1). The draft keeps the holes across a close by overriding the window's close hook; production needs the same change in Minesweeper's lifecycle. The draft loses a real local game through the normal engine and records no result, so the production guards on statistics, the verified session and the leaderboard are not exercised. The Administrator control is not built.
 
 ## Owner review gate
 
@@ -52,6 +53,8 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 - Add an Administrator control that forces the explosion so it can be reviewed without losing repeatedly (`docs/validation/admin-controls.md`).
 
 ## Decisions the owner still has to make
+
+Owner's review (2026-12-10) settled 2 to 4 by describing the blast: holes are real, the tiles near the mine and one counter digit fly, and the pieces settle on the ground. Still open: 1, 5, 6 and 7. His reset is instant, which replaces the Solitaire-style snap-back in the original request.
 
 1. How often "occasionally" is. Agent's suggestion: one loss in six.
 2. Whether clicks pass through the hole to what is behind it. Agent's suggestion: yes, so the hole is real.
