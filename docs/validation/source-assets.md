@@ -44,6 +44,7 @@ and regenerate the game-build token when it changes). The archive under
 | `docs/assets-src/mountain-and-sky.png` (1536×1024 Red Star OS wallpaper) | `assets/mountain-and-sky.png` (2304×1024), built by `docs/assets-src/widen-mountain-and-sky.py` (`--check` verifies the deployed pixels). Sky and rays stay pixel-identical, the flat sky is mirror-tiled to the right and only the mountain band is stretched sideways with nearest-neighbour, so 6 px blocks become 9 px. The owner chose this width over a taller band and an added foreground ridge, which looked sharper than the original (2026-11-14). The loader frames it `left bottom / cover`. |
 | `docs/assets-src/creative-work/lp-photo.png` | `assets/optimized/lp-photo-1600.jpg` |
 | `docs/assets-src/minesweeper_assets/YOU-LOSE.png` | `assets/optimized/minesweeper-you-lose-640.png` |
+| `docs/assets-src/random-events/wikipedia/wikipedia-logo-v2.svg` | `assets/random-events/wikipedia/wikipedia-logo-48.png` and `wikipedia-logo-96.png`, the alert's icon at one and two device pixels. CC BY-SA 3.0: keep the Credits entry that carries the attribution in that folder's `SOURCE.md`. |
 | `docs/assets-src/modeling-icons/saturn-icon.png` and `saturn-icon-clear.png` | `assets/optimized/saturn-icon-96.png`; preserve its deployed transparency/crop when selecting a source variant. |
 | `docs/assets-src/solitaire-cards/*.aseprite` | Editable card artwork; deployed card files retain their existing paths. |
 | `docs/assets-src/fonts/src/ms-sans-serif/` | `assets/fonts/converted/ms_sans_serif.woff` and `.woff2` |

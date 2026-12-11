@@ -3,10 +3,24 @@
 - Scope: A random event that shows the car warning from Super Smash Bros. Melee, faithful to the game, then sends a car from Melee's Onett stage across the screen. The car crashes into apps and knocks them away; Nekos run in and put them back.
 - Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-10
-- Current State: A third-round draft is ready for the owner's review (built 2026-12-10 from his second review; see "Draft round three"): one version, "Bottom road", with the warning marker and the black van taken from Melee footage. It plays on the real Home page, under `docs/prototypes/random-events/drafts/onett-car/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-11
+- Current State: A fourth-round draft is ready for the owner's review (built 2026-12-11 from his third review; see "Draft round four"): thrown apps may come to rest behind open windows, the van also knocks taskbar buttons loose, the warning sits nearer the edge, and six candidate engine sounds play as the van passes. It plays on the real Home page, under `docs/prototypes/random-events/drafts/onett-car/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: A side-by-side of the warning and the car against captured game frames, signed off by the owner; Node tests for the path, hit and recovery plans; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that clicks and hovers a knocked-away app with real pointer input and `document.elementFromPoint()`, opens an app from its displaced icon, checks every app returns to its exact slot, and covers a second trigger, a resize and page exit mid-event under both motion preferences; the Administrator preview and direct trigger; `node scripts/update-game-integrity.mjs --check`; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable knock-and-carry contract into a validation document and record the art's source and credit per `docs/validation/source-assets.md`, then delete this ticket and its queue row.
+
+## Draft round four (2026-12-11)
+
+Agent-written record of the owner's third review and what was built from it; he has not read this section.
+
+- Owner's review of round three (2026-12-11): "the apps can fall behind active windows, and the car driving can pick up some apps off of the taskbar at the bottom. also, have the alert closer to the edge so it isnt so far into the middle. also see if the engine rev sound effect from the melee map can be pulled and used for when the car drives by".
+- Where: `random-events/integration` at `00353b7`, same worktree, harness and version id (`onett-car`) as before.
+- Behind windows: a thrown app now lands where it was thrown even when an open window stands there, and nothing nudges it into the open afterwards. Thrown apps still never land on each other; when the floor is full the next one lands on the row above. Where a window covers an app, the window takes the click until a cat brings the app home; the part that shows stays the real, clickable app.
+- Taskbar: up to two of the van's six hits are kept for taskbar buttons, which fly up, land with the icons and are carried back by the cats. Only buttons of apps whose window is open can be hit (Home keeps a launcher on the taskbar for closed apps too); Start, the tray and the clock are never hit, and the taskbar keeps each button's place.
+- The warning: the outermost arrow position now ends 8 px from the edge the van comes from. At 1280 px wide the triangle's centre moved from 256 px to 179 px from the edge; on a phone it sits 4 px further in than before, so that the same 8 px margin holds.
+- Engine sound: six short clips (`engine-a` to `engine-f`) cut from one published recording of the Onett stage's sounds in Super Smash Bros. Brawl, where the Melee stage returns; nobody has established that it is Melee's own recording. The loudest moment of the clip is timed to the middle of the pass. The draft's "Next engine (a–f)" action picks the clip for the next run. Source, cuts and gains are in `docs/assets-src/random-events/onett/SOURCE.md`; `drafts/onett-car/build-sound.mjs` rebuilds the clips.
+- Agents' choices where his words left a gap: "pick up" read as knocked loose for the cats to return, not carried away on the van; "behind active windows" read as under any open window, while a game in progress is still left alone as in round three; six candidate clips instead of one, because nobody has listened to any of them or to the horn.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-onett-car.spec.mjs` (57 tests), `tests/ui/random-event-drafts-kit.spec.mjs` and `tests/onett-car-art.test.mjs` pass on the merged branch (in the full run two tests failed under machine load and pass alone; one had a race in the test itself, since fixed); the coordinator read rendered frames at 375×812 and 1280×800, including a run with five apps open, and sent the first build back because its thrown apps piled onto one spot.
+- Left open by the round: a thrown app can still come to rest on top of an icon that was not hit, as in earlier rounds; which engine clip, by ear; whether a recording from Brawl is acceptable for "the melee map" (no Melee-only recording was found, and the sound site that may have one refuses automated requests, which agents do not work around); the six clips are Nintendo's, used without a licence, and sit under `assets/`, which the site deploys, so merging the branch would publish them with the art.
 
 ## Draft round three (2026-12-10)
 
@@ -54,7 +68,7 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 
 - The intro prototype already does the second half: `looseApps().knock()` in `docs/prototypes/startup-animation/shared/scenes/ground.js` knocks an app off its slot and has the crew carry it home, and `shared/neko-actor.js` has `pickUp`, `putDown` and back carry. The prototype is untracked on `main` and frozen for the active ticket `A_startup-animation__20261114`; port what is needed into `scripts/home/`, do not load it from there.
 - Production cats are `scripts/home/features/neko.js` (the roaming Neko and the 40-cat stream). They do not carry anything yet.
-- The earthquake ticket (`A_earthquake-event__20261208`) needs the same two mechanics: displaced elements that stay interactive, and a crew that carries them home. Whichever ticket is built first builds them once as shared code; the other reuses it.
+- The earthquake shipped first with the same two mechanics: displaced elements that stay interactive, and a crew that carries them home (`scripts/home/events/displacement.js` and `carrying-crew.js`, contract in `docs/validation/earthquake-event.md`). A production car reuses them.
 - Registration, binding, cache tokens and the Administrator preview follow `docs/validation/random-event-windows.md`; on-demand loading follows `docs/validation/home-loading.md`.
 
 ## Constraints
@@ -73,6 +87,6 @@ Owner's review (2026-12-10) settled 2 and 3: the bottom road, and the black van 
 1. What "apps" covers: desktop icons only, or open app windows too. Agent's suggestion: icons are knocked away, and an open window in the path is jolted, not moved.
 2. The car's path: one pass along a row of icons, along the bottom above the taskbar as on the stage's road, or a random height.
 3. Which Onett vehicle, and whether it varies between runs.
-4. Whether the event has the game's warning sound and a crash sound.
+4. Whether the event has the game's warning sound and a crash sound. Owner's review (2026-12-11) asked for the stage's engine sound as the car passes; which of the six clips is his to pick.
 5. How far apps are thrown, whether they land on the taskbar or stay where they stop, and how many cats come.
 6. Whether ripped game art is acceptable or the art should be redrawn to match, and its credit line.

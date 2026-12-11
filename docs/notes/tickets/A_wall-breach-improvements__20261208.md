@@ -3,10 +3,28 @@
 - Scope: Improve the Attack on Titan random event (`wall-breach`): its build-up, the breach itself and its alert window.
 - Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-10
-- Current State: A third-round draft is ready for the owner's review (built 2026-12-10 to his second review; see "Draft round three"): the live event with its screen shakes, followed by Erwin on horseback and four scouts on ODM gear, drawn from the five sprite sheets he supplied. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-11
+- Current State: A fourth-round draft is ready for the owner's review (built 2026-12-11 to his third review; see "Draft round four"): the live event with its screen shakes, then Erwin on horseback and eight scouts on ODM gear who all cross from the left, each followed by faster copies, drawn from the nine sprite sheets he supplied. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+
+## Draft round four (2026-12-11)
+
+Agent-written record of the owner's third review and what was built from it; he has not read this section.
+
+- Owner's review of round three (2026-12-11): "see the newly added sprite sheets in downloads. have the scouts all coming from the same direction, try to make armins flare look more natural and flare like, as well as the animation, and speed up erwin's run speed + decrease how much time he needs to spend rearing the horse. also see if footage from the senran no samurai kingdom game can be found to figure out how to match frames for the animation and make it look smoother. have some of the scouts flying by accelerate, so they have some more screentime by starting slower. also, have them all come from the same direction. have the first version of each scout come slowly, then add a couple copies of them scattered after that will travel at faster speeds."
+- Where: `random-events/integration` at `00353b7`, same worktree, harness and version id (`wall-breach-scouts`) as before.
+- New sheets: Christa, Annie, Reiner and Hange, from his Downloads, kept unchanged in `docs/assets-src/random-events/scouts/` with the first five. Only their plain scout frames are used; no Titan, crystal or costume frame.
+- One direction: Erwin and all eight scouts enter from the left, the scouts 400 ms apart, and no sprite is mirrored.
+- Slow first, then fast copies: each scout's first crossing takes 2.3 s or 2.7 s. Levi, Eren, Annie and Hange accelerate all the way across, leaving at about four times their entry speed; Mikasa, Christa and Reiner hold a steady speed. Then two copies of each scout cross at scattered heights in 0.8 s to 1.0 s each (one copy each on a phone, to limit crowding). Erwin is never copied.
+- Erwin: gallop 390 sheet px/s (round three: 240); the whole rear takes about 0.42 s with 0.10 s at the top (round three: 0.72 s and 0.22 s).
+- Armin's flare: he lands on the alert, raises the gun, fires and hooks away. The round leaves the gun with a small rounded burst, slows as it climbs and leaves a dense trail of square red puffs that drift sideways, grow, darken and fade from the bottom up, ending in a cloud that lingers and clears on its own. The wide red bar drawn into the sheet's own firing frames is masked out so that only this burst and trail show. He recoils one pixel as it fires.
+- Footage: the search found no footage of these scouts moving in the game. Frame timings (100 ms flight poses, 83 ms gallop poses) are inferred from footage of the game's other units, not measured on these sprites.
+- Length: the scout scene now lasts about 11.5 s at 1280×800 and 9.5 s on a phone, after the unchanged 5.3 s opening (round three: about four seconds).
+- Credits: four more entries (Christa, Annie, Reiner, Hange), each with its idle loop and the same source link. With those entries the Credits window was taller than a phone screen, so on the draft branch it is now limited to the screen above the taskbar and its list scrolls (`styles/home/base.css`).
+- Agents' choices where his words left a gap: "a couple copies" read as two; which scouts accelerate; under reduced motion a still of all nine characters with fades.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-wall-breach.spec.mjs` (31 tests), `tests/ui/credits-random-event-art.spec.mjs` and `tests/wall-breach-scouts.test.mjs` pass on the merged branch; the coordinator read contact sheets of the scene every 50 ms and of the flare every 30 ms at 375×812 and 1280×800.
+- Left open by the round: the nine sheets are a commercial game's art, used without a licence, and their runtime copies sit under `assets/`, which the site deploys; merging the branch would publish them. No sound. The production build is not started.
 
 ## Draft round three (2026-12-10)
 
@@ -62,7 +80,7 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 ## Constraints
 
 - If anything on the desktop is knocked loose, it stays clickable and hoverable while displaced (the owner's rule for this batch).
-- The earthquake ticket (`A_earthquake-event__20261208`) also shakes the screen. The two events must read differently; share the shake code, not the look.
+- The earthquake, now live, also shakes the screen (`docs/validation/earthquake-event.md`). The two events must read differently; share the shake code, not the look.
 - Cap the white flash and give the shake a reduced-motion form.
 - Registration, binding, cache tokens and the Administrator preview follow `docs/validation/random-event-windows.md`; changing `prompts.js` or `random-events.css` requires the token bumps and integrity regeneration described there.
 
