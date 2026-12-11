@@ -9,8 +9,21 @@ const confirmation = (page) =>
 const mouseClick = async (page, locator) => {
   const box = await locator.boundingBox();
   expect(box).not.toBeNull();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  // A covered control would hand the click to whatever sits above it.
+  expect(
+    await locator.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), point),
+  ).toBe(true);
+  await page.mouse.click(...point);
 };
+const logoAttributes = (page) =>
+  page.evaluate(() =>
+    ["#wikipedia-donation-window", "#wikipedia-donation-confirmation"].map((id) => {
+      const img = document.querySelector(`${id} img`);
+      return [img.getAttribute("src"), img.getAttribute("srcset")];
+    }),
+  );
+const stackOrder = (win) => win.evaluate((el) => Number(el.style.zIndex));
 const settled = async (win) => {
   await expect(win).toHaveAttribute("aria-hidden", "false");
   await expect(win).not.toHaveClass(/is-opening/);
@@ -56,11 +69,13 @@ for (const viewport of REVIEW_VIEWPORTS) {
       await trigger(page);
       const win = primary(page);
       const link = win.getByRole("link");
-      await expect(link).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(win.getByRole("button", { name: "Maybe Later" })).toBeFocused();
+      const later = win.getByRole("button", { name: "Maybe Later" });
+      // The alert opens unasked, so focus must not rest on the outside link.
+      await expect(later).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(link).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(later).toBeFocused();
       expect(await link.evaluate((a) => [a.getAttribute("href"), a.target, a.rel])).toEqual([
         "https://donate.wikimedia.org/",
         "_blank",
@@ -69,7 +84,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
       await bounds(page, win);
       expect(await scanForViolations(page, info, "primary")).toEqual(before);
       await page.screenshot({ path: info.outputPath("primary.png") });
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
+      await mouseClick(page, later);
       await settled(confirmation(page));
       await expect(
         confirmation(page).getByRole("button", { name: "Yes", exact: true }),
@@ -77,8 +92,13 @@ for (const viewport of REVIEW_VIEWPORTS) {
       await bounds(page, confirmation(page));
       expect(await scanForViolations(page, info, "confirmation")).toEqual(before);
       await page.screenshot({ path: info.outputPath("confirmation.png") });
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
-      expect(await page.locator("#wikipedia-donation-confirmation").count()).toBe(1);
+      const raisedFrom = await stackOrder(confirmation(page));
+      await mouseClick(page, later);
+      await expect(confirmation(page)).toHaveAttribute("aria-hidden", "false");
+      await expect(confirmation(page)).not.toHaveClass(/is-opening|is-closing/);
+      const raisedTo = await stackOrder(confirmation(page));
+      expect(raisedTo).toBeGreaterThan(raisedFrom);
+      expect(raisedTo).toBeGreaterThan(await stackOrder(win));
       // Sample every short press in the page, without a polling gap between phases.
       await page.evaluate(() => {
         window.wikipediaPresses = [];
@@ -96,7 +116,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
           .poll(() => page.evaluate(() => window.wikipediaPresses.filter(Boolean).length))
           .toBe(2);
         await expect(link).not.toHaveClass(/wikipedia-donation-pressed/);
-        expect(await page.evaluate(() => window.wikipediaPresses.slice(0, 4))).toEqual([
+        expect(await page.evaluate(() => window.wikipediaPresses)).toEqual([
           true,
           false,
           true,
@@ -111,34 +131,46 @@ for (const viewport of REVIEW_VIEWPORTS) {
           modelingHalo,
         );
       }
-      await page.evaluate(() => window.wikipediaObserver.disconnect());
       await page.screenshot({ path: info.outputPath("released.png") });
-      await win.getByRole("button", { name: "Maybe Later" }).focus();
+      // Escape and Close on the confirmation return to the link without a press.
+      await page.evaluate(() => {
+        window.wikipediaPresses = [];
+      });
+      await later.focus();
       await page.keyboard.press("Space");
       await settled(confirmation(page));
       await page.keyboard.press("Escape");
       await expect(confirmation(page)).toBeHidden();
       await expect(link).toBeFocused();
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
+      await mouseClick(page, later);
       await settled(confirmation(page));
       await mouseClick(
         page,
         confirmation(page).getByRole("button", { name: "Close", exact: true }),
       );
       await expect(confirmation(page)).toBeHidden();
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
+      await expect(link).toBeFocused();
+      // Clearing an absent class still records a mutation, so only presses count.
+      expect(await page.evaluate(() => window.wikipediaPresses.filter(Boolean))).toEqual([]);
+      await page.evaluate(() => window.wikipediaObserver.disconnect());
+      await mouseClick(page, later);
       await settled(confirmation(page));
       await page.keyboard.press("Enter");
       await expect(win).toBeHidden();
+      await expect(confirmation(page)).toBeHidden();
       await expect(focus).toBeFocused();
+      expect(await logoAttributes(page)).toEqual([
+        [null, null],
+        [null, null],
+      ]);
       await trigger(page);
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
+      await mouseClick(page, later);
       await settled(confirmation(page));
       await win.getByRole("link").focus();
       await page.keyboard.press("Escape");
       await expect(win).toBeHidden();
       await trigger(page);
-      await mouseClick(page, win.getByRole("button", { name: "Maybe Later" }));
+      await mouseClick(page, later);
       await settled(confirmation(page));
       await mouseClick(page, win.getByRole("button", { name: "Close", exact: true }));
       await expect(win).toBeHidden();
@@ -177,12 +209,16 @@ test("Administrator catalogue, gameplay lock, double trigger, preview and reset"
     await page.evaluate(() => {
       const preview = window.rohinAdminOrchestrator.createEventPreview("wikipedia-donation");
       return {
-        text: preview.textContent,
+        text: preview.querySelector("p").textContent,
         inert: preview.inert,
         href: preview.querySelector("a").href,
       };
     }),
-  ).toMatchObject({ inert: true, href: "https://donate.wikimedia.org/" });
+  ).toEqual({
+    text: "If Wikipedia helped you follow your curiosity, consider sending some support its way!",
+    inert: true,
+    href: "https://donate.wikimedia.org/",
+  });
   const locked = await page.evaluate(async () => {
     const definitions = window.homeEventRuntime.randomEventDefinitions;
     const lock = { id: "test-gameplay-lock", isGameplayLocked: () => true };
@@ -203,6 +239,71 @@ test("Administrator catalogue, gameplay lock, double trigger, preview and reset"
   await page.waitForLoadState("load");
   await expect(primary(page)).toBeHidden();
   await expect(confirmation(page)).toBeHidden();
+});
+
+test("Yes during the opening animation and leaving the page both end the event cleanly", async ({
+  page,
+}) => {
+  await openHomeDesktop(page, REVIEW_VIEWPORTS[2]);
+  await page.locator(".start-button").focus();
+  // Script clicks land inside the opening animation, which a mouse cannot do reliably.
+  const interrupted = await page.evaluate(async () => {
+    await window.homeResources.loadAdminResources();
+    const result = await window.rohinAdminOrchestrator.runEvent("wikipedia-donation", {
+      source: "dev",
+    });
+    const first = document.querySelector("#wikipedia-donation-window");
+    const opening = first.classList.contains("is-opening");
+    document.querySelector("#wikipedia-donation-later").click();
+    document.querySelector("#wikipedia-donation-yes").click();
+    return { ok: result.ok, opening };
+  });
+  expect(interrupted).toEqual({ ok: true, opening: true });
+  for (const win of [primary(page), confirmation(page)]) {
+    await expect(win).toBeHidden();
+    await expect(win).not.toHaveClass(/is-opening|is-closing/);
+  }
+  await expect(page.locator(".start-button")).toBeFocused();
+  expect(await logoAttributes(page)).toEqual([
+    [null, null],
+    [null, null],
+  ]);
+
+  await trigger(page);
+  await mouseClick(page, primary(page).getByRole("button", { name: "Maybe Later" }));
+  await settled(confirmation(page));
+  await mouseClick(page, confirmation(page).getByRole("button", { name: "No", exact: true }));
+  await expect(confirmation(page)).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+  await expect(primary(page)).toBeHidden();
+  expect(await page.locator(".wikipedia-donation-pressed").count()).toBe(0);
+  await trigger(page);
+});
+
+test("focus blurs when the element that held it is gone by the end", async ({ page }) => {
+  // Reduced motion finishes the close inside the click, before the browser's own focus fixup.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHomeDesktop(page, REVIEW_VIEWPORTS[2]);
+  await page.evaluate(() => {
+    const holder = document.createElement("button");
+    holder.id = "wikipedia-focus-holder";
+    document.body.append(holder);
+    holder.focus();
+  });
+  await trigger(page);
+  await expect(primary(page).getByRole("button", { name: "Maybe Later" })).toBeFocused();
+  expect(
+    await page.evaluate(() => {
+      document.querySelector("#wikipedia-focus-holder").remove();
+      document.querySelector("#wikipedia-donation-window-close").click();
+      return {
+        hidden: document
+          .querySelector("#wikipedia-donation-window")
+          .classList.contains("is-hidden"),
+        focusOnBody: document.activeElement === document.body,
+      };
+    }),
+  ).toEqual({ hidden: true, focusOnBody: true });
 });
 
 for (const viewport of [REVIEW_VIEWPORTS[0], REVIEW_VIEWPORTS[2]]) {
@@ -295,6 +396,13 @@ for (const viewport of [REVIEW_VIEWPORTS[0], REVIEW_VIEWPORTS[2]]) {
     const credits = page.locator('[data-app-window="credits"]');
     await expect(credits).not.toHaveClass(/is-opening/);
     await credits.getByText(/Wikipedia puzzle-globe logo/).scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        credits
+          .locator('img[data-src$="wikipedia-logo-48.png"]')
+          .evaluate((img) => img.complete && img.naturalWidth),
+      )
+      .toBe(48);
     await page.screenshot({ path: info.outputPath("credits.png") });
     await expect(credits.getByRole("link", { name: "CC BY-SA 3.0", exact: true })).toHaveAttribute(
       "href",
@@ -310,6 +418,8 @@ test.describe("high density display", () => {
     context,
   }) => {
     await openHomeDesktop(page, REVIEW_VIEWPORTS[0]);
+    // Installed before the alert opens, so a timer the event set would be advanced too.
+    await page.clock.install();
     await trigger(page);
     await expect
       .poll(() =>
@@ -318,13 +428,17 @@ test.describe("high density display", () => {
           .evaluate((img) => img.currentSrc),
       )
       .toContain("wikipedia-logo-96.png");
-    await page.clock.install();
     await page.clock.fastForward(61000);
-    await expect(primary(page)).toBeVisible();
+    // Let any timer that came due run before looking.
+    await page.clock.runFor(100);
+    // One reading, no retry: a closing window would pass a retried check once it had gone.
+    expect(await primary(page).getAttribute("class")).not.toMatch(/is-closing|is-hidden/);
     await context.route("https://donate.wikimedia.org/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "<title>Local stand-in</title>" }),
     );
     const popupPromise = page.waitForEvent("popup");
+    await page.keyboard.press("Shift+Tab");
+    await expect(primary(page).getByRole("link")).toBeFocused();
     await page.keyboard.press("Enter");
     const popup = await popupPromise;
     await popup.waitForLoadState();

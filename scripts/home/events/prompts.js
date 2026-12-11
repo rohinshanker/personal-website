@@ -79,6 +79,7 @@
   const wikipediaWindow = byId("wikipedia-donation-window");
   const wikipediaConfirmation = byId("wikipedia-donation-confirmation");
   const wikipediaLink = byId("wikipedia-donation-link");
+  const wikipediaLater = byId("wikipedia-donation-later");
   let wikipediaFocusReturn = null;
   let wikipediaEnded = true;
   let wikipediaNudgeTimer = null;
@@ -95,7 +96,7 @@
     const step = () => {
       wikipediaLink.classList.toggle("wikipedia-donation-pressed", phase % 2 === 0);
       phase += 1;
-      if (phase < 5) wikipediaNudgeTimer = window.setTimeout(step, 120);
+      if (phase < 4) wikipediaNudgeTimer = window.setTimeout(step, 120);
       else clearWikipediaNudge();
     };
     step();
@@ -113,6 +114,10 @@
       const target = wikipediaFocusReturn;
       wikipediaFocusReturn = null;
       if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
+      const stranded = [wikipediaWindow, wikipediaConfirmation].some((hidden) =>
+        hidden.contains(document.activeElement),
+      );
+      if (stranded) document.activeElement.blur();
     }
   };
   const closeWikipediaWindow = (win) => {
@@ -1733,10 +1738,11 @@
       wikipediaFocusReturn = document.activeElement;
       wikipediaEnded = false;
       clearWikipediaNudge();
-      showWikipediaWindow(wikipediaWindow, wikipediaLink);
+      // The alert opens unasked: a stray Enter must not follow the link.
+      showWikipediaWindow(wikipediaWindow, wikipediaLater);
     },
     bind: () => {
-      bindRandomEventButton(byId("wikipedia-donation-later"), () => {
+      bindRandomEventButton(wikipediaLater, () => {
         clearWikipediaNudge();
         showWikipediaWindow(wikipediaConfirmation, byId("wikipedia-donation-yes"));
       });
