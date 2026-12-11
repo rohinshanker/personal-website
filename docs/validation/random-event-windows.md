@@ -146,3 +146,5 @@ opening and closing rules under both motion preferences. This catches cascade
 changes but does not replace real triggers, dynamic-window checks or visual
 inspection. Keep screenshots and comparison output with temporary validation
 artifacts, not in permanent task histories. Finish with the full site gates.
+
+Earthquake is a noninteractive, whole-page event with no managed window; its pending load and active run participate in the registry visible count. See [earthquake-event.md](earthquake-event.md).

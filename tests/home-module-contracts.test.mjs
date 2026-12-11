@@ -55,7 +55,13 @@ async function loadHomeGraph() {
 test("every Home script is loaded by home.html exactly once", async () => {
   const { eagerOrder, files } = await loadHomeGraph();
   const loadable = files.filter((file) => !file.endsWith(".worker.js"));
-  const lazy = new Set(["scripts/home/admin/orchestrator.js", "scripts/home/admin-controls.js"]);
+  const lazy = new Set([
+    "scripts/home/admin/orchestrator.js",
+    "scripts/home/admin-controls.js",
+    "scripts/home/events/displacement.js",
+    "scripts/home/events/carrying-crew.js",
+    "scripts/home/events/earthquake.js",
+  ]);
 
   for (const file of loadable) {
     const count = eagerOrder.filter((src) => src === file).length;

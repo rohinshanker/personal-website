@@ -609,7 +609,7 @@ test("direct events and fixed seeded controls run locally without duplicate natu
         )
         .map((event) => event.id),
     ),
-  ).toEqual([]);
+  ).toEqual(["earthquake"]); // Whole-page tremor has a trigger, without a window preview.
   const eventLabels = await eventList.locator("option").allTextContents();
   expect(eventLabels[0]).toBe("Random");
   await expect(eventList.locator('option[value="__random__"]')).toHaveCount(1);

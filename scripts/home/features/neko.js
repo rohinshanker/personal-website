@@ -1782,7 +1782,117 @@
     startNekoSleepBreathing();
   }
 
+  // A caller owns timing and drawing only while this lease is active.
+  // Merely reserving it captures the undo state; normal Neko behavior continues.
+  let nekoBedLease = null;
+  const reserveDesktopNeko = () => {
+    const initial = { state: nekoState, x: nekoPosX, y: nekoPosY, cat: desktopNekoCat };
+    const attributes = initial.cat
+      ? Array.from(initial.cat.attributes, ({ name, value }) => [name, value])
+      : [];
+    const footprints = nekoFootprints.map((footprint) => ({
+      footprint,
+      next: footprint.element.nextSibling,
+    }));
+    let active = false;
+    let queuedClicks = 0;
+    let borrowedAttributes = [];
+    let asleep = initial.state === "sleeping" || initial.state === "returning";
+    const restoreAttributes = (image, entries) => {
+      for (const attribute of Array.from(image.attributes)) image.removeAttribute(attribute.name);
+      for (const [name, value] of entries) image.setAttribute(name, value);
+    };
+    const resume = (sleep, x, y) => {
+      nekoBedLease = null;
+      if (sleep) {
+        returnNekoToBed();
+      } else {
+        nekoState = "chasing";
+        document.addEventListener("pointermove", updateNekoPointerTarget);
+        document.addEventListener("pointerout", handleNekoPointerExit);
+        document.addEventListener("pointerleave", handleNekoPointerExit);
+        document.addEventListener("mouseout", handleNekoPointerExit);
+        document.addEventListener("mouseleave", handleNekoPointerExit);
+        nekoPosX = x;
+        nekoPosY = y;
+        clearNekoActiveInterruptions();
+        nekoLastMouseMoveAt = performance.now();
+        renderDesktopNekoCat();
+        setNekoTaskbarActionIcon("sleep");
+        ensureNekoAnimationFrame();
+      }
+    };
+    return Object.freeze({
+      get asleep() {
+        return asleep;
+      },
+      wakeSequence: NEKO_WAKE_SEQUENCE,
+      begin() {
+        if (active || nekoBedLease) throw new Error("Neko is already borrowed");
+        active = true;
+        asleep = nekoState === "sleeping" || nekoState === "returning";
+        if (nekoState === "sleeping") wakeNeko();
+        clearNekoWakeTimer();
+        cancelNekoAnimationFrame();
+        stopNekoSleepBreathing();
+        nekoState = "fetching";
+        nekoBedLease = () => {
+          queuedClicks += 1;
+        };
+        borrowedAttributes = Array.from(desktopNekoCat.attributes, ({ name, value }) => [
+          name,
+          value,
+        ]);
+        return { image: desktopNekoCat, x: nekoPosX, y: nekoPosY - NEKO_VERTICAL_OFFSET };
+      },
+      finish(x, y) {
+        if (!active) return;
+        active = false;
+        restoreAttributes(desktopNekoCat, borrowedAttributes);
+        resume(asleep, x, y + NEKO_VERTICAL_OFFSET);
+        const pendingClicks = queuedClicks;
+        queuedClicks = 0;
+        for (let index = 0; index < pendingClicks; index += 1) toggleNeko();
+      },
+      undo() {
+        if (!active && !queuedClicks && initial.state === "sleeping" && nekoState === "sleeping")
+          return;
+        active = false;
+        queuedClicks = 0;
+        // Undo the trail accumulated while the event was live as well.
+        for (const footprint of [...nekoFootprints]) {
+          if (!footprints.some((saved) => saved.footprint === footprint))
+            removeNekoFootprint(footprint);
+        }
+        for (const { footprint, next } of [...footprints].reverse()) {
+          if (footprint.element.isConnected) continue;
+          document.body.insertBefore(footprint.element, next?.isConnected ? next : null);
+          footprint.timerId = window.setTimeout(
+            () => removeNekoFootprint(footprint),
+            NEKO_FOOTPRINT_TTL_MS,
+          );
+          nekoFootprints.push(footprint);
+        }
+        if (initial.cat) {
+          if (desktopNekoCat !== initial.cat) {
+            desktopNekoCat?.remove();
+            desktopNekoCat = initial.cat;
+            document.body.append(desktopNekoCat);
+          }
+          restoreAttributes(initial.cat, attributes);
+          resume(false, initial.x, initial.y);
+        } else {
+          resume(true, initial.x, initial.y);
+        }
+      },
+    });
+  };
+
   const toggleNeko = (event) => {
+    if (nekoBedLease) {
+      nekoBedLease();
+      return;
+    }
     if (nekoState === "returning") {
       updateNekoPointerTarget(event);
       resumeNekoChasingMouse();
@@ -1834,6 +1944,7 @@
     startRohinNekoAvatarAnimation,
     stopRohinNekoAvatarAnimation,
     syncNekoStreamLane,
+    reserveDesktopNeko,
     toggleNeko,
   });
 })();

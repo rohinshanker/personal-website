@@ -168,6 +168,7 @@ test("all 30 system alerts register normally and only Neko forces a Start run", 
     /\bdebug\s*:\s*false\b/,
     "Red Tool must remain on its normal probability-gated path",
   );
+  assert.ok(registeredIds.includes("earthquake"));
   const generatedSystemAlertIds = alertIds.map((id) => `debug-system-alert-${id}`);
   assert.equal(generatedSystemAlertIds.length, 30);
   assert.equal(
@@ -559,11 +560,11 @@ test("the scheduler isolates forced events and only cools down normal accepted e
   assert.match(scheduler[1], /if \(isRandomEventOnLockdown\(definition\)\) return false;/);
   assert.match(
     scheduler[1],
-    /randomEventPendingDefinitions\.add\(definition\);\n  recordRandomEventSelection\(definition\);\n  if \(!bypassGlobalLimits\) recordRandomEventTrigger\(\);\n  const delayRequest/,
+    /randomEventPendingDefinitions\.add\(definition\);\n {2}recordRandomEventSelection\(definition\);\n {2}if \(!bypassGlobalLimits\) recordRandomEventTrigger\(\);\n {2}const delayRequest/,
   );
   assert.match(
     scheduler[1],
-    /Promise\.all\(\[delayRequest, preloadRequest\]\)\.then\(\(\) => \{\n    randomEventPendingDefinitions\.delete\(definition\);\n    if \(isRandomEventGameplayLockActive\(\)\) return;/,
+    /Promise\.all\(\[delayRequest, preloadRequest\]\)\.then\(\(\) => \{\n {4}randomEventPendingDefinitions\.delete\(definition\);\n {4}if \(isRandomEventGameplayLockActive\(\)\) return;/,
   );
   assert.match(
     scheduler[1],
@@ -580,7 +581,7 @@ test("the scheduler isolates forced events and only cools down normal accepted e
   assert.ok(trigger, "The trigger should remain a dedicated helper");
   assert.match(
     trigger[1],
-    /if \(!isHomeActivationReady\(\)\) return false;\n  if \(shouldPauseNaturalRandomEvents\(\)\) return false;\n  if \(isRandomEventGameplayLockActive\(\)\) return false;\n  const triggerOnCooldown = isRandomEventTriggerOnCooldown\(\);/,
+    /if \(!isHomeActivationReady\(\)\) return false;\n {2}if \(shouldPauseNaturalRandomEvents\(\)\) return false;\n {2}if \(isRandomEventGameplayLockActive\(\)\) return false;\n {2}const triggerOnCooldown = isRandomEventTriggerOnCooldown\(\);/,
   );
   assert.match(
     trigger[1],
@@ -597,11 +598,11 @@ test("the scheduler isolates forced events and only cools down normal accepted e
 
   assert.match(
     source,
-    /const maybeShowFelizJueves = \(\) => \{\n  if \(RANDOM_EVENT_DEVELOPER_MODE\) return false;\n  if \(isRandomEventGameplayLockActive\(\)\) return false;[\s\S]*?if \(isRandomEventTriggerOnCooldown\(\)\) return false;[\s\S]*?markFelizJuevesShown\(dateKey\);\n  recordRandomEventTrigger\(\);\n  showFelizJuevesWindow\(\);/,
+    /const maybeShowFelizJueves = \(\) => \{\n {2}if \(RANDOM_EVENT_DEVELOPER_MODE\) return false;\n {2}if \(isRandomEventGameplayLockActive\(\)\) return false;[\s\S]*?if \(isRandomEventTriggerOnCooldown\(\)\) return false;[\s\S]*?markFelizJuevesShown\(dateKey\);\n {2}recordRandomEventTrigger\(\);\n {2}showFelizJuevesWindow\(\);/,
   );
   assert.match(
     source,
-    /const randomEventDeveloperModeAllows = \(definition\) =>\n  !RANDOM_EVENT_DEVELOPER_MODE \|\| Boolean\(definition\.debug\);/,
+    /const randomEventDeveloperModeAllows = \(definition\) =>\n {2}!RANDOM_EVENT_DEVELOPER_MODE \|\| Boolean\(definition\.debug\);/,
   );
 });
 
@@ -749,10 +750,10 @@ test("only Start-bound force contexts and debug scheduling bypass global limits"
 test("developer mode uses raw flags and takes precedence over global debug", async () => {
   const source = await readHomeScriptText("util", ...RANDOM_EVENT_SCRIPT_KEYS, "adminOrchestrator");
   const effectiveDebugHelper = source.match(
-    /const randomEventDebugEnabled = \(definition\) =>\n  RANDOM_EVENT_GLOBAL_DEBUG \|\| Boolean\(definition\.debug\);/,
+    /const randomEventDebugEnabled = \(definition\) =>\n {2}RANDOM_EVENT_GLOBAL_DEBUG \|\| Boolean\(definition\.debug\);/,
   );
   const developerModeHelper = source.match(
-    /const randomEventDeveloperModeAllows = \(definition\) =>\n  !RANDOM_EVENT_DEVELOPER_MODE \|\| Boolean\(definition\.debug\);/,
+    /const randomEventDeveloperModeAllows = \(definition\) =>\n {2}!RANDOM_EVENT_DEVELOPER_MODE \|\| Boolean\(definition\.debug\);/,
   );
   assert.ok(effectiveDebugHelper, "Effective debug state should remain a dedicated helper");
   assert.ok(developerModeHelper, "The developer-mode filter should remain a dedicated helper");

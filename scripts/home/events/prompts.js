@@ -962,12 +962,10 @@
     wallBreachSequenceActive || isManagedRandomEventWindowVisible(wallBreachWindow);
 
   const triggerWallBreachShake = () => {
-    document.documentElement.classList.remove("is-wall-breach-shaking");
-    void document.documentElement.offsetWidth;
-    document.documentElement.classList.add("is-wall-breach-shaking");
-    window.setTimeout(() => {
-      document.documentElement.classList.remove("is-wall-breach-shaking");
-    }, WALL_BREACH_SHAKE_DURATION_MS);
+    window.homeResources.shakePage({
+      className: "is-wall-breach-shaking",
+      duration: WALL_BREACH_SHAKE_DURATION_MS,
+    });
   };
 
   const triggerWallBreachFlash = () =>
@@ -1271,6 +1269,37 @@
       unloadDeferredImages(bidenBlastWindow);
     });
   };
+
+  let earthquakePending = false;
+  let earthquakeGeneration = 0;
+  window.addEventListener("pagehide", () => {
+    earthquakeGeneration += 1;
+    earthquakePending = false;
+    window.homeEventEarthquake?.stop();
+  });
+  registerRandomEvent({
+    id: "earthquake",
+    kind: RANDOM_EVENT_KIND_NON_INTERACTIVE,
+    isVisible: () => earthquakePending || Boolean(window.homeEventEarthquake?.isVisible()),
+    canTrigger: () =>
+      !document.body.classList.contains("is-admin-vfx-off") &&
+      !earthquakePending &&
+      !window.homeEventEarthquake?.isVisible(),
+    run: () => {
+      const generation = earthquakeGeneration;
+      earthquakePending = true;
+      window.homeResources
+        .loadEarthquakeResources()
+        .then(() => {
+          if (generation !== earthquakeGeneration) return;
+          earthquakePending = false;
+          return window.homeEventEarthquake.run();
+        })
+        .catch(() => {
+          if (generation === earthquakeGeneration) earthquakePending = false;
+        });
+    },
+  });
 
   registerRandomEvent({
     id: "neko-stream-system-alert",

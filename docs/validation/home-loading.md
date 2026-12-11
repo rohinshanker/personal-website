@@ -122,3 +122,5 @@ bytes. Inspect the actual render and trace; exclude blocked external requests
 from local transfer totals. Keep one-off JSON, traces and screenshots as
 temporary evidence. These are laboratory comparisons, not field Core Web
 Vitals or a Lighthouse score.
+
+Earthquake uses `loadEarthquakeResources()` for its own stylesheet and ordered displacement, carrying-crew and earthquake scripts on first trigger. None belongs in entry warm-up.

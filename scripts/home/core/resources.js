@@ -127,7 +127,47 @@
     adminResourcesPromise = null;
   };
 
+  // Wall breach keeps its existing CSS choreography; the tremor supplies seeded offsets.
+  const shakePage = ({ className, duration, animate, random = Math.random, strength = 5 }) => {
+    if (className) {
+      document.documentElement.classList.remove(className);
+      void document.documentElement.offsetWidth;
+      document.documentElement.classList.add(className);
+      return window.setTimeout(
+        () => document.documentElement.classList.remove(className),
+        duration,
+      );
+    }
+    const count = Math.max(2, Math.round(duration / 45));
+    const frames = [{ translate: "0px 0px", easing: "steps(1, end)" }];
+    for (let index = 1; index < count; index += 1) {
+      const extent = strength * (1 - index / count);
+      frames.push({
+        translate: `${Math.round((random() * 2 - 1) * extent)}px ${Math.round((random() * 2 - 1) * extent)}px`,
+        offset: index / count,
+        easing: "steps(1, end)",
+      });
+    }
+    frames.push({ translate: "0px 0px" });
+    return animate(document.body, frames, { duration, composite: "add" });
+  };
+
+  const loadEarthquakeResources = async () => {
+    await loadStylesheet("earthquake-styles", "styles/home/earthquake.css?v=earthquake-20261210");
+    for (const [name, namespace] of [
+      ["displacement", "homeEventDisplacement"],
+      ["carrying-crew", "homeEventCarryingCrew"],
+      ["earthquake", "homeEventEarthquake"],
+    ]) {
+      await loadClassicScript(name, `scripts/home/events/${name}.js?v=earthquake-20261210`, () =>
+        Boolean(window[namespace]),
+      );
+    }
+  };
+
   window.homeResources = Object.freeze({
+    loadEarthquakeResources,
+    shakePage,
     HOME_RESOURCE_URLS,
     cancelAdminResourceLoad,
     loadAdminResources,

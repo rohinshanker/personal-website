@@ -1,0 +1,27 @@
+.earthquake-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--earthquake-layer-z, 1);
+  pointer-events: none;
+  overflow: hidden;
+}
+.earthquake-bed-neko,
+.earthquake-crew-cat,
+.earthquake-crew-print {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+.earthquake-crew-print {
+  width: 32px;
+  height: 32px;
+  opacity: 0.72;
+}
+.earthquake-dust {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+}
