@@ -1270,6 +1270,14 @@
     });
   };
 
+  const canStartEarthquake = () =>
+    !document.body.classList.contains("is-admin-vfx-off") &&
+    !window.homeWindows
+      .getActiveWindow()
+      ?.matches(
+        '[data-app-window="minesweeper"], [data-app-window="snake"], [data-app-window="solitaire"], [data-app-window="sudoku"]',
+      ) &&
+    !window.homeEventRuntime.isRandomEventGameplayLockActive();
   let earthquakePending = false;
   let earthquakeGeneration = 0;
   window.addEventListener("pagehide", () => {
@@ -1282,22 +1290,24 @@
     kind: RANDOM_EVENT_KIND_NON_INTERACTIVE,
     isVisible: () => earthquakePending || Boolean(window.homeEventEarthquake?.isVisible()),
     canTrigger: () =>
-      !document.body.classList.contains("is-admin-vfx-off") &&
-      !earthquakePending &&
-      !window.homeEventEarthquake?.isVisible(),
+      canStartEarthquake() && !earthquakePending && !window.homeEventEarthquake?.isVisible(),
     run: () => {
       const generation = earthquakeGeneration;
       earthquakePending = true;
-      window.homeResources
-        .loadEarthquakeResources()
-        .then(() => {
+      // Resource failures are retryable and silent; defects in a loaded event are reported.
+      window.homeResources.loadEarthquakeResources().then(
+        () => {
           if (generation !== earthquakeGeneration) return;
           earthquakePending = false;
-          return window.homeEventEarthquake.run();
-        })
-        .catch(() => {
+          return window.homeEventEarthquake.run().catch((error) => {
+            if (!window.homeEventEarthquake.isStopError(error))
+              console.error("[Rohin OS] Earthquake failed", error);
+          });
+        },
+        () => {
           if (generation === earthquakeGeneration) earthquakePending = false;
-        });
+        },
+      );
     },
   });
 
@@ -1821,6 +1831,7 @@
   const isMcAfeeDownloadInProgress = () => Boolean(mcAfeeProgressTimer);
 
   window.homeEventPrompts = Object.freeze({
+    canStartEarthquake,
     isMcAfeeDownloadInProgress,
     bidenBlastWindow,
     calendarReminderWindow,

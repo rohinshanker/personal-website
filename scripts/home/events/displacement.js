@@ -1,14 +1,7 @@
 (() => {
   const MARGIN = 4;
   const WINDOW_SELECTOR = "[data-app-window], .app-window, .random-event-window";
-  const EASINGS = Object.freeze({
-    linear: (p) => p,
-    "ease-in": (p) => p * p,
-    "ease-out": (p) => 1 - (1 - p) * (1 - p),
-    "ease-in-out": (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2),
-  });
-
-  const easingFor = (easing) => (typeof easing === "function" ? easing : EASINGS[easing]);
+  const easeOut = (p) => 1 - (1 - p) * (1 - p);
 
   /** Open windows other than `element`'s own: what may be drawn over it. */
   const coveringWindows = (element) =>
@@ -42,12 +35,11 @@
     const live = new Map();
     let installed = false;
     /** The area a resting element must stay in: the viewport, above the taskbar unless asked. */
-    const bounds = ({ onTaskbar = false } = {}) => {
+    const bounds = () => {
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
       const taskbar = document.querySelector(".taskbar");
-      const floor =
-        onTaskbar || !taskbar ? height : taskbar.getBoundingClientRect().top - bodyOffset().y;
+      const floor = !taskbar ? height : taskbar.getBoundingClientRect().top - bodyOffset().y;
       return { left: MARGIN, top: MARGIN, right: width - MARGIN, bottom: floor - MARGIN };
     };
 
@@ -74,9 +66,6 @@
         pose: null,
         opacity: 1,
         token: 0,
-        moving: false,
-        atHome: true,
-        resting: null,
         released: false,
         /** Where a fall will leave it, `[left, right, top, bottom]`, so later falls land elsewhere. */
         claim: null,
@@ -133,15 +122,6 @@
           write("opacity", String(state.opacity));
       };
 
-      const clampPose = (pose, options) => {
-        const area = bounds(options);
-        const { width, height } = state.home;
-        const half = halfExtents(width, height, pose.rotate);
-        const cx = clampTo(pose.x + width / 2, area.left + half.x, area.right - half.x);
-        const cy = clampTo(pose.y + height / 2, area.top + half.y, area.bottom - half.y);
-        return { x: cx - width / 2, y: cy - height / 2, rotate: pose.rotate };
-      };
-
       /**
        * The pose that lands the element on the floor near `x`, turned
        * `rotate` degrees. With `findSpace`, the nearest spot that no other
@@ -151,14 +131,13 @@
        * row has room clear of windows does it land under one (still clear
        * of every fallen element), as an icon can lie under a window.
        */
-      const floorPose = (x, rotate, { findSpace, ...options }) => {
-        const area = bounds(options);
+      const floorPose = (x, rotate) => {
+        const area = bounds();
         const { width, height } = state.home;
         const half = halfExtents(width, height, rotate);
         const floor = area.bottom - half.y;
         const wanted = clampTo(x + width / 2, area.left + half.x, area.right - half.x);
         const centred = (cx, cy) => ({ x: cx - width / 2, y: cy - height / 2, rotate });
-        if (!findSpace) return centred(wanted, floor);
         const offset = bodyOffset();
         const windows = coveringWindows(element).map((win) => {
           const rect = win.getBoundingClientRect();
@@ -213,11 +192,9 @@
       const tween = (duration, step) => {
         state.token += 1;
         const token = state.token;
-        state.moving = true;
         const current = () => token === state.token && usable();
         if (!(duration > 0)) {
           step(1);
-          state.moving = false;
           return Promise.resolve(true);
         }
         let ended = false;
@@ -230,9 +207,6 @@
             const p = Math.min(1, elapsed / duration);
             step(p);
             return p < 1;
-          })
-          .finally(() => {
-            if (token === state.token) state.moving = false;
           })
           .then(() => !ended);
       };
@@ -247,83 +221,41 @@
         const faded = await tween(140, (p) => setOpacity(1 - p));
         if (!faded) return false;
         state.pose = { ...target };
-        state.atHome = false;
         return tween(140, (p) => setOpacity(p));
-      };
-
-      /**
-       * Notes that it lies still (`options`: its resting area) or is on the
-       * move again (null). Coming to rest clamps it once more: the viewport
-       * may have changed while it was in flight.
-       */
-      const rest = (options) => {
-        state.resting = options;
-        if (!options) {
-          state.claim = null;
-          return;
-        }
-        state.pose = clampPose(state.pose, options);
-        if (state.claim) state.claim = claimAt(state.pose);
-        apply();
       };
 
       const handle = {
         element,
-        kind: "icon",
 
         /** The element's home slot now: `{ left, top, width, height }` in layout pixels. */
         home: () => ({ ...state.home }),
         /** The current pose. */
-        pose: () => ({ ...state.pose }),
         /** Where the element is drawn now (a viewport `DOMRect`, rotation included). */
         rect: () => element.getBoundingClientRect(),
-        isHome: () => state.released || state.atHome,
         isReleased: () => state.released,
-        /** Whether a real pointer at its drawn centre reaches it (nothing covers it). */
-        isReachable: () => {
-          const rect = element.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            rect.left + rect.width / 2,
-            rect.top + rect.height / 2,
-          );
-          return Boolean(hit && element.contains(hit));
-        },
-        clampPose: (pose, options = {}) => clampPose({ rotate: 0, ...pose }, options),
-
         /** Puts it at `pose` at once, unclamped. For actors that carry it frame by frame. */
         setPose(pose) {
           if (!usable()) return;
           state.token += 1;
           state.pose = { rotate: 0, ...pose };
-          state.atHome = false;
-          rest(null);
           apply();
         },
 
         /**
          * Moves it to `pose`. `arc` lifts the path's middle by that many px.
-         * Clamped into the resting area unless `clamp: false`. Resolves true
+         * Resolves true
          * when it arrived, false when overtaken or released.
          */
-        async moveTo(
-          pose,
-          { duration = 450, easing = "ease-in-out", arc = 0, clamp = true, onTaskbar = false } = {},
-        ) {
+        async moveTo(pose, { duration = 450, arc = 0 } = {}) {
           if (!usable()) return false;
-          const target = clamp
-            ? clampPose({ rotate: 0, ...pose }, { onTaskbar })
-            : { rotate: 0, ...pose };
-          rest(null);
+          const target = { rotate: 0, ...pose };
           if (kit.reducedMotion) {
             const arrived = await fadeTo(target);
-            if (arrived && clamp) rest({ onTaskbar });
             return arrived;
           }
           const from = { ...state.pose };
-          const ease = easingFor(easing);
-          state.atHome = false;
           const arrived = await tween(duration, (p) => {
-            const k = ease(p);
+            const k = easeOut(p);
             state.pose = {
               x: from.x + (target.x - from.x) * k,
               y: from.y + (target.y - from.y) * k - 4 * arc * p * (1 - p),
@@ -331,42 +263,32 @@
             };
             apply();
           });
-          if (arrived && clamp) rest({ onTaskbar });
           return arrived;
         },
 
         /**
-         * Drops it to the floor line (the top of the taskbar, or the screen's
-         * bottom with `onTaskbar`) and bounces it to rest. An element already
-         * below the floor (a taskbar button) is tossed up first. `onImpact(x,
+         * Drops an icon to the floor line above the taskbar and bounces it to rest. `onImpact(x,
          * y, index)` is called at each touch of the floor with the point on
          * the floor under its centre, in viewport pixels: the place for dust.
          */
         async fall({
           x = state.pose.x + kit.between(-48, 48),
-          rotate = kit.pick([-1, 1]) * kit.between(8, 32),
+          rotate = 0,
           bounce = 0.32,
           gravity = 2600,
-          toss = 60,
-          onTaskbar = false,
-          findSpace = true,
           onImpact = null,
         } = {}) {
           if (!usable()) return false;
-          const target = floorPose(x, rotate, { onTaskbar, findSpace });
-          rest(null);
+          const target = floorPose(x, rotate);
           state.claim = claimAt(target);
           if (kit.reducedMotion) {
             const arrived = await fadeTo(target);
-            if (arrived) rest({ onTaskbar });
             return arrived;
           }
           const g = gravity / 1e6;
           const from = { ...state.pose };
-          const apex = Math.min(from.y, target.y - (target.y < from.y ? toss : 0));
-          const rise = Math.sqrt((2 * (from.y - apex)) / g);
-          const drop = Math.sqrt((2 * (target.y - apex)) / g);
-          const fallTime = rise + drop;
+          const drop = Math.sqrt((2 * Math.max(0, target.y - from.y)) / g);
+          const fallTime = drop;
           const hops = [];
           let speed = g * drop * bounce;
           for (let index = 0; index < 2 && (speed * speed) / (2 * g) > 2; index += 1) {
@@ -388,8 +310,7 @@
           };
           const height = (t) => {
             if (t < fallTime) {
-              const vy = -g * rise;
-              return from.y + vy * t + (g * t * t) / 2;
+              return from.y + (g * t * t) / 2;
             }
             touch(0);
             let local = t - fallTime;
@@ -403,10 +324,9 @@
             }
             return target.y;
           };
-          state.atHome = false;
           const arrived = await tween(total, (p) => {
             const t = p * total;
-            const k = fallTime > 0 ? EASINGS["ease-out"](Math.min(1, t / fallTime)) : 1;
+            const k = fallTime > 0 ? easeOut(Math.min(1, t / fallTime)) : 1;
             state.pose = {
               x: from.x + (target.x - from.x) * k,
               y: height(t),
@@ -414,16 +334,15 @@
             };
             apply();
           });
-          if (arrived) rest({ onTaskbar });
           return arrived;
         },
 
         /** Brings it home, then releases it exactly. Resolves true when it got there. */
-        async restore({ duration = 450, easing = "ease-in-out", arc = 0 } = {}) {
+        async restore({ duration = 450, arc = 0 } = {}) {
           if (state.released) return false;
           const arrived = await handle.moveTo(
             { x: state.home.left, y: state.home.top, rotate: 0 },
-            { duration, easing, arc, clamp: false },
+            { duration, arc },
           );
           if (arrived) handle.release();
           return arrived;
@@ -455,17 +374,6 @@
       const internals = {
         handle,
         claim: () => state.claim,
-        refresh() {
-          if (!usable()) return;
-          state.home = measureHome();
-          if (state.atHome) {
-            state.pose = { x: state.home.left, y: state.home.top, rotate: 0 };
-          } else if (state.resting && !state.moving) {
-            state.pose = clampPose(state.pose, state.resting);
-            if (state.claim) state.claim = claimAt(state.pose);
-          }
-          apply();
-        },
       };
 
       // Measure the original slot before drawing a displacement.
@@ -481,10 +389,6 @@
     const install = () => {
       if (installed) return;
       installed = true;
-      kit.listen(window, "resize", () => {
-        // Refresh slots without moving any icon in layout.
-        for (const entry of live.values()) entry.refresh();
-      });
       // Restore in reverse take order on interruption.
       kit.onCleanup(() => {
         for (const entry of [...live.values()].reverse()) entry.handle.release();
@@ -513,14 +417,9 @@
     });
 
     return Object.freeze({
-      canTake,
       take,
       candidates,
       bounds,
-      handles: () => [...live.values()].map((entry) => entry.handle),
-      releaseAll: () => {
-        for (const entry of [...live.values()].reverse()) entry.handle.release();
-      },
     });
   };
 

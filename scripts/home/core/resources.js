@@ -181,8 +181,10 @@
       ["carrying-crew", "homeEventCarryingCrew"],
       ["earthquake", "homeEventEarthquake"],
     ]) {
-      await loadClassicScript(name, `scripts/home/events/${name}.js?v=earthquake-20261210`, () =>
-        Boolean(window[namespace]),
+      await loadClassicScript(
+        name,
+        `scripts/home/events/${name}.js?v=earthquake-repair-20261210`,
+        () => Boolean(window[namespace]),
       );
     }
   };

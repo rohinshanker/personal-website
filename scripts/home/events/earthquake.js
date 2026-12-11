@@ -1,4 +1,6 @@
 (() => {
+  class EventStopped extends Error {}
+  const isStopError = (error) => error instanceof EventStopped;
   const gameWindows =
     '[data-app-window="minesweeper"], [data-app-window="snake"], [data-app-window="solitaire"], [data-app-window="sudoku"]';
   const activeGame = () => Boolean(window.homeWindows.getActiveWindow()?.matches(gameWindows));
@@ -37,13 +39,19 @@
           const cancel = () => {
             cancelAnimationFrame(frame);
             pending.delete(cancel);
-            reject(new Error("Event stopped"));
+            reject(new EventStopped("Earthquake stopped"));
           };
           const tick = (now) => {
             if (stopped) return cancel();
-            if (step({ elapsed: now - started, dt: Math.min(50, now - previous) }) === false) {
+            try {
+              if (step({ elapsed: now - started, dt: Math.min(50, now - previous) }) === false) {
+                pending.delete(cancel);
+                resolve();
+                return;
+              }
+            } catch (error) {
               pending.delete(cancel);
-              resolve();
+              reject(error);
               return;
             }
             previous = now;
@@ -55,12 +63,15 @@
       },
       wait: (duration) => kit.frames(({ elapsed }) => elapsed < duration),
       async animate(element, keyframes, timing) {
-        if (stopped) throw new Error("Event stopped");
+        if (stopped) throw new EventStopped("Earthquake stopped");
         const animation = element.animate(keyframes, timing);
         const cancel = () => animation.cancel();
         pending.add(cancel);
         try {
           await animation.finished;
+        } catch (error) {
+          if (stopped) throw new EventStopped("Earthquake stopped");
+          throw error;
         } finally {
           pending.delete(cancel);
           animation.cancel();
@@ -71,7 +82,11 @@
           .then(() => {
             if (!stopped) return callback();
           })
-          .catch(() => {});
+          .catch((error) => {
+            if (isStopError(error)) return;
+            kit.stop();
+            console.error("[Rohin OS] Earthquake background work failed", error);
+          });
       },
       layer(className) {
         const layer = document.createElement("div");
@@ -85,11 +100,9 @@
     kit.listen(window, "pagehide", kit.stop);
     kit.listen(window, "resize", kit.stop);
     // End before a game control handles the same input. Never consume its input.
-    const gameLaunchers =
-      '[data-app="minesweeper"], [data-app="snake"], [data-app="solitaire"], [data-app="sudoku"]';
     const protectGame = (event) => {
       if (
-        event.target.closest?.(`${gameWindows}, ${gameLaunchers}`) ||
+        event.target.closest?.(gameWindows) ||
         (event.type === "keydown" && window.homeWindows.getActiveWindow()?.matches(gameWindows))
       )
         kit.stop();
@@ -114,12 +127,7 @@
 
   const run = async () => {
     stop();
-    if (
-      activeGame() ||
-      document.body.classList.contains("is-admin-vfx-off") ||
-      window.homeEventRuntime.isRandomEventGameplayLockActive()
-    )
-      return;
+    if (!window.homeEventPrompts.canStartEarthquake()) return;
     const kit = createRun();
     current = kit;
     try {
@@ -199,5 +207,10 @@
       kit.stop();
     }
   };
-  window.homeEventEarthquake = Object.freeze({ run, stop, isVisible: () => current !== null });
+  window.homeEventEarthquake = Object.freeze({
+    run,
+    stop,
+    isStopError,
+    isVisible: () => current !== null,
+  });
 })();

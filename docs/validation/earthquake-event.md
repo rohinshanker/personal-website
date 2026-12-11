@@ -18,18 +18,23 @@ open windows; cats never accept pointer input or appear in the accessibility tre
 
 If the Neko icon falls, Home's own Neko retrieves it, waking first when asleep.
 A chasing cat walks over and resumes chasing afterwards. Clicks on the bed
-while it is borrowed queue until recovery completes. The lease restores the
-borrowed image attributes and behavior on interruption.
+while it is borrowed queue until recovery completes. On interruption the bed
+returns home and the cat resumes from its drawn position: a sleeping or returning
+cat heads back to bed, and a chasing cat resumes chasing. Queued clicks apply
+exactly once, including on interruption. Expired pawprints are never recreated.
 
 Each run owns its animations, frame callbacks, listeners and layers. Completion,
 replacement, page exit and resize return every icon to its original styles.
 Resize ends recovery immediately so Home can reflow the original slots.
-Gameplay locks prevent activation; input to a game window ends the tremor in
+A fallen launcher retains its position until its click opens the app; game
+launchers follow the same rule. An active game then ends the tremor. Gameplay
+locks prevent activation; input to a game window ends the tremor in
 the capture phase without consuming that input. Reduced motion uses fades and
 has no shake or running cats.
 
 The existing registry supplies standard probabilities, cooldowns, kind limits,
-Administrator effects control and seeded triggering. Administrator lists
+and seeded triggering. The event itself prevents activation and stops its run
+when Administrator effects are off. Administrator lists
 Earthquake automatically and its Trigger Now button runs the real event.
 Earthquake CSS and all three scripts load on first use, never in entry warm-up.
 Failed requests remove their resource element and allow the next trigger to retry.
