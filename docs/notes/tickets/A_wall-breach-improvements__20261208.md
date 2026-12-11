@@ -4,9 +4,19 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-10
-- Current State: A second-round draft is ready for the owner's review (built 2026-12-10 to his description): the live event with its screen shakes, followed by Erwin on horseback and four scouts on ODM gear, drawn from the five sprite sheets he supplied. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: A third-round draft is ready for the owner's review (built 2026-12-10 to his second review; see "Draft round three"): the live event with its screen shakes, followed by Erwin on horseback and four scouts on ODM gear, drawn from the five sprite sheets he supplied. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+
+## Draft round three (2026-12-10)
+
+Agent-written record of the owner's second review and what was built from it; he has not read this section.
+
+- Owner's review of round two (2026-12-10): "give the scouts more speed as they travel. if there is no good running animation for the scouts, just have them grapple past quickly. note for attack on titan, they dont just swing, they usually grapple very fast towards a target. using the website and the attack on titan section, feel free to add all of the rest of the characters who have ODM gear/grapple animations, and if they have a running one you can have them run a bit. have them be staggered and travel fast, and also ensure armin does the flair shooting animation. erwin does not need to hold the rearing pose for so long so it looks less awkward and can also move faster horizontally to make the animation feel a bit better."
+- Where: `random-events/integration` at `5dda437`, same worktree, harness and version id (`wall-breach-scouts`) as round two.
+- What changed: every scout now fires a wire at a target and is reeled straight in at speed, lets go and carries on to the next wire; nobody hangs or swings back, and nobody runs (the sheets' "run" strips are a three-frame lunge, the agents' reading). Entries are 350 ms apart from both sides, starting once the alert is open. Armin lands on the alert and plays all three flare frames (0.20 s, 0.20 s, 0.55 s) with the smoke column. Erwin's rear lasts 0.72 s (0.22 s at the top) and his gallop is 240 sheet px/s, up from 140. A scout crosses in about one to two seconds; the scene ends about four seconds after the alert opens.
+- Not done: no further characters. The sprite site answers automated requests with a challenge page, which agents do not work around; more sheets need the owner to download them, as he did the first five.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-wall-breach.spec.mjs` (31 tests) and `tests/wall-breach-scouts.test.mjs` pass on that commit; the coordinator recorded the scene at half speed at 375×812 and 1280×800 and read the frames in order.
 
 ## Draft round two (2026-12-10)
 

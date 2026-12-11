@@ -4,9 +4,21 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-10
-- Current State: A second-round draft is ready for the owner's review (built 2026-12-10 from his notes on the first round): one version, "Bottom road", with the warning marker and the black van taken from Melee footage. It plays on the real Home page, under `docs/prototypes/random-events/drafts/onett-car/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: A third-round draft is ready for the owner's review (built 2026-12-10 from his second review; see "Draft round three"): one version, "Bottom road", with the warning marker and the black van taken from Melee footage. It plays on the real Home page, under `docs/prototypes/random-events/drafts/onett-car/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: A side-by-side of the warning and the car against captured game frames, signed off by the owner; Node tests for the path, hit and recovery plans; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that clicks and hovers a knocked-away app with real pointer input and `document.elementFromPoint()`, opens an app from its displaced icon, checks every app returns to its exact slot, and covers a second trigger, a resize and page exit mid-event under both motion preferences; the Administrator preview and direct trigger; `node scripts/update-game-integrity.mjs --check`; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable knock-and-carry contract into a validation document and record the art's source and credit per `docs/validation/source-assets.md`, then delete this ticket and its queue row.
+
+## Draft round three (2026-12-10)
+
+Agent-written record of the owner's second review and what was built from it; he has not read this section.
+
+- Owner's review of round two (2026-12-10): "ensure the warning has the red arrow that points next to the exclamatino symbol, and have it last for a couple more seconds. note that if the car hits a window for an active game, it should not be disrupted."
+- Where: `random-events/integration` at `6a5a0c1`, same worktree, harness and version id (`onett-car`) as round two.
+- The warning: the triangle now stays steady and a red arrow beside it blinks at three positions stepping towards the edge the van will come from, three sweeps in 3.32 s (round two: four flashes of the triangle in 1.4 s). The arrow's shape, size, spacing and timing were measured on three stills of the game's warning, kept in `docs/assets-src/random-events/onett/` with `SOURCE.md`: 12 frames on, 11 off, 13 on, 11 off, 12 on at 59.94 frames a second. On a narrow screen the triangle sits far enough in for all three positions to show. Under reduced motion the triangle and the first arrow position show steadily for the same time.
+- A game in progress: a window whose game has started and not ended (Minesweeper after a first safe tile, Solitaire after a move, Sudoku while playing, Snake once started, and the interactive event games while they hold the gameplay lock) is not shoved, and the warning and van are not drawn over it; they pass behind its rectangle, which follows the window if it moves. Its desktop icon and taskbar button can still be thrown. A game window with no game in progress is treated like any other window.
+- Agents' choices where his words left a gap: three sweeps; "not disrupted" read as neither moved nor covered, so on a phone whose in-progress game covers the road the warning and van are hidden behind it and only the thrown apps show.
+- Checked by agents, not by the owner: `tests/ui/random-event-draft-onett-car.spec.mjs` (27 tests) and `tests/onett-car-art.test.mjs` pass on the writer's commit; the coordinator recorded the arrow frame by frame from both sides at 375×812 and 1280×800, and a pass with Minesweeper in progress in the road (window not moved, timer running, revealed tiles unchanged).
+- Left open by the round: whether the car may start at all while a desktop game is in progress is a production question; the draft's Play button always starts it.
 
 ## Draft round two (2026-12-10)
 
