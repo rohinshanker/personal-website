@@ -49,7 +49,7 @@
   const EVENT_PREVIEW_STYLESHEETS = Object.freeze([
     "style.css?v=html-semantics-20260927",
     "styles/home/base.css?v=gold-sure-20261207",
-    "styles/home/random-events.css?v=pinned-links-20261114",
+    "styles/home/random-events.css?v=wikipedia-20261211",
   ]);
   const EVENT_PREVIEW_STAGE_STYLES = `
   :host {

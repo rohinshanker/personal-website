@@ -10,6 +10,7 @@ import {
   isolateProductionRandomEventPolicies,
   PRODUCTION_FORCED_START_EVENT_IDS,
   PRODUCTION_RANDOM_EVENT_POLICY_SCRIPT_KEY,
+  PRODUCTION_STANDARD_EVENT_IDS,
   routeProductionRandomEventPolicies,
 } from "./ui/helpers/random-event-debug.mjs";
 import { TEST_SERVER_ORIGIN } from "./ui/helpers/rendered-site.mjs";
@@ -22,7 +23,7 @@ import { TEST_SERVER_ORIGIN } from "./ui/helpers/rendered-site.mjs";
 
 test("only the known production events force-run from Start", async () => {
   const everyEvent = await readHomeScriptText(...RANDOM_EVENT_SCRIPT_KEYS);
-  const forcedIds = [...everyEvent.matchAll(/id: "([^"]+)",\n  forceOnStart: true,/g)].map(
+  const forcedIds = [...everyEvent.matchAll(/id: "([^"]+)",\n {2}forceOnStart: true,/g)].map(
     (match) => match[1],
   );
 
@@ -31,20 +32,20 @@ test("only the known production events force-run from Start", async () => {
     [...PRODUCTION_FORCED_START_EVENT_IDS],
     "PRODUCTION_FORCED_START_EVENT_IDS must list every forced-Start event",
   );
-  assert.doesNotMatch(everyEvent, /id: "[^"]+",\n  debug: true,/);
+  assert.doesNotMatch(everyEvent, /id: "[^"]+",\n {2}debug: true,/);
 });
 
 test("the browser fixture isolates every forced-Start policy unless explicitly retained", async () => {
   const source = await readHomeScript(PRODUCTION_RANDOM_EVENT_POLICY_SCRIPT_KEY);
 
   const isolated = isolateProductionRandomEventPolicies(source);
-  assert.doesNotMatch(isolated, /id: "[^"]+",\n  forceOnStart: true,/);
+  assert.doesNotMatch(isolated, /id: "[^"]+",\n {2}forceOnStart: true,/);
   assert.doesNotMatch(isolated, /debug: alert\.debug === true,/);
 
   const retained = isolateProductionRandomEventPolicies(source, {
     except: ["neko-stream-system-alert"],
   });
-  assert.match(retained, /id: "neko-stream-system-alert",\n  forceOnStart: true,/);
+  assert.match(retained, /id: "neko-stream-system-alert",\n {2}forceOnStart: true,/);
 
   // An event that never ships armed cannot be asked for, so a stale exception
   // in a fixture fails loudly instead of quietly doing nothing.
@@ -95,7 +96,7 @@ test("the browser fixture routes the owning event script and rejects stale trans
     },
   });
   assert.equal(fulfillment.contentType, "application/javascript");
-  assert.doesNotMatch(fulfillment.body, /id: "[^"]+",\n  forceOnStart: true,/);
+  assert.doesNotMatch(fulfillment.body, /id: "[^"]+",\n {2}forceOnStart: true,/);
 
   await assert.rejects(
     routeHomeScript(page, PRODUCTION_RANDOM_EVENT_POLICY_SCRIPT_KEY, (source) => source),
@@ -124,5 +125,13 @@ test("events that must never ship armed stay disarmed", async () => {
   for (const [key, eventId] of cases) {
     const registration = registrationFor(await readHomeScript(key), eventId);
     assert.match(registration, /\bdebug: false,/, `${eventId} must ship disarmed`);
+  }
+});
+
+test("standard production additions retain the shared scheduling policy", async () => {
+  const source = await readHomeScriptText(...RANDOM_EVENT_SCRIPT_KEYS);
+  for (const id of PRODUCTION_STANDARD_EVENT_IDS) {
+    const registration = registrationFor(source, id);
+    assert.doesNotMatch(registration, /\b(?:debug|forceOnStart|probability|probabilities|weight):/);
   }
 });

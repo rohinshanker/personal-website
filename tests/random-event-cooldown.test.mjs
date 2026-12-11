@@ -169,6 +169,7 @@ test("all 30 system alerts register normally and only Neko forces a Start run", 
     "Red Tool must remain on its normal probability-gated path",
   );
   assert.ok(registeredIds.includes("earthquake"));
+  assert.ok(registeredIds.includes("wikipedia-donation"));
   const generatedSystemAlertIds = alertIds.map((id) => `debug-system-alert-${id}`);
   assert.equal(generatedSystemAlertIds.length, 30);
   assert.equal(

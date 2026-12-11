@@ -130,3 +130,5 @@ temporary evidence. These are laboratory comparisons, not field Core Web
 Vitals or a Lighthouse score.
 
 Earthquake uses `loadEarthquakeResources()` for its own stylesheet and ordered displacement, carrying-crew and earthquake scripts on first trigger. None belongs in entry warm-up.
+
+Wikipedia Donation keeps both logo PNGs deferred until its managed alert or Administrator preview activates. Its static hidden windows use the shared on-demand random-event stylesheet.

@@ -76,6 +76,68 @@
   const modelingPortfolioAlertWindow = byId("modeling-portfolio-alert-window");
   const modelingPortfolioAlertClose = byId("modeling-portfolio-alert-close");
   const modelingPortfolioAlertSure = byId("modeling-portfolio-alert-sure");
+  const wikipediaWindow = byId("wikipedia-donation-window");
+  const wikipediaConfirmation = byId("wikipedia-donation-confirmation");
+  const wikipediaLink = byId("wikipedia-donation-link");
+  let wikipediaFocusReturn = null;
+  let wikipediaEnded = true;
+  let wikipediaNudgeTimer = null;
+  let wikipediaConfirmationNudge = false;
+  const clearWikipediaNudge = () => {
+    window.clearTimeout(wikipediaNudgeTimer);
+    wikipediaNudgeTimer = null;
+    wikipediaLink?.classList.remove("wikipedia-donation-pressed");
+  };
+  const nudgeWikipediaLink = () => {
+    clearWikipediaNudge();
+    if (prefersReducedMotion()) return;
+    let phase = 0;
+    const step = () => {
+      wikipediaLink.classList.toggle("wikipedia-donation-pressed", phase % 2 === 0);
+      phase += 1;
+      if (phase < 5) wikipediaNudgeTimer = window.setTimeout(step, 120);
+      else clearWikipediaNudge();
+    };
+    step();
+  };
+  const finishWikipediaClose = (win) => {
+    win.classList.remove("is-closing", "is-opening");
+    win.classList.add("is-hidden");
+    win.querySelector("img").removeAttribute("srcset");
+    unloadDeferredImages(win);
+    if (win === wikipediaConfirmation && !wikipediaEnded) {
+      wikipediaLink.focus({ preventScroll: true });
+      if (wikipediaConfirmationNudge) nudgeWikipediaLink();
+    }
+    if (win === wikipediaWindow) {
+      const target = wikipediaFocusReturn;
+      wikipediaFocusReturn = null;
+      if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
+    }
+  };
+  const closeWikipediaWindow = (win) => {
+    if (win.classList.contains("is-closing")) return;
+    const accepted = closeManagedRandomEventWindow(win);
+    if (accepted && prefersReducedMotion()) finishWikipediaClose(win);
+  };
+  const dismissWikipedia = () => {
+    wikipediaEnded = true;
+    clearWikipediaNudge();
+    closeWikipediaWindow(wikipediaConfirmation);
+    closeWikipediaWindow(wikipediaWindow);
+  };
+  const returnToWikipedia = (nudge = false) => {
+    wikipediaConfirmationNudge = nudge;
+    closeWikipediaWindow(wikipediaConfirmation);
+  };
+  const showWikipediaWindow = (win, focus) =>
+    showManagedRandomEventWindow(win, {
+      animate: !prefersReducedMotion(),
+      afterShow: () => {
+        win.querySelector("img").srcset = "assets/random-events/wikipedia/wikipedia-logo-96.png 2x";
+        focus.focus({ preventScroll: true });
+      },
+    });
   const instrumentalityWindow = byId("instrumentality-window");
   const instrumentalityYes = byId("instrumentality-yes");
   const instrumentalityNo = byId("instrumentality-no");
@@ -1660,6 +1722,47 @@
   });
 
   registerRandomEvent({
+    id: "wikipedia-donation",
+    kind: RANDOM_EVENT_KIND_INTERACTIVE,
+    preloadTargets: () => [wikipediaWindow, wikipediaConfirmation],
+    isVisible: () =>
+      [wikipediaWindow, wikipediaConfirmation].some((win) => !win.classList.contains("is-hidden")),
+    canTrigger: () =>
+      [wikipediaWindow, wikipediaConfirmation].every((win) => win.classList.contains("is-hidden")),
+    run: () => {
+      wikipediaFocusReturn = document.activeElement;
+      wikipediaEnded = false;
+      clearWikipediaNudge();
+      showWikipediaWindow(wikipediaWindow, wikipediaLink);
+    },
+    bind: () => {
+      bindRandomEventButton(byId("wikipedia-donation-later"), () => {
+        clearWikipediaNudge();
+        showWikipediaWindow(wikipediaConfirmation, byId("wikipedia-donation-yes"));
+      });
+      bindRandomEventButton(byId("wikipedia-donation-yes"), dismissWikipedia);
+      bindRandomEventButton(byId("wikipedia-donation-no"), () => returnToWikipedia(true));
+      // The managed shell stops bubbling, just as it does for the Modeling Sure! link.
+      wikipediaLink.addEventListener("click", dismissWikipedia);
+      [wikipediaWindow, wikipediaConfirmation].forEach((win) => {
+        const close = () => (win === wikipediaWindow ? dismissWikipedia() : returnToWikipedia());
+        bindRandomEventButton(byId(`${win.id}-close`), close);
+        win.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        });
+        bindManagedRandomEventWindowAnimation(win, { afterClose: () => finishWikipediaClose(win) });
+      });
+      reducedMotionQuery?.addEventListener("change", () => {
+        if (prefersReducedMotion()) clearWikipediaNudge();
+      });
+      window.addEventListener("pagehide", dismissWikipedia);
+    },
+  });
+
+  registerRandomEvent({
     id: "human-instrumentality-project",
     preloadTargets: () => [instrumentalityWindow, instrumentalityCongratsWindow],
     kind: RANDOM_EVENT_KIND_INTERACTIVE,
@@ -1819,6 +1922,8 @@
     midnightGospelMeditationWindow,
     calendarReminderWindow,
     modelingPortfolioAlertWindow,
+    wikipediaWindow,
+    wikipediaConfirmation,
     instrumentalityWindow,
     instrumentalityCongratsWindow,
     wallBreachWindow,

@@ -3166,6 +3166,14 @@
               by Heavy Pupper
             </span>
           </p>
+          <p class="credits-line">
+            <span>
+              Wikipedia puzzle-globe logo, Version 1 by Nohat (concept by Paullusmagnus), Wikimedia;
+              <a href="https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg" target="_blank" rel="noreferrer">Source</a>;
+              <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a>.
+              Resized and rasterized. Wikipedia is a Wikimedia Foundation trademark.
+            </span>
+          </p>
         </div>
       </div>
 
@@ -6370,6 +6378,72 @@
     </div>
 
     <div
+      class="window random-event-window random-alert-window wikipedia-donation-window is-hidden"
+      id="wikipedia-donation-window"
+      aria-hidden="true"
+      aria-labelledby="wikipedia-donation-window-title"
+      aria-describedby="wikipedia-donation-window-message"
+    >
+      <div class="title-bar">
+        <div class="title-bar-text" id="wikipedia-donation-window-title">System Alert</div>
+        <div class="title-bar-controls">
+          <button type="button" aria-label="Close" id="wikipedia-donation-window-close"></button>
+        </div>
+      </div>
+      <div class="window-body">
+        <div class="random-alert-message debug-system-alert-message">
+          <img
+            data-src="assets/random-events/wikipedia/wikipedia-logo-48.png"
+            width="48"
+            height="48"
+            alt=""
+          />
+          <p id="wikipedia-donation-window-message">If Wikipedia helped you follow your curiosity, consider sending some support its way!</p>
+        </div>
+        <div class="random-alert-actions">
+          <a
+            class="button-link button-link--gold-glow"
+            id="wikipedia-donation-link"
+            href="https://donate.wikimedia.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Open Wikipedia Donation Link</a>
+          <button type="button" id="wikipedia-donation-later">Maybe Later</button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="window random-event-window random-alert-window wikipedia-donation-window is-hidden"
+      id="wikipedia-donation-confirmation"
+      aria-hidden="true"
+      aria-labelledby="wikipedia-donation-confirmation-title"
+      aria-describedby="wikipedia-donation-confirmation-message"
+    >
+      <div class="title-bar">
+        <div class="title-bar-text" id="wikipedia-donation-confirmation-title">System Alert</div>
+        <div class="title-bar-controls">
+          <button type="button" aria-label="Close" id="wikipedia-donation-confirmation-close"></button>
+        </div>
+      </div>
+      <div class="window-body">
+        <div class="random-alert-message debug-system-alert-message">
+          <img
+            data-src="assets/random-events/wikipedia/wikipedia-logo-48.png"
+            width="48"
+            height="48"
+            alt=""
+          />
+          <p id="wikipedia-donation-confirmation-message">Are you sureeeeeee:(((</p>
+        </div>
+        <div class="random-alert-actions">
+          <button type="button" id="wikipedia-donation-yes">Yes</button>
+          <button type="button" id="wikipedia-donation-no">No</button>
+        </div>
+      </div>
+    </div>
+
+    <div
       class="window random-event-window gradescope-curve-window is-hidden"
       id="gradescope-curve-window"
       aria-hidden="true"
@@ -7462,7 +7536,7 @@
     <script src="scripts/home/events/infinity-armory.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/virus.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/calendar.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/events/prompts.js?v=earthquake-repair-20261210" defer></script>
+    <script src="scripts/home/events/prompts.js?v=wikipedia-20261211" defer></script>
     <script src="scripts/home/features/cursor.js?v=on-demand-home-loading-20261007" defer></script>
     <script src="scripts/home/main.js?v=home-loading-repair-20261007" defer></script>
     <script type="module" src="scripts/home/clash-royale.js?v=clash-match-hints-20261002"></script>

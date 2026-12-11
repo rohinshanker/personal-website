@@ -148,3 +148,9 @@ inspection. Keep screenshots and comparison output with temporary validation
 artifacts, not in permanent task histories. Finish with the full site gates.
 
 Earthquake is a noninteractive, whole-page event with no managed window; its pending load and active run participate in the registry visible count. See [earthquake-event.md](earthquake-event.md).
+
+## Wikipedia link and confirmation
+
+`wikipedia-donation` uses two static hidden managed alerts in `home.html`, bound in `events/prompts.js`, like the Modeling link alert. Its real donation anchor dismisses both windows without preventing navigation. Managed click propagation keeps the document's `newTabLink` listener from firing, as for Modeling. Maybe Later opens or raises the confirmation; Yes dismisses both, No closes the confirmation and nudges the link twice (120 ms down/up). Close or Escape on the confirmation returns without a nudge; on the first window it dismisses both. Focus starts on the link, moves to Yes, returns to the link after confirmation dismissal, and returns to the original connected element when the event ends. There is no timeout.
+
+Reduced motion skips window animation and the nudge, and keeps the existing gold halo behavior. The two logo sizes load only on activation; no logo belongs in entry warm-up. Administrator derives the Wikipedia Donation label and preview from the registration. Reset Scene reloads and clears both windows. Test the real anchor, keyboard exits, interrupted presses, focus, repeat triggers and viewport/taskbar bounds with `tests/ui/wikipedia-donation.spec.mjs`.

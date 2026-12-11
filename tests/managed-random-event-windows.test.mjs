@@ -215,3 +215,25 @@ test("per-event geometry is expressed as custom properties", () => {
   );
   assert.match(eventStyles, /\.brand-puck-window \{[\s\S]*?--event-window-open-duration: 220ms;/);
 });
+
+test("Wikipedia uses two managed deferred link alerts with a single event registration", () => {
+  assert.equal(
+    registrationBlocks().filter((block) => block.includes('id: "wikipedia-donation",')).length,
+    1,
+  );
+  for (const id of ["wikipedia-donation-window", "wikipedia-donation-confirmation"]) {
+    assert.match(
+      homeSource,
+      new RegExp(
+        `class="window random-event-window random-alert-window wikipedia-donation-window is-hidden"\\s+id="${id}"`,
+      ),
+    );
+    assert.match(homeSource, new RegExp(`aria-describedby="${id}-message"`));
+  }
+  assert.match(homeSource, /data-src="assets\/random-events\/wikipedia\/wikipedia-logo-48.png"/);
+  assert.doesNotMatch(homeSource, /(?<!data-)src="assets\/random-events\/wikipedia\//);
+  assert.match(
+    homeSource,
+    /id="wikipedia-donation-link"\s+href="https:\/\/donate.wikimedia.org\/"\s+target="_blank"\s+rel="noopener noreferrer"/,
+  );
+});

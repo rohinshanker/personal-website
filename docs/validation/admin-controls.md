@@ -156,3 +156,5 @@ Choose **Random** only when variation is intentional. It chooses uniformly from 
 For an organic take, enable **Promo random mode (more, smaller events)** and close Admin before navigating. Natural triggers then happen much more often and favor compact event windows without bypassing repeat avoidance or safety locks. Leave **Pause natural events while Admin or a take is active** enabled when an automatic take should contain only its deterministic generated sequence; turn it off only when intentional background randomness should mix with that sequence. Promo random mode is not deterministic, so use a named sequence and specific bindings for shots that must match frame-for-frame.
 
 Earthquake appears in the standard event catalogue and supports Trigger Now. It has no window preview; Reset Scene reloads Home and page exit cancels its run.
+
+Wikipedia Donation appears in the standard catalogue with an inert first-window preview and Trigger Now. Its confirmation is part of the same event; Reset Scene clears both by reloading Home.
