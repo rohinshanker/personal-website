@@ -1,24 +1,28 @@
 # A_minesweeper-loss-explosion__20261208 — Active
 
-- Scope: Occasionally, losing at Minesweeper blows the app up: a sped-up explosion plays, the tiles fly everywhere and a hole is left in the window that shows what is behind it. Clicking the smiley face snaps the scattered pieces back in, like Solitaire's completion animation, and starts a new game.
+- Scope: Occasionally, losing at Minesweeper blows the app up: a sped-up explosion plays, the tiles fly everywhere and a hole is left in the window that shows what is behind it. The smiley face restores the board and starts a new game.
 - Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-10
-- Current State: A second-round draft is ready for the owner's review (built 2026-12-10 from his notes on the first round): one version, "Local blast", that plays on the real Home page, under `docs/prototypes/random-events/drafts/minesweeper-explosion/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not implemented. This ticket text was drafted by an agent and has not been reviewed by the owner.
-- Verification: Node tests for the trigger chance, the scatter plan and the unchanged game result; a browser spec at 375×812, 768×1024, 1280×800 and 1440×900 that forces the explosion, samples the hole with `document.elementFromPoint()`, clicks the face where it sits, checks every piece returns to its exact slot, and covers every other way out (difficulty change, closing the window, dragging it, resizing) under both motion preferences; `node scripts/update-game-integrity.mjs --check`; the Minesweeper and shared-game suites; the full gates in `docs/validation/site-quality-gates.md`; then the owner's review of the rendered event.
-- Cleanup: Resolve after the owner approves the rendered event and it ships. Move the reusable contract (trigger, scatter, hole, snap-back, guards) into a validation document, then delete this ticket and its queue row.
+- Updated: 2026-12-11
+- Current State: The owner cleared the round-two "Local blast" draft for `main` on 2026-12-10 with two changes: "have the https://www.youtube.com/watch?v=0fr3_f9vKa8 sound effect play on explosion, then this looks good for main - have the explosion animation happen 33% of the time when a player loses". The production feature with both is on `main` (commits `330338d`, `278c0ef` and `3b3de21`, build `5602382`) and deploys when he approves that push's release run. He has seen the draft, not the production build, and nobody has heard the sound in place: every check ran headless. This ticket text was written by an agent and has not been reviewed by the owner.
+- Verification: The contract and its tests are in `docs/validation/minesweeper-loss-explosion.md`. On the merged tree agents ran the gates in `docs/validation/site-quality-gates.md`: Node tests 873 of 873, syntax, Biome, the secret scan and the integrity check; the full UI suite, 710 of 710; and the visual baselines, 9 of 9 with none changed. The coordinator also lost real games on the production build at 375×812 and 1280×800, checked that nothing loads before Minesweeper opens, that the sound plays once per blast, that the holes survive close and reopen and that the face clears them.
+- Cleanup: Once the release has deployed and the owner has seen and heard the blast on the live site, resolve and delete this ticket and its queue row. The reusable contract is already in `docs/validation/minesweeper-loss-explosion.md`.
 
-## Draft round two (2026-12-10)
+## Production build (2026-12-11)
 
-Agent-written record of the owner's review and what was built from it; he has not read this section.
+Agent-written; the owner has not read this section.
 
-- Owner's review of the first drafts (2026-12-10): "it should cause only a few of the tiles around the mine to explode, and then maybe a couple ones in a blast radius around the click should also have lower chances of being shot out. one of the numbers on the mines left counter should get knocked off by the explosion, and another one should glitch out a bit between values to indicate its damaged. the explosion itself should follow a similar pattern to roblox native items exploding, where things fly around violently+quickly. they should bounch off the walls and eventually settle on the ground. the reset button should just instantly reset the tiles back to their spots and the remainign ones should fade away. also, if minesweeper is closed, it should cause the tiles scattered to fade away, and the missing pieces in the the minesweeper window should still be there if the game is not reset again."
-- Where: local branch `random-events/integration` at `00dadd5`, in the worktree `/Users/Rohin/.paseo/worktrees/1mxrcfli/random-events-integration`: the drafts and their review harness are in `docs/prototypes/random-events/` (contract in its `README.md`). Nothing is pushed.
-- To look: run `node docs/prototypes/random-events/serve.mjs --port 4380` from that worktree and open `http://127.0.0.1:4380/docs/prototypes/random-events/index.html`.
-- Version: `minesweeper-explosion` "Local blast" replaces both first-round versions. The 3×3 block around the mine always goes; tiles out to three cells away go with a falling chance. The pieces are thrown fast, bounce off the screen's edges and the ground, and settle on the taskbar line. One digit of the mines-left counter is knocked off and flies with them; another flickers between values. Each missing tile leaves a hole you can see and click through. The face restores every tile at once and the debris fades. Closing the window fades the debris; reopening it shows the same holes until the face is pressed.
-- Agents' choices where his words left a gap: the "you lose" banner is hidden while the board is damaged; there is no blast sound; the snap-back flight from the first round is gone, since he asked for an instant reset.
-- Checked by agents, not by the owner: `tests/ui/random-event-draft-minesweeper-explosion.spec.mjs` (12 tests) passes on that commit, and the coordinator rendered the blast, the settled debris, the reset and the close-and-reopen path at 375×812 and 1280×800 and read the frames.
-- Left open by the round: every loss explodes in the draft (decision 1). The draft keeps the holes across a close by overriding the window's close hook; production needs the same change in Minesweeper's lifecycle. The draft loses a real local game through the normal engine and records no result, so the production guards on statistics, the verified session and the leaderboard are not exercised. The Administrator control is not built.
+- Built by a delegated writer from the approved draft, repaired once after an independent agent review and the coordinator's checks, then fixed again by the coordinator. An agent's review is not the owner's review.
+- A third of losses explode (`LOSS_CHANCE` 0.33). Administrator → Run has **Explode next Minesweeper loss** and **Preview Minesweeper blast**.
+- The sound is the video's audio with its leading silence cut and the level lowered 11 dB to sit near Solitaire's impact sound. The source file and the exact `ffmpeg` command are in `docs/assets-src/random-events/minesweeper/SOURCE.md`. The video states no licence; the MP3 is deployed with the site and the Credits window links the video.
+- The face restores every tile at once and the debris fades, as he asked in round two ("the reset button should just instantly reset the tiles back to their spots and the remainign ones should fade away"); that replaces the Solitaire-style snap-back in the original request below.
+- The blast is presentation only: a test compares the recorded loss, statistics and session of the same game with and without a blast and finds them identical.
+- Agents' choices where his words left a gap, for him to confirm or change:
+  - A loss that explodes skips the ordinary 30% loss random event, so two things do not fire at once.
+  - The "you lose" banner is hidden while the board is damaged and comes back if the damage is cleared without a new game.
+  - Under reduced motion the holes and the dim digit appear at once, with no flight or flash; the sound still plays.
+  - No blast when the window is not showing, when Administrator effects are off, or before the blast's files have loaded: that loss is an ordinary one.
+  - The explosion picture is the site's existing `pixel-explosion.gif` drawn as 17 frames over 0.68 s.
 
 ## Owner review gate
 
@@ -33,14 +37,6 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 - Clicking the smiley face to reset makes the dispersed elements snap back in, like the animation for Solitaire completing.
 - Where apps or buttons fall, they stay clickable and hoverable (the owner's rule for every event in this batch).
 
-## Existing code to build on
-
-- Loss handling is `msCheckWin` in `scripts/home/features/minesweeper.js`: it sets the face to `lose`, shows the "you lose" banner, reveals the mines and calls `notifyActivity("gameLoss", { game: "minesweeper" })`. The explosion starts after that point.
-- The face is `#ms-reset` (`aria-label="New game"`); its click calls `msNewGame`. The snap-back runs before or alongside that call.
-- `assets/random-events/pixel-explosion.gif` (59 KB) is already used by the vanishing popup and Gears Nest. An agent assumes this is the GIF meant. A GIF cannot be sped up from CSS or script: "sped up" needs a faster re-encode through `npm run media:optimize` or a frame-stepped sprite sheet (`docs/validation/media-formats.md`).
-- Solitaire's flight is specified in `docs/validation/solitaire-auto-solve.md`: each piece floats up for 55% of its interval, snaps home over the next 30% with an ease-in, lands with a white edge flash, the `hero-parry.mp3` impact through a four-element audio pool and a 12 px window knock; the interval starts at 1000 ms and shrinks by ×0.86 to a 120 ms floor. Reuse that timing and feel, with Minesweeper's own pieces.
-- The intro prototype's `windowExplode` (4×4 window shatter, `docs/prototypes/startup-animation/shared/beats.js`) is a possible source for the blast.
-
 ## Constraints
 
 - Presentation only. The explosion never changes the engine state, the recorded loss, statistics, the verified session or the leaderboard result (`docs/validation/shared-game-layer.md`, `docs/validation/leaderboard-result-verification.md`). The loss is recorded before the first frame.
@@ -51,15 +47,3 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 - Under reduced motion there is no flight and no flash; choose a still form with the owner.
 - Changing `minesweeper.js`, `minesweeper.css` or `home.html` requires the cache-token bumps and integrity regeneration in `docs/validation/home-loading.md`.
 - Add an Administrator control that forces the explosion so it can be reviewed without losing repeatedly (`docs/validation/admin-controls.md`).
-
-## Decisions the owner still has to make
-
-Owner's review (2026-12-10) settled 2 to 4 by describing the blast: holes are real, the tiles near the mine and one counter digit fly, and the pieces settle on the ground. Still open: 1, 5, 6 and 7. His reset is instant, which replaces the Solitaire-style snap-back in the original request.
-
-1. How often "occasionally" is. Agent's suggestion: one loss in six.
-2. Whether clicks pass through the hole to what is behind it. Agent's suggestion: yes, so the hole is real.
-3. Whether only the tiles fly, or also the counters, the face, the frame and the title bar. If the face flies, it is still the reset control where it lands.
-4. Where the pieces come to rest: scattered over the desktop, piled on the taskbar, or off screen.
-5. What happens to the "you lose" banner during the explosion.
-6. Whether the ordinary `gameLoss` random events (30% on a loss) are suppressed when the explosion plays, so two things do not fire at once.
-7. Whether the explosion has sound beyond the snap-back impact.

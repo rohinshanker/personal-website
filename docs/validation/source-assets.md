@@ -49,6 +49,7 @@ and regenerate the game-build token when it changes). The archive under
 | `docs/assets-src/fonts/src/ms-sans-serif/` | `assets/fonts/converted/ms_sans_serif.woff` and `.woff2` |
 | `docs/assets-src/fonts/src/ms-sans-serif-bold/` | `assets/fonts/converted/ms_sans_serif_bold.woff` and `.woff2` |
 | `docs/assets-src/fonts/src/digital-7/digital-7.ttf` | Byte-identical `assets/fonts/converted/digital-7/digital-7.ttf` |
+| `docs/assets-src/random-events/minesweeper/roblox-rocket-explosion-source.webm` | `assets/random-events/minesweeper/rocket-explosion.mp3`, trimmed and levelled by the `ffmpeg` command in that folder's `SOURCE.md`. |
 
 Preserve output dimensions, orientation, transparency and visible appearance when regenerating. Review a real render before replacing an output. `scripts/optimize-media.mjs` separately owns its explicit animated-media manifest and does not regenerate these still images/fonts.
 
