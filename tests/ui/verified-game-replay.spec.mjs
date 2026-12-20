@@ -92,8 +92,9 @@ const sudokuEntries = (descriptor) => {
  * answers. Storage is cleared once rather than on every load, because a reload
  * is the point of the restoration cases: a saved puzzle has to survive it.
  */
-const openVerifiedPage = async (page, viewport, options) => {
-  await page.clock.setFixedTime(FROZEN_INSTANT);
+const openVerifiedPage = async (page, viewport, options, { controlTimers = false } = {}) => {
+  if (controlTimers) await page.clock.install({ time: FROZEN_INSTANT });
+  else await page.clock.setFixedTime(FROZEN_INSTANT);
   await page.setViewportSize(viewport);
   await installGameStatsBackend(page, { apiBaseUrl: ISSUED_API_BASE_URL });
   const api = await installVerifiedGames(page, options);
@@ -152,7 +153,7 @@ const dismissProfilePrompt = async (page) => {
   await prompt.waitFor({ state: "hidden" });
 };
 
-test("an issued Solitaire deal replaces the local one and every move reaches the replay", async ({
+test("an issued Solitaire deal is the first playable board and every move reaches the replay", async ({
   page,
 }) => {
   const board = solitaireBoard();
@@ -188,6 +189,7 @@ test("an issued Solitaire deal replaces the local one and every move reaches the
   // Reset is a new board, so it needs a board of its own from the server.
   await page.locator("#sol-reset").click();
   await expect.poll(() => api.issued.length).toBe(2);
+  await expect(page.locator("#sol-board")).toHaveAttribute("aria-busy", "false");
   expect((await readSolitaireBoard(page)).session).toBe("solitaire-issued-2");
 });
 
@@ -247,11 +249,17 @@ test("a Solitaire win submits the replay it played and takes the server's move c
   expect(await readMoveCounter(page)).toBe("000");
 });
 
-test("a deal played before issuance answers keeps itself and drops the proof", async ({ page }) => {
+test("a delayed Solitaire issuance blocks play and commits one verified board", async ({
+  page,
+}) => {
   const board = solitaireBoard();
   let release = null;
-  const api = await openVerifiedPage(page, viewports[2], { boards: { solitaire: board } });
-  // Hold the issuance open so a move can land on the local deal first.
+  const api = await openVerifiedPage(
+    page,
+    viewports[2],
+    { boards: { solitaire: board } },
+    { controlTimers: true },
+  );
   await page.route(`${ISSUED_API_BASE_URL}/sessions`, async (route) => {
     await new Promise((resolve) => {
       release = resolve;
@@ -259,24 +267,80 @@ test("a deal played before issuance answers keeps itself and drops the proof", a
     await route.fallback();
   });
 
-  await openApp(page, "solitaire");
-  const local = await readSolitaireBoard(page);
-  expect(local.stock).not.toEqual(board.initial.stock);
+  // Inspect a short network wait without letting browser-test overhead spend
+  // the real three-second local fallback budget.
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1_000));
+  await page.locator('.taskbar-icon[data-app="solitaire"]').evaluate((button) => button.click());
+  await page.clock.runFor(350);
+  await expect.poll(() => typeof release).toBe("function");
+  await page
+    .locator('[data-app-window="solitaire"]')
+    .evaluate((win) => Promise.all(win.getAnimations().map((animation) => animation.finished)));
+  const gameBoard = page.locator("#sol-board");
+  await expect(gameBoard).toHaveAttribute("aria-busy", "true");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => window.RohinCursorRuntime.setMode("dark"));
+  await page.clock.runFor(110);
+  const readCursor = () => gameBoard.evaluate((element) => getComputedStyle(element).cursor);
+  const cursor = await readCursor();
+  expect(cursor).toMatch(
+    /^url\("[^"]*jeelh-cursor-dark\/working-in-background-frames\/working-in-background-\d\.png"\)/,
+  );
+  await page.clock.runFor(100);
+  expect(await readCursor()).not.toBe(cursor);
+  await expect(page.locator("#sol-undo")).toHaveCSS("cursor", await readCursor());
+  await expect(page.locator("body")).not.toHaveCSS("cursor", /working-in-background/);
+  const pendingBounds = await gameBoard.boundingBox();
+  const pending = await readSolitaireBoard(page);
+  expect(pending).toMatchObject({ stock: [], waste: [], moves: 0, session: "solitaire-issued-1" });
+  expect(pending.tableau).toEqual(Array.from({ length: 7 }, () => []));
+  await expect(page.locator("#sol-auto-solve")).toBeHidden();
+  await expect(page.locator("#sol-undo")).toBeDisabled();
 
-  await page.locator("#sol-stock").click();
-  await settleRender(page);
-  expect((await readSolitaireBoard(page)).moves).toBe(1);
+  // Activate stock and tableau with both input routes while issuance is held.
+  // Synthetic clicks also reach the guards when pointer styling blocks a hit.
+  await page.evaluate(() => {
+    const stock = document.getElementById("sol-stock");
+    const column = document.querySelector("#sol-tableau [data-sol-col]");
+    for (const target of [stock, column]) {
+      target.click();
+      for (const key of ["Enter", " "]) {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      }
+    }
+    document.getElementById("sol-undo").dispatchEvent(new MouseEvent("click"));
+    document.getElementById("sol-auto-solve").dispatchEvent(new MouseEvent("click"));
+  });
+  expect(await readSolitaireBoard(page)).toEqual(pending);
+  expect(api.issued).toHaveLength(0);
+  await expect(page.locator("#sol-status")).toHaveText("Dealing…");
+  await expect(page.locator("#sol-moves")).toBeHidden();
+  await page
+    .locator('[data-app-window="solitaire"]')
+    .screenshot({ path: test.info().outputPath("solitaire-waiting.png") });
 
   release();
+  await expect(gameBoard).toHaveAttribute("aria-busy", "false");
+  await expect(gameBoard).not.toHaveCSS("cursor", /working-in-background/);
+  await page.clock.resume();
   await expect.poll(() => api.issued.length).toBe(1);
-  await settleRender(page);
+  const readyBounds = await gameBoard.boundingBox();
+  expect(Math.abs(readyBounds.width - pendingBounds.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(readyBounds.height - pendingBounds.height)).toBeLessThanOrEqual(1);
 
-  // The board the player started on stays, and the proof it never used is gone.
+  const ready = await readSolitaireBoard(page);
+  expect(ready.stock).toEqual(board.initial.stock);
+  expect(ready.tableau).toEqual(board.initial.tableau.map((pile) => [...pile.down, ...pile.up]));
+  expect(ready.moves).toBe(0);
+  expect(ready.session).toBe("solitaire-issued-1");
+  await page.locator("#sol-stock").focus();
+  await page.keyboard.press("Enter");
   const played = await readSolitaireBoard(page);
-  expect(played.tableau).toEqual(local.tableau);
-  expect(played.stock).toEqual(local.stock.slice(0, -1));
-  expect(played.waste).toEqual([local.stock.at(-1)]);
-  expect(played.session).toBe("");
+  expect(played.tableau).toEqual(ready.tableau);
+  expect(played.stock).toEqual(ready.stock.slice(0, -1));
+  expect(played.waste).toEqual([ready.stock.at(-1)]);
+  expect(played.moves).toBe(1);
+  expect(played.session).toBe(ready.session);
   expect(api.finishes).toHaveLength(0);
 });
 

@@ -104,7 +104,7 @@ const createToolbarHarness = () => {
  * registration together, so the startup contract is exercised end to end with
  * only the deal generator and the renderer stubbed out.
  */
-const createOpenHarness = () => {
+const createOpenHarness = ({ issuance = "local" } = {}) => {
   const context = vm.createContext({
     deals: 0,
     renders: 0,
@@ -112,6 +112,7 @@ const createOpenHarness = () => {
     hooks: null,
     issued: [],
     issueCalls: [],
+    issuance,
   });
   vm.runInContext(
     [
@@ -130,7 +131,11 @@ const createOpenHarness = () => {
       `const solRules = {
          fromBoard: (board) => ({ board, moves: 0, undo: [] }),
          toBoard: (game) => game.board,
-         initial: (raw) => { issued.push(raw); return { board: raw, moves: 0, undo: [] }; },
+         initial: (raw) => {
+           if (!raw || raw.invalid) throw new Error("Invalid issued board");
+           issued.push(raw);
+           return { board: raw, moves: 0, undo: [] };
+         },
        };`,
       "const ensureSolitaireStatsSession = () => calls.push('ensure-session');",
       "const solCheckWin = () => {};",
@@ -150,7 +155,8 @@ const createOpenHarness = () => {
          resumeGame: () => { calls.push('resume'); return Promise.resolve(null); },
          issueGame: (config) => {
            issueCalls.push(config);
-           return new Promise((resolve) => { issueResolvers.push(resolve); });
+           if (issuance === "local") return null;
+           return new Promise((resolve, reject) => { issueResolvers.push({ resolve, reject }); });
          },
        };`,
       "let issuedAlready = false;",
@@ -177,8 +183,8 @@ const createOpenHarness = () => {
          newGame: () => solNewGame(),
          ready: () => solBoardReady,
          undoDepth: () => solGame.undo.length,
-         resolveIssued: (index, descriptor) => issueResolvers[index](descriptor),
-         play: () => { solGame.moves += 1; },
+         resolveIssued: (index, descriptor) => issueResolvers[index].resolve(descriptor),
+         rejectIssued: (index) => issueResolvers[index].reject(new Error("offline")),
        };`,
     ].join("\n"),
     context,
@@ -279,47 +285,99 @@ test("a presentation staged before the first open survives that open", () => {
   assert.equal(harness.state.statsSession, "", "A staged board stays unpublishable.");
 });
 
-test("a new board asks for verified issuance and adopts it while untouched", async () => {
-  const harness = createOpenHarness();
+const flushIssuance = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
 
+test("issuance commits exactly one board without running the local solver", async () => {
+  const harness = createOpenHarness({ issuance: "pending" });
   harness.newGame();
-  assert.deepEqual(plain(harness.issueCalls()), [{}], "Dealing is what asks for a board.");
-  assert.deepEqual(plain(harness.state.stock), [{ id: "dealt-stock-1" }]);
+  assert.deepEqual(plain(harness.issueCalls()), [{}]);
+  assert.equal(harness.deals(), 0);
+  assert.equal(harness.ready(), false);
+  assert.equal(harness.state.dealing, true);
+  assert.deepEqual(plain(harness.state.stock), []);
+  assert.equal(harness.ensureBoard(), false, "Reopening a pending deal never starts another.");
+  assert.equal(harness.issueCalls().length, 1);
 
   harness.resolveIssued(0, { initial: { stock: ["issued"], tableau: [] } });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.deepEqual(
-    plain(harness.issued()),
-    [{ stock: ["issued"], tableau: [] }],
-    "The descriptor's initial state goes through the engine, not around it.",
-  );
-  assert.deepEqual(plain(harness.state.stock), ["issued"], "The issued board takes over.");
-  assert.equal(harness.state.selected, null, "Adopting a board drops the old selection.");
+  await flushIssuance();
+  assert.deepEqual(plain(harness.issued()), [{ stock: ["issued"], tableau: [] }]);
+  assert.deepEqual(plain(harness.state.stock), ["issued"]);
+  assert.equal(harness.deals(), 0);
+  assert.equal(harness.ready(), true);
+  assert.equal(harness.state.dealing, false);
+  assert.equal(harness.state.selected, null);
+  assert.equal(harness.undoDepth(), 0);
+  assert.equal(harness.calls().filter((call) => call === "resume").length, 1);
 });
 
-test("a board that has been played on keeps itself and stays local", async () => {
-  const harness = createOpenHarness();
+for (const outcome of ["null", "reject"]) {
+  test(`issuance ${outcome} generates one local fallback`, async () => {
+    const harness = createOpenHarness({ issuance: "pending" });
+    harness.newGame();
+    assert.equal(harness.deals(), 0);
+    if (outcome === "null") harness.resolveIssued(0, null);
+    else harness.rejectIssued(0);
+    await flushIssuance();
+    assert.equal(harness.deals(), 1);
+    assert.equal(harness.ready(), true);
+    assert.equal(harness.state.dealing, false);
+    assert.deepEqual(plain(harness.state.stock), [{ id: "dealt-stock-1" }]);
+    assert.equal(harness.state.statsSession, "");
+  });
+}
 
-  harness.newGame();
-  harness.play();
-  harness.resolveIssued(0, { initial: { stock: ["issued"], tableau: [] } });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.deepEqual(plain(harness.issued()), [], "A played board is never replaced.");
-  assert.deepEqual(plain(harness.state.stock), [{ id: "dealt-stock-1" }]);
-});
+for (const descriptor of [{}, { initial: { invalid: true } }]) {
+  test(`a rule-rejected ${descriptor.initial ? "board" : "descriptor"} falls back once and detaches proof`, async () => {
+    const harness = createOpenHarness({ issuance: "pending" });
+    harness.newGame();
+    harness.state.statsSession = "issued-invalid";
+    harness.resolveIssued(0, descriptor);
+    await flushIssuance();
+    assert.equal(harness.deals(), 1);
+    assert.equal(harness.issueCalls().length, 1);
+    assert.deepEqual(plain(harness.state.stock), [{ id: "dealt-stock-1" }]);
+    assert.equal(harness.state.statsSession, "");
+    assert.equal(harness.state.dealing, false);
+    assert.equal(harness.ready(), true);
+    assert.equal(harness.undoDepth(), 0);
+    assert.equal(harness.renders(), 2, "Only the busy shell and local board render.");
+    assert.equal(harness.calls().includes("resume"), false);
+    assert.equal(harness.ensureBoard(), false);
+    assert.equal(harness.deals(), 1, "Reopening never retries the invalid issuance.");
+  });
+}
 
-test("an issuance overtaken by a later deal is discarded", async () => {
-  const harness = createOpenHarness();
+for (const result of [null, { initial: { stock: ["stale"], tableau: [] } }]) {
+  test(`a superseded issuance discards its ${result ? "board" : "fallback"}`, async () => {
+    const harness = createOpenHarness({ issuance: "pending" });
+    harness.newGame();
+    harness.newGame();
+    harness.resolveIssued(0, result);
+    await flushIssuance();
+    assert.deepEqual(plain(harness.issued()), []);
+    assert.equal(harness.deals(), 0);
+    assert.equal(harness.state.dealing, true);
+    harness.resolveIssued(1, { initial: { stock: ["current"], tableau: [] } });
+    await flushIssuance();
+    assert.deepEqual(plain(harness.state.stock), ["current"]);
+    assert.equal(harness.ready(), true);
+  });
+}
 
+test("staging an admin board invalidates an outstanding issuance", async () => {
+  const harness = createOpenHarness({ issuance: "pending" });
   harness.newGame();
-  harness.newGame();
+  harness.stagePresentation({ visualEffects: false });
   harness.resolveIssued(0, { initial: { stock: ["stale"], tableau: [] } });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.deepEqual(plain(harness.issued()), [], "The superseded board cannot land.");
-  assert.deepEqual(plain(harness.state.stock), [{ id: "dealt-stock-2" }]);
+  await flushIssuance();
+  assert.deepEqual(plain(harness.issued()), []);
+  assert.deepEqual(plain(harness.state.tableau), [["staged"]]);
+  assert.equal(harness.state.dealing, false);
+  assert.equal(harness.ready(), true);
+  assert.equal(harness.deals(), 0);
 });
 
 test("a staged presentation board never asks for a verified board", () => {
@@ -557,6 +615,74 @@ test("completed boards ignore stock input until Reset, as do active auto-solves"
   click(event);
   assert.equal(draws, 0);
   context.solAutoSolveRun = null;
+  state.dealing = true;
+  click(event);
+  assert.equal(draws, 0);
+  state.dealing = false;
   click(event);
   assert.equal(draws, 1);
+});
+
+test("a pending deal disables undo and auto-solve without planning an empty board", () => {
+  const harness = createToolbarHarness();
+  harness.state.dealing = true;
+  harness.history.push({ snapshot: true });
+  harness.renderToolbar();
+  assert.equal(harness.plans(), 0);
+  assert.equal(harness.reset.hidden, false, "Reset can supersede a request.");
+  assert.equal(harness.autoSolve.hidden, true);
+  assert.equal(harness.autoSolve.disabled, true);
+  assert.equal(harness.undo.disabled, true);
+});
+
+test("pending deals refuse every engine action and auto-solve before reading a board", () => {
+  const context = vm.createContext({ solState: { dealing: true }, solBoard: {} });
+  vm.runInContext(
+    [
+      sourceBetween(source, "const solPlay =", "\n\nconst solCanUndo"),
+      sourceBetween(source, "const solStartAutoSolve =", "\n\nconst solIsPackedTableauStack"),
+      "globalThis.play = solPlay; globalThis.solve = solStartAutoSolve;",
+    ].join("\n"),
+    context,
+  );
+  for (const op of ["draw", "redeal", "undo", "wasteToFoundation", "tableauToTableau"]) {
+    assert.equal(context.play({ op }), false);
+  }
+  assert.equal(context.solve(), false);
+});
+
+test("pending deals refuse keyboard activation before forwarding clicks", () => {
+  let keydown;
+  let clicks = 0;
+  class Element {
+    matches() {
+      return true;
+    }
+    click() {
+      clicks += 1;
+    }
+  }
+  const state = { dealing: true };
+  const context = vm.createContext({
+    solState: state,
+    HTMLElement: Element,
+    solBoard: {
+      addEventListener: (type, handler) => {
+        keydown = handler;
+      },
+    },
+  });
+  const handler = sourceBetween(
+    source,
+    '  solBoard.addEventListener("keydown",',
+    "\n}\n\nif (solHelp)",
+  );
+  vm.runInContext(handler, context);
+  for (const key of ["Enter", " "]) {
+    keydown({ key, target: new Element(), preventDefault() {} });
+  }
+  assert.equal(clicks, 0);
+  state.dealing = false;
+  keydown({ key: "Enter", target: new Element(), preventDefault() {} });
+  assert.equal(clicks, 1);
 });

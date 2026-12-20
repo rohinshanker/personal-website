@@ -109,7 +109,7 @@
     <link rel="stylesheet" href="style.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/base.css?v=gold-sure-20261207" />
     <link rel="stylesheet" href="styles/home/apps/minesweeper.css?v=minesweeper-grid-rows-20260909" />
-    <link rel="stylesheet" href="styles/home/apps/solitaire.css?v=asset-paths-20261018" />
+    <link rel="stylesheet" href="styles/home/apps/solitaire.css?v=board-start-20261211" />
     <link rel="stylesheet" href="styles/home/apps/snake.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/apps/sudoku.css?v=sudoku-mobile-actions-20260928" />
     <!-- The Sudoku generator runs in a worker; main.js reads its versioned URL from here. -->
@@ -118,7 +118,7 @@
     <link rel="stylesheet" href="styles/home/apps/life-counter.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/portfolio.css?v=pinned-views-20261209" />
     <link rel="stylesheet" href="styles/home/study-resources.css?v=study-row-hover-20261001" />
-    <link rel="stylesheet" href="styles/home/cursors.css?v=asset-paths-20261018" />
+    <link rel="stylesheet" href="styles/home/cursors.css?v=game-loading-cursor-20261211" />
     <script
       src="scripts/home/text-selection-cursor.js?v=generic-cursor-guards-20260930"
       defer
@@ -2118,6 +2118,7 @@
               </div>
             </div>
             <div class="ms-board">
+              <span class="visually-hidden" id="ms-board-status" role="status"></span>
               <div
                 class="ms-grid"
                 id="ms-grid"
@@ -7494,7 +7495,7 @@
     <script src="scripts/home/core/dom.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
     <script src="scripts/home/core/media.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
     <script src="scripts/home/core/administrator-session.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
-    <script src="scripts/home/core/cursor-mode.js?v=asset-paths-20261018" defer></script>
+    <script src="scripts/home/core/cursor-mode.js?v=game-loading-cursor-20261211" defer></script>
     <script src="scripts/home/core/util.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
     <script src="scripts/home/core/pointer-cursor.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
     <script src="scripts/home/core/static-noise.js?v=game-build-dab7cece5b46d774d4a0a105392f6f4e9be3d868481fe5cadd69ec89ec0f61c0" defer></script>
@@ -7543,7 +7544,7 @@
     <script src="scripts/home/events/virus.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/calendar.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/prompts.js?v=wikipedia-20261211" defer></script>
-    <script src="scripts/home/features/cursor.js?v=on-demand-home-loading-20261007" defer></script>
+    <script src="scripts/home/features/cursor.js?v=game-loading-cursor-20261211" defer></script>
     <script src="scripts/home/main.js?v=home-loading-repair-20261007" defer></script>
     <script type="module" src="scripts/home/clash-royale.js?v=clash-match-hints-20261002"></script>
   </body>

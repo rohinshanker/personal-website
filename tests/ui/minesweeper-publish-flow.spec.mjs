@@ -184,6 +184,51 @@ const playMinesweeperReplay = async (minesweeper, replay, startAt = 0) => {
   }
 };
 
+test("one first click stays pressed and reveals before timing acknowledgement", async ({
+  page,
+}, testInfo) => {
+  const { api, minesweeper } = await preparePage(page, REVIEW_VIEWPORTS[2]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const board = minesweeper.locator("#ms-grid");
+  const first = board.locator('[data-index="0"]');
+  const flag = board.locator('[data-index="80"]');
+  await flag.click({ button: "right" });
+  await flag.click();
+  await expect(flag).toHaveClass(/is-flagged/);
+  expect(api.verified.issued).toHaveLength(0);
+
+  const issue = Promise.withResolvers();
+  const timing = Promise.withResolvers();
+  await page.route(`${API_BASE_URL}/sessions`, async (route) => {
+    await issue.promise;
+    await route.fallback();
+  });
+  await page.route(`${API_BASE_URL}/sessions/*/timing`, async (route) => {
+    await timing.promise;
+    await route.fallback();
+  });
+  try {
+    await first.click();
+    await flag.hover();
+    await expect(board).toHaveAttribute("aria-busy", "true");
+    await expect(first).toHaveClass(/is-pressed/);
+    await expect(minesweeper.locator("#ms-board-status")).toHaveText("Opening your square…");
+    await expect(first).toHaveCSS("cursor", /^url\("[^"]*working-in-background-light-1\.png"\)/);
+    await board.locator('[data-index="1"]').click();
+    await minesweeper.screenshot({ path: testInfo.outputPath("minesweeper-first-click.png") });
+    issue.resolve();
+    await expect(first).toHaveClass(/is-revealed/);
+    await expect(board).toHaveAttribute("aria-busy", "false");
+    await expect(flag).toHaveClass(/is-flagged/);
+    expect(api.verified.issued.map((request) => request.firstCell)).toEqual([0]);
+    expect(api.verified.timing).toHaveLength(0);
+  } finally {
+    issue.resolve();
+    timing.resolve();
+  }
+  await expect.poll(() => api.verified.timing.length).toBe(1);
+});
+
 for (const viewport of minesweeperViewports) {
   test(`Minesweeper executes safe play, win, publish, reset, and rule paths at ${viewport.name}`, async ({
     page,

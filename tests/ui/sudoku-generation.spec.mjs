@@ -109,6 +109,38 @@ test("the boot loader offers Play on a real puzzle carved in the worker", async 
   expect(await bridge(page, "pooledCountFor", "extreme")).toBe(0);
 });
 
+test("a ready puzzle still shows the opening meter and custom cursor before Play", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await installGenerationBridge(page);
+  await openHomeDesktop(page, DESKTOP);
+  const win = await openSudokuBoard(page);
+  const previousBoard = await bridge(page, "readPuzzle");
+  await win.locator('[data-close="sudoku"]').click();
+  await expect(win).toBeHidden();
+
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+  await page.locator('.desktop-icon[data-app="sudoku"]').evaluate((icon) => icon.click());
+  await page.clock.runFor(650);
+  expect(await bridge(page, "isPuzzleReady")).toBe(true);
+  await expect(win.locator("#sudoku-play")).toBeDisabled();
+  const meter = win.locator("#sudoku-loading-meter");
+  await expect(meter).toBeVisible();
+  const progress = Number(await meter.getAttribute("aria-valuenow"));
+  expect(progress).toBeGreaterThan(0);
+  expect(progress).toBeLessThan(100);
+  await expect(meter).toHaveCSS("cursor", /^url\("[^"]*working-in-background-light-1\.png"\)/);
+  await page.clock.runFor(649);
+  await expect(win.locator("#sudoku-play")).toBeDisabled();
+  await page.clock.runFor(100);
+  await expect(win.locator("#sudoku-play")).toBeEnabled();
+  await expect(meter).toHaveAttribute("aria-valuenow", "100");
+  await expect(meter).not.toHaveCSS("cursor", /working-in-background/);
+  expect(await bridge(page, "readPuzzle")).toEqual(previousBoard);
+});
+
 test("New Game and a cold difficulty both return without holding the thread", async ({ page }) => {
   await installGenerationBridge(page);
   await openHomeDesktop(page, DESKTOP);
@@ -266,8 +298,13 @@ test("impatient clicks on a cold difficulty stay one board's worth of work", asy
   // each drawing a generation of its own.
   await page.evaluate(() => {
     const button = document.querySelector('button[data-sudoku-difficulty="extreme"]');
-    for (let click = 0; click < 10; click += 1) button.click();
+    for (let click = 0; click < 9; click += 1) button.click();
+    document.querySelector("#sudoku-new").click();
   });
+  await expect(win.locator('button[data-sudoku-difficulty="extreme"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(await bridge(page, "waiterCountFor", "extreme")).toBe(1);
   expect(await bridge(page, "inFlightCount")).toBeLessThanOrEqual(2);
 

@@ -220,11 +220,14 @@
 }
 
 .sol-status {
-  min-width: 80px;
   position: absolute;
-  right: 50px;
-  text-align: right;
+  left: 50%;
+  transform: translateX(-50%);
   white-space: nowrap;
+}
+
+.sol-toolbar:has(.sol-status:not(:empty)) .sol-counter {
+  visibility: hidden;
 }
 
 .sol-board {
@@ -434,4 +437,9 @@ button.sol-card:not(:disabled):active {
   .sol-slot-mark {
     font-size: 18px;
   }
+}
+
+/* Reserve the opening deal's deepest column while server issuance is pending. */
+.sol-board[aria-busy="true"] .sol-tableau {
+  min-height: calc(var(--sol-card-h) + 6 * var(--sol-overlap));
 }

@@ -82,7 +82,12 @@ window.__solitaireLazyBoardTest = Object.freeze({
   });
 };
 
-const snapshot = (page) => page.evaluate(() => window.__solitaireLazyBoardTest.snapshot());
+const snapshot = async (page) => {
+  if ((await page.locator("#sol-board").getAttribute("aria-busy")) === "true") {
+    await expect(page.locator("#sol-board")).toHaveAttribute("aria-busy", "false");
+  }
+  return page.evaluate(() => window.__solitaireLazyBoardTest.snapshot());
+};
 
 const columnListenerTypes = (page) => page.evaluate(() => [...window.__solColumnListeners]);
 
@@ -188,14 +193,12 @@ test("the first open deals once and a reopen hands back the same board nodes", a
   await openApp(page, "solitaire");
 
   const opened = await snapshot(page);
-  expect(opened.deals).toBe(1);
-  expect(opened.renders).toBe(1);
+  expect(opened.deals).toBe(1, "An offline open deals exactly once.");
+  expect(opened.renders).toBe(1, "Offline play renders its deal immediately.");
   expect(opened.boardReady).toBe(true);
-  // A verified result has to bind the board the server issued, so a dealt board
-  // owns an issued session from the start. What it never does is mint one of the
-  // old unverified sessions.
+  // This fixture has no backend, so the local deal has no leaderboard session.
   expect(opened.sessions).toBe(0, "No legacy session is started for a new deal.");
-  expect(opened.statsSession).toMatch(/^solitaire-issued-/);
+  expect(opened.statsSession).toBe("");
   expect(opened.columns).toEqual([1, 2, 3, 4, 5, 6, 7]);
   await expectDealtBoard(page);
 
@@ -212,7 +215,7 @@ test("the first open deals once and a reopen hands back the same board nodes", a
 
   const reopened = await snapshot(page);
   expect(reopened.deals).toBe(1, "Reopening keeps the board the player left.");
-  expect(reopened.renders).toBe(1, "Reopening does not even re-render.");
+  expect(reopened.renders).toBe(opened.renders, "Reopening does not even re-render.");
   await expectDealtBoard(page);
   const stamps = await readStamps(page);
   expect(Object.values(stamps).every((stamp) => stamp !== null)).toBe(true);
@@ -257,7 +260,6 @@ test("Reset deals a new board, keeps the columns, and clears the old selection",
   await installLazyBoardBridge(page);
   await openHomeDesktop(page, DESKTOP);
   await openApp(page, "solitaire");
-  const afterOpenSession = (await snapshot(page)).statsSession;
 
   // The auto-solve check takes Reset's place while the dealt Ace is exposed, so
   // play it out first; the board it leaves offers Reset again.
@@ -275,14 +277,10 @@ test("Reset deals a new board, keeps the columns, and clears the old selection",
 
   await page.locator("#sol-reset").click();
   const afterReset = await snapshot(page);
-  expect(afterReset.deals).toBe(2, "Reset generates another winnable board.");
+  expect(afterReset.deals).toBe(2, "Each offline reset generates exactly one new deal.");
   expect(afterReset.moves).toBe(0);
   expect(afterReset.foundations).toEqual([0, 0, 0, 0]);
-  expect(afterReset.statsSession).toMatch(
-    /^solitaire-issued-/,
-    "Reset is a new board, so it owns a new issued session of its own.",
-  );
-  expect(afterReset.statsSession).not.toBe(afterOpenSession);
+  expect(afterReset.statsSession).toBe("");
   expect(afterReset.sessions).toBe(0, "No legacy session is started for a reset.");
   await expectDealtBoard(page);
   await expect(page.locator("#sol-tableau .sol-card.is-selected")).toHaveCount(0);
@@ -331,7 +329,7 @@ test("selecting, moving and undoing keep every unchanged card node in place", as
   // A move no longer opens one of the old unverified sessions; the board has
   // owned its issued session since it was dealt.
   expect((await snapshot(page)).sessions).toBe(0);
-  expect((await snapshot(page)).statsSession).toMatch(/^solitaire-issued-/);
+  expect((await snapshot(page)).statsSession).toBe("");
 
   await page.locator("#sol-stock").click();
   await expect(page.locator("#sol-waste")).toHaveAttribute("aria-label", "Waste, King of Hearts");

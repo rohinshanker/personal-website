@@ -181,6 +181,7 @@
 
   const createLoadingRuntime = () => {
     const loadingSources = new Set();
+    const scopedLoadingSources = new Set();
     const bodyMutationListeners = new Set();
     const immediateTargets = new WeakSet();
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -237,7 +238,8 @@
       if (!document.body) return;
       const isLoading = Array.from(loadingSources).some((source) => source());
       document.body.classList.toggle(LOADING_CLASS, isLoading);
-      if (isLoading && !document.hidden) startLoadingAnimation();
+      const needsFrames = isLoading || Array.from(scopedLoadingSources).some((source) => source());
+      if (needsFrames && !document.hidden) startLoadingAnimation();
       else stopLoadingAnimation();
     };
 
@@ -267,8 +269,9 @@
     }
 
     return Object.freeze({
-      addSource(source) {
-        loadingSources.add(source);
+      addSource(source, scoped) {
+        // Scoped surfaces select the working cursor in CSS but share the frame timer.
+        (scoped ? scopedLoadingSources : loadingSources).add(source);
         scheduleLoadingSync();
       },
       observe(target, options, immediate = false) {
@@ -294,12 +297,17 @@
     });
   };
 
-  const observeLoading = ({ isLoading, observations = [], observeBody = false }) => {
+  const observeLoading = ({
+    isLoading,
+    observations = [],
+    observeBody = false,
+    scoped = false,
+  }) => {
     if (typeof isLoading !== "function") {
       throw new TypeError("A cursor loading-state predicate is required.");
     }
     loadingRuntime ||= createLoadingRuntime();
-    loadingRuntime.addSource(isLoading);
+    loadingRuntime.addSource(isLoading, scoped);
     if (observeBody) loadingRuntime.observeBody();
     observations.forEach(({ target, options, immediate }) => {
       loadingRuntime.observe(target, options, immediate);

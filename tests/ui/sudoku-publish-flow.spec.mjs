@@ -871,7 +871,7 @@ const prepareRestorableSudokuPause = async (page, scenario, viewport = viewports
   await expect
     .poll(() => api.statsRequests.length, { timeout: PUBLISH_TIMEOUT_MS })
     .toBeGreaterThanOrEqual(1);
-  let sudokuWindow = await openSudokuAndPlay();
+  const sudokuWindow = await openSudokuAndPlay();
   await expect.poll(() => api.sessionRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
 
   // Play most of the puzzle, then let the progress persist before leaving.
@@ -1362,24 +1362,28 @@ test("a solved Sudoku puzzle records once after undo, reload, and New Game", asy
   await expectStatsWindowContained(page, statsWindow);
 });
 
-/**
- * Opens Sudoku and starts play while issuance is still outstanding, so the
- * controls a player can reach before the server answers are reachable here too.
- */
+/** Opens the welcome screen while the first issued board is outstanding. */
 const startHeldSudokuGame = async (page, held) => {
   await page.locator('.desktop-icon[data-app="sudoku"]').click();
   const sudokuWindow = page.locator('[data-app-window="sudoku"]');
   await expect(sudokuWindow).toBeVisible();
+  await expect.poll(() => held.requests, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
+  await expect(sudokuWindow.locator("#sudoku-play")).toBeDisabled();
+  await expect(sudokuWindow.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "true");
+  await expect
+    .poll(() => page.evaluate(() => window.__sudokuPublishFlowTest.readLifecycle().timerRunning))
+    .toBe(false);
+  return sudokuWindow;
+};
+
+const playIssuedSudokuGame = async (sudokuWindow) => {
+  await expect(sudokuWindow.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "false");
   const playButton = sudokuWindow.locator("#sudoku-play");
   await expect(playButton).toBeEnabled({ timeout: PUBLISH_TIMEOUT_MS });
-  // The board is asked for as soon as it is adopted, so the request is already
-  // waiting on the gate before anything is played.
-  await expect.poll(() => held.requests, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
   await playButton.click();
   await expect(sudokuWindow.locator(".sudoku-app")).toHaveClass(/is-sudoku-playing/, {
     timeout: PUBLISH_TIMEOUT_MS,
   });
-  return sudokuWindow;
 };
 
 const acceptSudokuErrorsWarning = async (sudokuWindow) => {
@@ -1394,7 +1398,7 @@ const acceptSudokuErrorsWarning = async (sudokuWindow) => {
 
 /**
  * Holds issuance open behind a gate the test releases, answering ahead of the
- * API mock and handing the request on once the board underneath has been played.
+ * API mock and handing the request on once the test releases the real wait.
  */
 const holdSudokuIssuance = (page) => {
   const held = { requests: 0, release: () => {} };
@@ -1415,13 +1419,23 @@ const holdSudokuIssuance = (page) => {
   return held;
 };
 
-/**
- * The changes a player can make while issuance is outstanding that the board
- * itself cannot show afterwards. Each one is recorded as an input against the
- * local board, so none of them may be carried over to the board the server
- * issued — and `moves` and the undo stack are back to empty for every one of
- * them by the time the descriptor lands.
- */
+test("reopening Sudoku reuses the outstanding board request", async ({ page }) => {
+  const held = holdSudokuIssuance(page);
+  const api = await bootHome(page, viewports[2], scenarios[0], { afterRoutes: held.install });
+  const win = await startHeldSudokuGame(page, held);
+  await win.locator('[data-close="sudoku"]').click();
+  await expect(win).toBeHidden();
+  await expect(page.locator("body")).not.toHaveClass(/\bis-custom-cursor-loading\b/);
+  await page.locator('.desktop-icon[data-app="sudoku"]').click();
+  await expect(win).toBeVisible();
+  await expect(win.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "true");
+  held.release();
+  await playIssuedSudokuGame(win);
+  expect(held.requests).toBe(1);
+  expect(api.sessionRequests).toHaveLength(1);
+});
+
+/** Modes and edits remain available on the one issued board after readiness. */
 const heldSudokuInteractions = Object.freeze([
   Object.freeze({
     label: "the Errors warning is accepted",
@@ -1486,58 +1500,64 @@ const heldSudokuInteractions = Object.freeze([
 ]);
 
 heldSudokuInteractions.forEach((interaction) => {
-  test(`late Sudoku issuance keeps the played board when ${interaction.label}`, async ({
+  test(`held Sudoku issuance blocks old input, then verifies when ${interaction.label}`, async ({
     page,
   }) => {
     const scenario = scenarios[0];
     const held = holdSudokuIssuance(page);
-    const api = await bootHome(page, viewports[2], scenario, {
-      afterRoutes: held.install,
-    });
-
+    const api = await bootHome(page, viewports[2], scenario, { afterRoutes: held.install });
     const sudokuWindow = await startHeldSudokuGame(page, held);
-    await interaction.run(page, sudokuWindow);
-    const playedBoard = await page.evaluate(() => window.__sudokuPublishFlowTest.readBoard());
-
-    held.release();
-    await expect.poll(() => api.sessionRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
-    await expect
-      .poll(() => page.evaluate(() => window.__sudokuPublishFlowTest.readLifecycle()), {
-        timeout: PUBLISH_TIMEOUT_MS,
-      })
-      .toEqual({
-        difficulty: "easy",
-        // The proof the server issued never applied to this board, so it is let
-        // go rather than attached to a puzzle it does not describe.
-        hasStatsSession: false,
-        playing: true,
-        statsSessionEligible: true,
-        timerRunning: true,
-      });
-
-    const issued = api.verified.boardFor("sudoku");
-    expect(issued.initial.puzzle).not.toBe(playedBoard.puzzle);
-    // The board the player is on is the board that stays, down to the cell they
-    // were on; the issued puzzle is not swapped in underneath them.
+    const waitingBoard = await page.evaluate(() => window.__sudokuPublishFlowTest.readBoard());
+    // Even programmatic activation cannot change modes, enter a value, spend a
+    // check, or expose the Errors warning while the welcome screen owns input.
+    await sudokuWindow.evaluate((win) => {
+      for (const selector of [
+        '[data-sudoku-hint="errors"]',
+        '[data-sudoku-hint="conflicts"]',
+        "#sudoku-note-toggle",
+        '[data-sudoku-number="1"]',
+        "#sudoku-undo",
+        "#sudoku-check",
+      ]) {
+        win.querySelector(selector).click();
+      }
+    });
     expect(await page.evaluate(() => window.__sudokuPublishFlowTest.readBoard())).toEqual(
-      playedBoard,
+      waitingBoard,
     );
+    await expect(sudokuWindow.locator("#sudoku-errors-prompt")).toBeHidden();
+    held.release();
+    await playIssuedSudokuGame(sudokuWindow);
+    const issued = api.verified.boardFor("sudoku");
+    expect(await page.evaluate(() => window.__sudokuPublishFlowTest.readBoard())).toEqual({
+      hintMode: "off",
+      noteMode: false,
+      puzzle: issued.initial.puzzle,
+      puzzleId: issued.id,
+      values: issued.initial.puzzle,
+    });
+    await interaction.run(page, sudokuWindow);
     await interaction.expectKept(sudokuWindow);
-    await settleFrames(page);
-
-    if (!interaction.solves) return;
-    // Nothing is replayed to the server for an attempt whose proof was let go,
-    // so there is no second warning to reject and no publish to verify.
+    // Finish in value-entry mode, retaining the two recorded Notes boundaries.
+    if (
+      (await sudokuWindow.locator("#sudoku-note-toggle").getAttribute("aria-pressed")) === "true"
+    ) {
+      await sudokuWindow.locator("#sudoku-note-toggle").click();
+    }
     const terminal = await prepareTerminalBoard(page, scenario.elapsedSeconds);
     await finishTerminalBoard(sudokuWindow, terminal);
+    await expect.poll(() => api.verified.finishes.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
+    await expect.poll(() => api.eventRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
     await expect
-      .poll(() => page.evaluate(() => window.__sudokuPublishFlowTest.readBoard()), {
-        timeout: PUBLISH_TIMEOUT_MS,
-      })
-      .toEqual({ ...playedBoard, values: expect.stringMatching(/^[1-9]{81}$/) });
-    expect(api.verified.finishes).toEqual([]);
-    expect(api.verified.replayFor("sudoku")).toEqual([]);
+      .poll(() => api.requestSequence, { timeout: PUBLISH_TIMEOUT_MS })
+      .toContain("stats-refreshed");
+    expectPublishedRequestContract(api, scenario);
+    const replay = api.verified.replayFor("sudoku");
+    expect(replay.filter(({ op }) => op === "confirmErrors")).toHaveLength(
+      interaction.solves ? 1 : 0,
+    );
     expect(api.sessionRequests).toHaveLength(1);
+    await settleFrames(page);
   });
 });
 
@@ -1550,6 +1570,7 @@ test("late Sudoku issuance on a pristine board is adopted and publishes", async 
 
   const sudokuWindow = await startHeldSudokuGame(page, held);
   held.release();
+  await playIssuedSudokuGame(sudokuWindow);
   await expect.poll(() => api.sessionRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
 
   // Nothing was played while the server was answering, so this really is the
@@ -1640,7 +1661,7 @@ test("late Sudoku issuance on a pristine board is adopted and publishes", async 
 });
 
 viewports.forEach((viewport) => {
-  test(`a board kept through late Sudoku issuance renders at ${viewport.name}`, async ({
+  test(`one issued Sudoku board renders after the real wait at ${viewport.name}`, async ({
     page,
   }, testInfo) => {
     const scenario = scenarios[0];
@@ -1648,8 +1669,15 @@ viewports.forEach((viewport) => {
     const api = await bootHome(page, viewport, scenario, { afterRoutes: held.install });
 
     const sudokuWindow = await startHeldSudokuGame(page, held);
-    await acceptSudokuErrorsWarning(sudokuWindow);
+    await page.screenshot({
+      path: testInfo.outputPath(`sudoku-waiting-issuance-${viewport.name}.png`),
+      animations: "disabled",
+      fullPage: true,
+    });
+    await expect(sudokuWindow.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "true");
     held.release();
+    await playIssuedSudokuGame(sudokuWindow);
+    await acceptSudokuErrorsWarning(sudokuWindow);
     await expect.poll(() => api.sessionRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
     await expect
       .poll(() => page.evaluate(() => window.__sudokuPublishFlowTest.readLifecycle()), {
@@ -1657,7 +1685,7 @@ viewports.forEach((viewport) => {
       })
       .toEqual({
         difficulty: "easy",
-        hasStatsSession: false,
+        hasStatsSession: true,
         playing: true,
         statsSessionEligible: true,
         timerRunning: true,
@@ -1710,6 +1738,17 @@ test("a carried note mode survives late issuance as a recorded action", async ({
   await sudokuWindow.locator("#sudoku-new").click();
   await expect.poll(() => held.requests, { timeout: PUBLISH_TIMEOUT_MS }).toBe(1);
   await expect(noteToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(sudokuWindow.locator("#sudoku-new")).toHaveCSS("cursor", /working-in-background/);
+  const gridCursor = await sudokuWindow.locator("#sudoku-grid").evaluate((grid) => {
+    const bounds = grid.getBoundingClientRect();
+    const target = document.elementFromPoint(
+      bounds.x + bounds.width / 2,
+      bounds.y + bounds.height / 2,
+    );
+    return getComputedStyle(target).cursor;
+  });
+  expect(gridCursor).toMatch(/^url\("[^"]*working-in-background-light-\d\.png"\)/);
+  await expect(page.locator("body")).not.toHaveCSS("cursor", /working-in-background/);
 
   held.release();
   await expect.poll(() => api.sessionRequests.length, { timeout: PUBLISH_TIMEOUT_MS }).toBe(2);

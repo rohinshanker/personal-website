@@ -43,11 +43,8 @@ test("exhausted Solitaire generation returns a bounded standard fallback", () =>
   assert.ok(elapsed < 2_000, `constant shuffle completed in ${elapsed.toFixed(2)} ms`);
 });
 
-test("New Game installs only the generated stock and tableau", () => {
-  const newGameSource = sourceSection(
-    "const solNewGame = () => {",
-    "const solAutoMoveCardToFoundation =",
-  );
+test("local fallback installs only the generated stock and tableau", () => {
+  const newGameSource = sourceSection("const solFinishDeal =", "const solNewGame =");
   assert.match(newGameSource, /const deal = solBuildWinnableDeal\(\);/);
   assert.match(newGameSource, /solState\.stock = deal\.stock;/);
   assert.match(newGameSource, /solState\.tableau = deal\.tableau;/);

@@ -507,6 +507,10 @@ body.is-holding-pointer-item * {
   }
 }
 
+:is(.minesweeper-window, .solitaire-window, .sudoku-window):has(
+    :is(#ms-grid, #sol-board, #sudoku-grid)[aria-busy="true"]
+  )
+  :is(.window-body, .window-body *),
 body.is-custom-cursor-loading,
 body.is-custom-cursor-loading *:not(#custom-cursor-loading-override) {
   cursor: var(--cursor-working) !important;

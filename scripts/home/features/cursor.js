@@ -54,6 +54,21 @@
       isLoading: hasCustomCursorLoadingIndicator,
       observeBody: true,
     });
+    const boards = Array.from(document.querySelectorAll("#ms-grid, #sol-board, #sudoku-grid"));
+    window.RohinCursorRuntime.observeLoading({
+      scoped: true,
+      isLoading: () =>
+        boards.some(
+          (board) =>
+            board.getAttribute("aria-busy") === "true" &&
+            window.homeWindows.isWindowVisible(board.closest("[data-app-window]")),
+        ),
+      observations: boards.map((target) => ({
+        target,
+        immediate: true,
+        options: { attributes: true, attributeFilter: ["aria-busy"] },
+      })),
+    });
   };
 
   runAfterHomeActivation(initCustomCursorLoadingWatcher);

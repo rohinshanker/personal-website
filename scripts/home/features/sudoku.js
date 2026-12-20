@@ -106,8 +106,7 @@
 
   const createSudokuEmptyNotes = () => Array.from({ length: SUDOKU_CELL_COUNT }, () => "");
 
-  // The meter's floor, so the boot screen does not flash past. Past the floor
-  // the loader waits on the generator instead of on a second timer.
+  // Keep the opening meter visible even when the puzzle is already ready.
   const SUDOKU_LOAD_MIN_MS = 1300;
 
   const SUDOKU_LOAD_READY_POLL_MS = 90;
@@ -271,6 +270,7 @@
   let sudokuPuzzleReady = false;
 
   let sudokuPuzzleRequestToken = 0;
+  let sudokuPendingDifficulty = null;
 
   // Pause is not part of sudokuState: a new puzzle replaces that object wholesale,
   // and the save payload deliberately carries no paused flag, because a reload
@@ -703,6 +703,7 @@
    * a given, a digit already there, an exhausted allowance.
    */
   const applySudokuMove = (action) => {
+    if (sudokuPendingDifficulty !== null) return false;
     if (!sudokuGame || !sudokuRules.canApply(sudokuGame, action)) return false;
     const before = { values: sudokuGame.values, notes: sudokuGame.notes.slice() };
     sudokuRules.transition(sudokuGame, action, createBudget(SUDOKU_MOVE_WORK));
@@ -1003,7 +1004,7 @@
   };
 
   const startSudokuTimer = () => {
-    if (sudokuState.solved || sudokuState.timerId) return;
+    if (sudokuPendingDifficulty !== null || sudokuState.solved || sudokuState.timerId) return;
     sudokuState.timerStartedAt = Date.now();
     sudokuState.timerId = window.setInterval(updateSudokuTimeDisplay, SUDOKU_TIMER_INTERVAL_MS);
     // Ranked time has to be the time on screen, so the server is told where this
@@ -1373,8 +1374,7 @@
     });
   };
 
-  // The meter runs for at least its floor, then holds at 98 until a real puzzle
-  // exists. Play is offered on readiness, never on a timer alone.
+  // Play is offered on readiness, never on a timer alone.
   const sudokuProgressLoader = createProgressLoader({
     progressCap: 98,
     isReady: () => sudokuPuzzleReady,
@@ -1406,10 +1406,9 @@
     sudokuState.playing = false;
     setSudokuPaused(false);
     sudokuState.loadingDuration = SUDOKU_LOAD_MIN_MS;
-    // Opening Sudoku is what starts the generator: the first puzzle if there is
-    // none, and otherwise a spare so the next New Game is instant.
+    // Reopening can reuse either the settled puzzle or its outstanding request.
     if (sudokuPuzzleReady) topUpSudokuPuzzlePool(sudokuState.difficulty);
-    else loadSudokuDifficulty(sudokuState.difficulty);
+    else if (sudokuPendingDifficulty === null) loadSudokuDifficulty(sudokuState.difficulty);
     setSudokuBootState("loading");
     const loading = sudokuProgressLoader.start({
       duration: sudokuState.loadingDuration,
@@ -1499,9 +1498,10 @@
   };
 
   const updateSudokuDifficultyButtons = () => {
-    if (sudokuApp) sudokuApp.dataset.sudokuDifficulty = sudokuState.difficulty;
+    const difficulty = sudokuPendingDifficulty ?? sudokuState.difficulty;
+    if (sudokuApp) sudokuApp.dataset.sudokuDifficulty = difficulty;
     sudokuDifficultyButtons.forEach((button) => {
-      const isSelected = button.dataset.sudokuDifficulty === sudokuState.difficulty;
+      const isSelected = button.dataset.sudokuDifficulty === difficulty;
       button.classList.toggle("is-selected", isSelected);
       button.setAttribute("aria-pressed", String(isSelected));
     });
@@ -1755,7 +1755,8 @@
 
   // Pause locks the same paths: a paused board hides its values, so a keypress
   // must not edit or rewind what the player cannot see.
-  const isSudokuBoardLocked = () => isSudokuModalOpen() || sudokuPaused;
+  const isSudokuBoardLocked = () =>
+    sudokuPendingDifficulty !== null || isSudokuModalOpen() || sudokuPaused;
 
   const hideSudokuSolvePopup = () => {
     if (!sudokuSolvePopup) return;
@@ -2008,6 +2009,7 @@
   };
 
   const applySudokuNumber = (value) => {
+    if (sudokuPendingDifficulty !== null) return;
     const cells = sudokuCells();
     let cell = selectedSudokuCell();
     if (!cell || isSudokuCellReadOnly(cell)) {
@@ -2024,6 +2026,7 @@
   };
 
   const setSudokuHintMode = (mode) => {
+    if (sudokuPendingDifficulty !== null) return;
     if (mode === "errors" && !sudokuState.errorsConfirmed) {
       showSudokuErrorsPrompt();
       return;
@@ -2106,12 +2109,14 @@
   };
 
   const handleSudokuGridClick = (event) => {
+    if (sudokuPendingDifficulty !== null) return;
     const cell = event.target.closest?.(".sudoku-cell");
     if (!cell || !sudokuGrid.contains(cell)) return;
     focusSudokuCell(Number(cell.dataset.sudokuIndex));
   };
 
   const handleSudokuGridFocus = (event) => {
+    if (sudokuPendingDifficulty !== null) return;
     const cell = event.target.closest?.(".sudoku-cell");
     if (!cell || !sudokuGrid.contains(cell)) return;
     selectSudokuCell(cell);
@@ -2317,6 +2322,7 @@
   };
 
   const checkSudokuBoard = () => {
+    if (sudokuPendingDifficulty !== null) return;
     // A finished board is terminal. Check puts the solved dialog back up and
     // nothing else: the result it produced has already been claimed.
     if (sudokuState.solved) {
@@ -2435,76 +2441,26 @@
     setSudokuStatus(sudokuState.solved ? "Solved" : "Ready");
   };
 
-  /**
-   * Replaces the board with a generated puzzle. The id is minted here, so a
-   * pooled puzzle has no identity until the moment it is adopted, and the live
-   * loader and note-mode state carry over rather than being captured when the
-   * request went out.
-   */
-  /**
-   * A warm puzzle is adopted in the same tick, so this state is usually never
-   * seen. A cold difficulty leaves the current board up: the grid reports
-   * `aria-busy` and the status says so, rather than the window freezing.
-   */
+  // Keep the previous board visible and inert while its replacement is prepared.
   const setSudokuGeneratingState = (isGenerating) => {
     sudokuGrid?.setAttribute("aria-busy", String(isGenerating));
+    if (sudokuGrid) sudokuGrid.inert = isGenerating;
     if (isGenerating) setSudokuStatus(SUDOKU_GENERATING_STATUS);
   };
 
-  /** Invalidated by every new puzzle, so a stale issuance cannot land on one. */
-  let sudokuIssueToken = 0;
-
-  /**
-   * Asks for the server's puzzle for this difficulty. A verified result has to bind
-   * the board the server issued, so the issued puzzle replaces the generated one —
-   * but only while the grid is still untouched. Once an entry has been made the
-   * puzzle on screen is the player's own, and the attempt stays local rather than
-   * having the board change underneath them.
-   */
-  const requestIssuedSudokuPuzzle = () => {
-    if (sudokuStats.hasIssuedGame()) return;
-    sudokuIssueToken += 1;
-    const token = sudokuIssueToken;
-    const carriedNoteMode = sudokuState.noteMode;
-    const pending = sudokuStats.issueGame({ difficulty: sudokuState.difficulty });
-    if (!pending) return;
-    Promise.resolve(pending).then(
-      (descriptor) => {
-        // A newer request owns the session now; this one was already detached.
-        if (!descriptor || token !== sudokuIssueToken) return;
-        if (sudokuAppliedMoves || sudokuState.solved) {
-          // Something was played before the server answered, so the puzzle on screen
-          // is not the one it issued and the recorded replay belongs to this board,
-          // not to that one. The board the player is on is kept exactly as it is and
-          // the proof it never applied to is dropped. Clearing the replay instead
-          // would leave this board wearing a proof of a puzzle it never was.
-          releaseUnadoptedSudokuProof();
-          return;
-        }
-        sudokuGame = sudokuRules.initial(descriptor.initial);
-        sudokuAppliedMoves = 0;
-        sudokuState.puzzleId = descriptor.gameId || sudokuState.puzzleId;
-        // New Game carries the pencil-mark preference across puzzles, and an issued
-        // board always starts with it off. It is turned back on as a move on the
-        // board the server issued, so the verifier derives the mode the player is
-        // in rather than being handed it: carrying it as unrecorded state would put
-        // the replay and the board on screen into different modes.
-        if (carriedNoteMode) applySudokuMove({ op: "setNoteMode", enabled: true });
-        // Everything applied so far is recorded against the board that was issued.
-        sudokuAppliedMoves = 0;
-        renderSudoku();
-        scheduleSudokuSave();
-      },
-      () => {
-        // A puzzle that could not be issued is still playable; it simply stays local,
-        // exactly as it does with no backend configured at all.
-      },
-    );
-  };
-
-  const adoptSudokuPuzzle = (difficulty, generated) => {
-    const wasPlaying = sudokuState.playing;
+  const adoptSudokuPuzzle = (difficulty, generated, descriptor = null, issuedGame = null) => {
     const previousNoteMode = sudokuState.noteMode;
+    // Issued state is validated before reaching this commit. Local state is
+    // likewise constructed before changing the current board or its UI.
+    const nextGame =
+      issuedGame ||
+      sudokuRules.initial({
+        difficulty,
+        puzzle: generated.puzzle,
+        solution: generated.solution,
+        noteMode: previousNoteMode,
+      });
+    const wasPlaying = sudokuState.playing;
     const loadingTimerId = sudokuState.loadingTimerId;
     const transitionTimerId = sudokuState.transitionTimerId;
     const loadingStartedAt = sudokuState.loadingStartedAt;
@@ -2515,7 +2471,7 @@
     pauseSudokuTimer();
     sudokuState = {
       difficulty,
-      puzzleId: createSudokuPuzzleId(difficulty),
+      puzzleId: descriptor?.gameId || createSudokuPuzzleId(difficulty),
       puzzle: generated.puzzle,
       solution: generated.solution,
       mistakes: 0,
@@ -2534,7 +2490,7 @@
       usedReveal: false,
       checksUsed: 0,
       errorsConfirmed: false,
-      statsSession: "",
+      statsSession: descriptor?.sessionKey || "",
       statsSessionEligible: true,
       hintMode: "off",
       noteMode: previousNoteMode,
@@ -2542,16 +2498,17 @@
       notes: createSudokuEmptyNotes(),
       selectedIndex: -1,
     };
-    sudokuGame = sudokuRules.initial({
-      difficulty,
-      puzzle: generated.puzzle,
-      solution: generated.solution,
-      noteMode: previousNoteMode,
-    });
+    sudokuGame = nextGame;
     sudokuAppliedMoves = 0;
+    sudokuPendingDifficulty = null;
+    if (descriptor) {
+      // Carry Notes through the issued engine as a recorded move, so its replay
+      // starts in exactly the same mode as the playable board.
+      if (previousNoteMode) applySudokuMove({ op: "setNoteMode", enabled: true });
+      sudokuAppliedMoves = 0;
+    }
     sudokuPuzzleReady = true;
     renderSudoku();
-    requestIssuedSudokuPuzzle();
     setSudokuGeneratingState(false);
     resetSudokuTimer();
     scheduleSudokuSave();
@@ -2569,9 +2526,9 @@
   };
 
   /**
-   * New Game and the difficulty buttons never block. A warm puzzle is adopted
-   * in the same tick; a cold difficulty leaves the current board in place and
-   * reports Generating until the worker delivers.
+   * New Game and the difficulty buttons never block. Issuance gets first choice;
+   * only an unavailable issuance consumes a local puzzle. The old grid stays
+   * locked while the request or a cold worker is pending.
    *
    * Only the newest request can reach the board, so an older one that is still
    * waiting is withdrawn here rather than left to draw a generation nobody will
@@ -2587,17 +2544,65 @@
       cancelSudokuPuzzleWaiter(sudokuPendingAdoption.difficulty, sudokuPendingAdoption.adopt);
       sudokuPendingAdoption = null;
     }
+    pauseSudokuTimer();
+    sudokuStats.dropSession();
+    // Invalidate restored-engine ownership before an old restore can settle.
+    sudokuGame = null;
+    sudokuPendingDifficulty = normalizedDifficulty;
+    updateSudokuDifficultyButtons();
+    sudokuPuzzleReady = false;
+    hideSudokuErrorsPrompt({ restoreFocus: false });
+    hideSudokuSolvePopup();
     setSudokuGeneratingState(true);
     const adopt = (generated) => {
-      sudokuPendingAdoption = null;
       if (token !== sudokuPuzzleRequestToken) {
         returnSudokuPuzzleToPool(normalizedDifficulty, generated);
         return;
       }
+      sudokuPendingAdoption = null;
       adoptSudokuPuzzle(normalizedDifficulty, generated);
     };
-    sudokuPendingAdoption = { difficulty: normalizedDifficulty, adopt };
-    withSudokuPuzzle(normalizedDifficulty, adopt);
+    const fallback = () => {
+      if (token !== sudokuPuzzleRequestToken) return;
+      sudokuStats.dropSession();
+      sudokuPendingAdoption = { difficulty: normalizedDifficulty, adopt };
+      withSudokuPuzzle(normalizedDifficulty, adopt);
+    };
+    let pending;
+    try {
+      pending = sudokuStats.issueGame({ difficulty: normalizedDifficulty });
+    } catch {
+      fallback();
+      return;
+    }
+    // Keep offline/warm-pool adoption synchronous when issuance is unavailable.
+    if (!pending) {
+      fallback();
+      return;
+    }
+    Promise.resolve(pending).then((descriptor) => {
+      if (token !== sudokuPuzzleRequestToken) return;
+      if (!descriptor) {
+        fallback();
+        return;
+      }
+      let issuedGame;
+      try {
+        issuedGame = sudokuRules.initial(descriptor.initial);
+        if (
+          issuedGame.difficulty !== normalizedDifficulty ||
+          typeof descriptor.sessionKey !== "string" ||
+          !descriptor.sessionKey
+        ) {
+          fallback();
+          return;
+        }
+      } catch {
+        fallback();
+        return;
+      }
+      adoptSudokuPuzzle(normalizedDifficulty, descriptor.initial, descriptor, issuedGame);
+    }, fallback);
   };
 
   sudokuDifficultyButtons.forEach((button) => {
@@ -2638,7 +2643,7 @@
 
   if (sudokuNew) {
     sudokuNew.addEventListener("click", () => {
-      loadSudokuDifficulty(sudokuState.difficulty);
+      loadSudokuDifficulty(sudokuPendingDifficulty ?? sudokuState.difficulty);
     });
   }
 
@@ -2772,6 +2777,8 @@
     startSudokuBootSequence,
     sudokuApp,
     sudokuSolvePopup,
-    sudokuState,
+    get sudokuState() {
+      return sudokuState;
+    },
   });
 })();

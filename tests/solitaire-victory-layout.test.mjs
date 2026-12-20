@@ -73,6 +73,7 @@ const createPresentationStageHarness = async () => {
       "const solAdoptStagedBoard = () => calls.push('adopt');",
       "let solLastCardClick = {};",
       "let solBoardReady = false;",
+      "let solIssueToken = 0;",
       "const solCancelAutoSolve = () => calls.push('cancel');",
       "const solBuildPresentationTableau = () => ['staged'];",
       "const solHideVictoryVideo = () => calls.push('hide-video');",
@@ -144,6 +145,7 @@ test("presentation staging enables visual effects by default and accepts an expl
     calls: ["cancel", "adopt", "hide-video", "render"],
     lastCardClick: null,
     state: {
+      dealing: false,
       presentation: { visualEffects: true },
       stock: [],
       waste: [],

@@ -126,6 +126,25 @@
       return true;
     };
 
+    // Only the three board games wait for issuance before the player can move.
+    // Bound the entire handshake, including build retries and reading the body.
+    const requestInitial = async (entry, payload) => {
+      const response = request("/sessions", payload, { signal: entry.controller.signal });
+      if (game === "snake") return response;
+      let timer;
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          entry.controller.abort();
+          reject(new GameRuleError("request-timeout", "The board request timed out"));
+        }, 3000);
+      });
+      try {
+        return await Promise.race([response, deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     const issueGame = async (config, { firstCell } = {}) => {
       detach();
       const entry = makeEntry();
@@ -142,7 +161,7 @@
             generatorVersion: GENERATOR_VERSION,
             ...(firstCell === undefined ? {} : { firstCell }),
           };
-          const response = await request("/sessions", payload, { signal: entry.controller.signal });
+          const response = await requestInitial(entry, payload);
           if (!active(entry) && !entry.claimed) return null;
           const descriptor = normalizeIssuedGame(response, game, normalizedConfig);
           if ((await replayHash(descriptor.initial)) !== descriptor.initialCommitment) {

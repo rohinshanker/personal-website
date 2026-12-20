@@ -2,10 +2,9 @@
 
 - Purpose: Generate random Solitaire deals and verify winning paths with a bounded runtime search.
 - Scope: Solitaire deal generation, draw-one unlimited-redeal rules, solver verification, browser interaction, and game-build integrity.
-- Last verified: 2026-10-05
+- Last verified: 2026-12-11
 
-The board is initialized once in the window's `beforeOpen` hook so placement
-measures the populated board. Reopen preserves it; reset deals again. Incremental
+The window’s `beforeOpen` hook reserves the opening tableau’s height and starts one deal. A valid issued deal skips the local solver. An unavailable or invalid issuance uses the bounded search below. Reopening preserves the deal. Reset starts another. Incremental
 rendering and solve-plan cache contracts are in [shared-game-layer.md](shared-game-layer.md).
 
 ## Guarantee

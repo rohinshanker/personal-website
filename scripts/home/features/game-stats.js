@@ -4405,8 +4405,10 @@
       return issuedSession;
     };
     return Object.freeze({
-      issueGame: (config, options) =>
-        issued().issueGame(normalizeGameStatsSessionConfig(game, config), options),
+      issueGame(config, options) {
+        if (game !== "snake" && !isGameStatsBackendConfigured()) return null;
+        return issued().issueGame(normalizeGameStatsSessionConfig(game, config), options);
+      },
       recordInput: (action) => issuedSession?.recordInput(action) || false,
       pauseGame: () => issuedSession?.pauseGame() || Promise.resolve(null),
       resumeGame: () => issuedSession?.resumeGame() || Promise.resolve(null),

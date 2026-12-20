@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the keypad, highlight, and keyboard contract for the Sudoku board.
 - Scope: Off-thread puzzle generation, pause, keypad exhaustion, same-value highlighting, the N notes shortcut with its hover hint, window-level digit entry, the full-board Check prompt, and rendered browser validation.
-- Last verified: 2026-09-28
+- Last verified: 2026-12-11
 
 ## Contract
 
@@ -21,13 +21,13 @@
 
 ## Generation Contract
 
-- Puzzles are carved in `scripts/home/sudoku-generator.worker.js`, which owns generation outright: `main.js` keeps no carve of its own. Carving re-solves the grid after every removed clue, and on the main thread that ran once during script evaluation and again on every New Game, freezing the window both times.
+- New Game and difficulty changes try the leaderboard service first. Only the active request can install a board. The difficulty selection updates immediately. New Game uses that selection even during a pending request, and reopening reuses the pending board. Local fallback uses the puzzle pool and the generator worker in `scripts/home/sudoku-generator.worker.js`.
 - The worker's URL is declared once, as the `#sudoku-generator-source` prefetch link in `home.html` with `as="worker"` and a `?v=` cache token, and `main.js` reads it from there. The token is mirrored in the `index.html` warm-up list, and the file is listed in `tests/asset-references.test.mjs`. The prefetch downloads the file; it does not run it.
 - The worker is a game-completion source, so its token is the generated build token rather than a hand-written date: the solution it returns becomes `sudokuState.solution`, which is what decides whether a board is correct and complete. It is listed in `GAME_COMPLETION_SOURCE_FILES` and `INTEGRITY_CACHE_ASSET_PATHS`, so `node scripts/update-game-integrity.mjs` writes that token into both entry points, and a release that changes only the worker changes the build version. Never edit the token by hand.
 - Protocol: post `{ requestId, difficulty, targetClues, maxAttempts }`, receive `{ requestId, difficulty, puzzle, solution, clues }` or `{ requestId, difficulty, error }`. The worker never mints a puzzle id. `main.js` assigns one at the moment a puzzle is adopted, so identity belongs to the state that saves it and never to the pool.
-- Before the first puzzle is adopted the board is blank scaffolding — an all-zero puzzle, no id — and the site generates nothing. Opening Sudoku is what starts the generator, so a visitor who never opens it never pays for a puzzle.
-- One spare is kept warm per difficulty in play (`SUDOKU_POOL_TARGET`), refilled in the background after each use. Untouched difficulties are never pre-generated. A warm New Game swaps the board in the same tick; a cold difficulty returns immediately and adopts the puzzle when the worker delivers, with the grid `aria-busy` until then.
-- The boot loader holds at 98 percent until a real puzzle exists and offers Play on readiness, never on a timer alone. The newest request wins, so a superseded generation cannot land on the board.
+- Before the first open, the grid has blank scaffolding. An issued puzzle keeps its session identity. Local puzzles receive an ID when they are adopted.
+- The local pool keeps one spare per difficulty used. An offline New Game can use a warm spare immediately. Cold generation runs in the worker while the grid is busy.
+- Opening or reopening Sudoku runs the aquarium meter for at least 1.3 seconds, even for a ready puzzle. It holds below 100 percent until the puzzle arrives and offers Play when both conditions are met. Changing difficulty or starting New Game in the open window waits only for the requested board.
 - Only one request can reach the board, so a superseded one is withdrawn from the waiting list rather than left to draw a generation nobody will adopt: ten impatient clicks on a cold difficulty are one board's worth of demand, not ten, and each extra click adds no work. Generation already in flight still delivers, and `returnSudokuPuzzleToPool` caps what it keeps at `SUDOKU_POOL_TARGET`, so a settled burst leaves exactly one warm spare and no running request.
 - When the worker cannot start or dies, every pending and future request resolves with the static puzzle the site already ships for that difficulty. Generation never moves back to the main thread.
 - Unavailable generation is answered where the request is made, in the same tick, and never by queueing a waiter: the pool stops refilling once the worker is gone, so a queued request would wait forever. That is why a cold difficulty chosen after the failure swaps the board immediately instead of holding the previous puzzle behind a `Generating` status, and why New Game keeps working past the last pooled spare.

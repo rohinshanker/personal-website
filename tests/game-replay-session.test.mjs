@@ -168,6 +168,21 @@ test("replacing or dropping pending issuance aborts it and ignores its late resp
   assert.equal(await session.resumeGame(), null);
 });
 
+test("a stalled board request falls back once and a late descriptor cannot attach", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = deferred();
+  const fixture = await harness({ intercept: () => pending.promise });
+  const issuing = fixture.session.issueGame(config);
+  t.mock.timers.tick(3000);
+  assert.equal(await issuing, null);
+  assert.equal(fixture.requests[0].options.signal.aborted, true);
+  assert.equal(fixture.errors[0].code, "request-timeout");
+  pending.resolve(fixture.issued);
+  await new Promise(setImmediate);
+  assert.equal(fixture.session.exportGame(), null);
+  assert.equal(fixture.session.recordInput({ op: "edit" }), false);
+});
+
 test("timing transitions coalesce no-ops and reject unacknowledged or out-of-order timing", async () => {
   const { session, requests } = await harness();
   await session.issueGame(config);

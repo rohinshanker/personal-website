@@ -121,7 +121,7 @@ test("only fresh Sudoku puzzle creation clears the completion latch", async () =
   const source = await readMainSource();
   const loadSource = sourceBetween(
     source,
-    "const adoptSudokuPuzzle = (difficulty, generated) => {",
+    "const adoptSudokuPuzzle = (difficulty, generated, descriptor = null, issuedGame = null) => {",
     "\nconst loadSudokuDifficulty =",
   );
   const falseInitializers = source.match(/completionRecorded:\s*false/g) || [];
@@ -164,6 +164,7 @@ test("starting the clock reports its boundary and never opens an unverified sess
     };
     const context = vm.createContext({
       sudokuState: state,
+      sudokuPendingDifficulty: null,
       sudokuStats: { resumeGame: () => resumes.push(true) },
       Date: { now: () => 100 },
       window: { setInterval: () => 17 },

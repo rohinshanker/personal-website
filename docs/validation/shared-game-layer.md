@@ -2,7 +2,7 @@
 
 - Purpose: Keep compatible game mechanics in small shared helpers while preserving each game's policies.
 - Scope: Home games, utility and window contracts, Game Stats hooks, the verified-session adapter, and Solitaire rendering.
-- Last verified: 2026-10-07
+- Last verified: 2026-12-11
 
 ## Ownership
 
@@ -16,9 +16,7 @@ animation events from descendants.
 
 The progress loader owns scheduling and cancellation. Games supply their
 progress curve, cap, duration, readiness, continuation and UI callbacks. Snake
-keeps its randomized 1–4 second duration and 96% intermediate cap. Sudoku holds
-at 98% until a real worker-generated puzzle is ready and its 1.3 second floor
-has elapsed. Successful completion reaches 100%; cancellation or restart must
+keeps its randomized 1–4 second duration and 96% intermediate cap. Sudoku enables Play when the issued or local puzzle is ready. Successful completion reaches 100%; cancellation or restart must
 invalidate every old callback, including reentrant callbacks.
 
 `homeWindows.registerActiveWindowKeyHandler(appId, handler)` dispatches in
@@ -84,10 +82,29 @@ derived value. A replaced board is left alone. `updateLocalStats` is false when 
 were reset after the finish; an owned final display may update, but cleared
 records remain cleared.
 
+## Board startup
+
+Minesweeper, Solitaire, and Sudoku give issuance three seconds before continuing with a local board. An unconfigured backend takes the local path directly. A local board has no verified leaderboard result. Hold a session response in a browser test and verify that a reset cannot attach the previous response to the new board.
+
+In Minesweeper the first unflagged square stays pressed until the board for that click arrives. Hold the timing acknowledgement separately and verify that the square opens once, its earlier flags survive, and subsequent input reaches the same replay. Each game's content area uses the active theme's working cursor during board preparation. Sudoku's aquarium welcome runs for at least 1.3 seconds on open, including for a restored puzzle. New Game within an open window waits only for the board.
+
+### Animation handoff
+
+The current design uses basic busy cues. Fable suggested these optional directions for a future pass. To compare cues, open the interactive startup study at `.artifacts/prototypes/game-board-start-v1.html`, an untracked file kept only in the main local checkout. For historical reference, classic Windows guidance used an hourglass for waits of a few seconds and a progress indicator for longer waits. [Microsoft’s progress indicator guidelines](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bb246408%28v%3Dvs.85%29)
+
+| Game | Where to start | Optional direction |
+| --- | --- | --- |
+| Minesweeper | [minesweeper.js](../../scripts/home/features/minesweeper.js) holds the chosen square in `msPrepareBoard` and opens it in `msRevealCell`. | Keep the pressed square and surprised face. For a stronger cue, show dashes on the clock until that square opens. |
+| Solitaire | [solitaire.js](../../scripts/home/features/solitaire.js) reserves the table in `solNewGame` and renders the final cards in `solFinishDeal`. | Step dotted card outlines from the stock to the seven columns, then reveal the actual top cards. |
+| Sudoku | [sudoku.js](../../scripts/home/features/sudoku.js) handles first open in `startSudokuBootSequence` and installs each new puzzle in `adoptSudokuPuzzle`. | Keep the aquarium welcome on first open. On New Game, reveal the givens by 3×3 box along the diagonals. |
+
+Game styles live in [styles/home/apps](../../styles/home/apps). Use `homeUtil.prefersReducedMotion()` for a single-step reveal, and let the first input on a ready board finish the effect and play that same input. Keep animation timing independent of session requests and the game clock. Check delayed first clicks, new deals, difficulty changes, and verified completions with the [Minesweeper](../../tests/ui/minesweeper-publish-flow.spec.mjs), [Solitaire and replay](../../tests/ui/verified-game-replay.spec.mjs), and [Sudoku](../../tests/ui/sudoku-publish-flow.spec.mjs) browser tests.
+
 ## Solitaire board lifetime
 
-Deal the first board in `beforeOpen`, before window placement measures its
-height. Reopening keeps that board; reset creates a new deal. Stage Admin
+Reserve the first board’s geometry in `beforeOpen` and request one deal. Commit
+the issued board, or generate one local deal if issuance fails. Reopening keeps
+the pending request or current board. Reset requests a new deal. Stage Admin
 presentation boards before opening so lazy initialization does not generate a
 discarded deal. Presentation wins never publish or trigger gameplay events. A
 completed board remains terminal until Reset; foundation clicks and undo cannot reopen that deal
@@ -105,7 +122,7 @@ node --test tests/shared-game-helpers.test.mjs \
   tests/game-stats-session-failure.test.mjs \
   tests/game-stats-record-handoff.test.mjs \
   tests/solitaire-board-lifecycle.test.mjs \
-  tests/minesweeper-timer.test.mjs
+  tests/minesweeper-timer.test.mjs tests/sudoku-board-start.test.mjs tests/game-replay-session.test.mjs
 UI_TEST_PORT=4314 UI_TEST_OUTPUT_DIR=test-results/shared-games \
   npm run test:ui -- --workers=2 tests/ui/game-stats-session-policy.spec.mjs \
   tests/ui/solitaire-lazy-board.spec.mjs tests/ui/solitaire-publish-flow.spec.mjs \

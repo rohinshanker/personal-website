@@ -94,6 +94,7 @@
     won: false,
     statsSession: "",
     presentation: null,
+    dealing: false,
   };
 
   const solStats = createGameStatsHooks("solitaire", solState);
@@ -681,6 +682,7 @@
    * entering the replay. Returns false when the move was not available.
    */
   const solPlay = (action, { render = true } = {}) => {
+    if (solState.dealing) return false;
     const game = solEngineGame();
     if (!solRules.canApply(game, action)) return false;
     const wasWon = game.won;
@@ -1219,6 +1221,7 @@
   const solRender = () => {
     if (!solBoard || !solStock || !solWaste || !solTableau) return;
 
+    solSetAttribute(solBoard, "aria-busy", String(Boolean(solState.dealing)));
     solRenderStock();
     solRenderWaste();
     solFoundationSlots.forEach((slot) => {
@@ -1232,20 +1235,20 @@
     if (solMoves) {
       setSevenSegmentCounter(solMoves, formatSevenSegmentCounter(solState.moves));
     }
-    if (solStatus) solSetText(solStatus, "");
+    if (solStatus) solSetText(solStatus, solState.dealing ? "Dealing…" : "");
     solRenderToolbar();
   };
 
   const solRenderToolbar = () => {
     const solving = Boolean(solAutoSolveRun);
-    const showAutoSolve = solving || solCanAutoSolve(solState);
+    const showAutoSolve = !solState.dealing && (solving || solCanAutoSolve(solState));
     const completes =
       showAutoSolve &&
       (solving ? solAutoSolveRun.completes : solCachedAutoSolvePlan(solState).completes);
     if (solReset) solReset.hidden = showAutoSolve;
     if (solAutoSolve) {
       solAutoSolve.hidden = !showAutoSolve;
-      solAutoSolve.disabled = solving;
+      solAutoSolve.disabled = solState.dealing || solving;
       solAutoSolve.classList.toggle("is-completing", completes);
       solSetAttribute(
         solAutoSolve,
@@ -1253,7 +1256,7 @@
         completes ? "Auto-solve and win the game" : "Auto-solve visible cards",
       );
     }
-    if (solUndo) solUndo.disabled = solving || solState.won || !solCanUndo();
+    if (solUndo) solUndo.disabled = solState.dealing || solving || solState.won || !solCanUndo();
   };
 
   /**
@@ -1527,7 +1530,7 @@
   };
 
   const solStartAutoSolve = () => {
-    if (!solBoard || solAutoSolveRun || solState.won) return false;
+    if (!solBoard || solState.dealing || solAutoSolveRun || solState.won) return false;
     const plan = solCachedAutoSolvePlan(solState);
     if (!plan.moves.length) return false;
     solState.selected = null;
@@ -1657,51 +1660,42 @@
   /** Invalidated by every new board, so a stale issuance cannot land on it. */
   let solIssueToken = 0;
 
-  /**
-   * Asks for the server's board for this deal. A verified result has to bind the
-   * state the server issued, so the issued board replaces the local one — but only
-   * while nothing has been played on it. Once a move has been made the deal on
-   * screen is the player's own, and the attempt stays local rather than having the
-   * board change underneath them. Every column keeps its depth either way, so the
-   * window the manager has already measured never changes size.
-   */
-  const solRequestIssuedBoard = () => {
-    if (solState.presentation || solStats.hasIssuedGame()) return;
-    solIssueToken += 1;
-    const token = solIssueToken;
-    const pending = solStats.issueGame({});
-    if (!pending) return;
-    Promise.resolve(pending).then(
-      (descriptor) => {
-        // A newer deal owns the session now; this one was already detached.
-        if (!descriptor || token !== solIssueToken) return;
-        if (solState.presentation || solAutoSolveRun || solGame.moves || solGame.undo.length) {
-          // Play began before the server answered, so the deal on screen is not the
-          // one it issued. The proof is dropped rather than left attached to a board
-          // it never applied to, and the attempt stays local.
-          solStats.dropSession();
-          return;
-        }
-        solGame = solRules.initial(descriptor.initial);
-        solAdoptEngineGame();
-        solRender();
-        // The server observes the start of the deal. Until it has, every recorded
-        // move is only buffered, and a finish cannot be submitted at all.
-        solStats.resumeGame();
-      },
-      () => {
-        // An attempt that could not be issued is still playable; it simply stays
-        // local, exactly as it does with no backend configured at all.
-      },
-    );
+  /** Commits the one playable board owned by this request. */
+  const solFinishDeal = (token, descriptor) => {
+    if (token !== solIssueToken || !solState.dealing) return;
+    let issuedGame = null;
+    if (descriptor) {
+      try {
+        issuedGame = solRules.initial(descriptor.initial);
+      } catch {
+        // A valid commitment can still describe a board these rules reject.
+        solStats.dropSession();
+      }
+    }
+    if (issuedGame) {
+      solGame = issuedGame;
+      solAdoptEngineGame();
+    } else {
+      const deal = solBuildWinnableDeal();
+      solState.stock = deal.stock;
+      solState.tableau = deal.tableau;
+      solAdoptStagedBoard();
+    }
+    solState.dealing = false;
+    solBoardReady = true;
+    solRender();
+    // Inputs remain buffered until the server has observed the start.
+    if (issuedGame) solStats.resumeGame();
   };
 
   const solNewGame = () => {
-    const deal = solBuildWinnableDeal();
-
+    const token = ++solIssueToken;
     solCancelAutoSolve();
+    solStats.dropSession();
     solState.presentation = null;
-    solState.stock = deal.stock;
+    solState.dealing = true;
+    solBoardReady = false;
+    solState.stock = [];
     solState.waste = [];
     solState.foundations = {
       spades: [],
@@ -1709,18 +1703,25 @@
       diamonds: [],
       hearts: [],
     };
-    solState.tableau = deal.tableau;
+    solState.tableau = Array.from({ length: 7 }, () => []);
     solState.selected = null;
     solState.moves = 0;
     solState.won = false;
-    solStats.dropSession();
-    solAdoptStagedBoard();
     solLastCardClick = null;
     solHideVictoryVideo();
-    solBoardReady = true;
 
+    // No configured issuance keeps the local path synchronous. Otherwise the
+    // empty, input-locked board reserves its normal size while issuance runs.
+    const pending = solStats.issueGame({});
+    if (!pending) {
+      solFinishDeal(token, null);
+      return;
+    }
     solRender();
-    solRequestIssuedBoard();
+    Promise.resolve(pending).then(
+      (descriptor) => solFinishDeal(token, descriptor),
+      () => solFinishDeal(token, null),
+    );
   };
 
   /**
@@ -1730,7 +1731,9 @@
    * or trigger random events.
    */
   const solStagePresentationWin = ({ visualEffects = true } = {}) => {
+    solIssueToken += 1;
     solCancelAutoSolve();
+    solState.dealing = false;
     solState.presentation = { visualEffects: Boolean(visualEffects) };
     solState.stock = [];
     solState.waste = [];
@@ -1755,7 +1758,7 @@
 
   /** Deals once before first open; staged Admin boards already count as ready. */
   const solEnsureBoard = () => {
-    if (solBoardReady) return false;
+    if (solBoardReady || solState.dealing) return false;
     solNewGame();
     return true;
   };
@@ -1777,7 +1780,7 @@
 
   if (solBoard) {
     solBoard.addEventListener("click", (event) => {
-      if (solAutoSolveRun || solState.won) return;
+      if (solState.dealing || solAutoSolveRun || solState.won) return;
       const stockHit = event.target.closest("[data-sol-stock]");
       if (stockHit && solBoard.contains(stockHit)) {
         solLastCardClick = null;
@@ -1846,6 +1849,7 @@
     });
 
     solBoard.addEventListener("keydown", (event) => {
+      if (solState.dealing) return;
       if (event.key !== "Enter" && event.key !== " ") return;
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
@@ -1904,7 +1908,7 @@
   }
 
   registerWindowLifecycle("solitaire", {
-    // Populate the board before the window manager measures it for placement.
+    // Reserve the board geometry before the window manager measures placement.
     beforeOpen: () => {
       solEnsureBoard();
     },

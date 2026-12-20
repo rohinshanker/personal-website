@@ -129,6 +129,7 @@
   };
 
   const msStats = createGameStatsHooks("minesweeper", msState);
+  const msBoardStatus = document.getElementById("ms-board-status");
 
   const msConfettiCanvas = document.getElementById("ms-confetti");
 
@@ -232,10 +233,12 @@
     );
 
   const msPrepareBoard = async (firstCell) => {
-    if (msState.engineState) return true;
-    if (msState.issuePending) return false;
     const boardRevision = msState.boardRevision;
     msState.issuePending = true;
+    msGrid?.setAttribute("aria-busy", "true");
+    if (msBoardStatus) msBoardStatus.textContent = "Opening your square…";
+    msState.elements[firstCell]?.classList.add("is-pressed");
+    msSetFace("ooh");
     let descriptor = null;
     try {
       if (typeof msStats.issueGame === "function") {
@@ -251,7 +254,7 @@
       descriptor = null;
     }
     if (boardRevision !== msState.boardRevision) {
-      return false;
+      return;
     }
     try {
       if (descriptor) {
@@ -276,20 +279,16 @@
     pendingInputs.forEach((input) => {
       msApplyEngineInput(input);
     });
-    if (typeof msStats.resumeGame === "function") {
-      try {
-        await msStats.resumeGame();
-      } catch {
-        // Timing acknowledgement failures keep the board local-only.
-      }
-    }
-    if (boardRevision !== msState.boardRevision) {
-      return false;
-    }
+    // The session buffers this first reveal until the server acknowledges timing.
+    // Queue the resume before a first-click win can claim the session.
+    if (descriptor && msStats.hasIssuedGame?.()) void msStats.resumeGame();
     msState.issuePending = false;
+    msGrid?.setAttribute("aria-busy", "false");
+    if (msBoardStatus) msBoardStatus.textContent = "";
+    msSetFace("smile");
     msSyncEngineState();
-    msRenderAll();
-    return true;
+    msStartTimer();
+    msRevealCell(firstCell);
   };
 
   const formatSevenSegmentCounter = (value) => {
@@ -582,6 +581,8 @@
     msState.revealedSafeCount = 0;
     msState.engineState = null;
     msState.issuePending = false;
+    msGrid?.setAttribute("aria-busy", "false");
+    if (msBoardStatus) msBoardStatus.textContent = "";
     msState.pendingInputs = [];
     msState.boardRevision += 1;
     msState.completionHandled = false;
@@ -594,7 +595,7 @@
     msUpdateCounters();
   };
 
-  const msHandleLeftClick = async (index) => {
+  const msHandleLeftClick = (index) => {
     if (msState.gameOver || msState.issuePending) return;
     const cell = msState.cells[index];
     if (!cell) return;
@@ -606,10 +607,10 @@
       msChord(index);
       return;
     }
+    if (cell.flagged) return;
     if (!msState.started) {
-      const prepared = await msPrepareBoard(index);
-      if (!prepared || msState.gameOver) return;
-      msStartTimer();
+      void msPrepareBoard(index);
+      return;
     }
     msRevealCell(index);
   };
@@ -731,7 +732,7 @@
     });
 
     msGrid.addEventListener("pointerdown", (event) => {
-      if (msState.gameOver) return;
+      if (msState.gameOver || msState.issuePending) return;
       const cell = event.target.closest(".ms-cell");
       if (!cell) return;
       if (msState.markMode) return;
@@ -743,12 +744,14 @@
     });
 
     msGrid.addEventListener("pointerup", (event) => {
+      if (msState.issuePending) return;
       if (!msState.gameOver) msSetFace("smile");
       const cell = event.target.closest(".ms-cell");
       if (cell) cell.classList.remove("is-pressed");
     });
 
     msGrid.addEventListener("pointerleave", () => {
+      if (msState.issuePending) return;
       if (!msState.gameOver) msSetFace("smile");
       msGrid.querySelectorAll(".ms-cell.is-pressed").forEach((cell) => {
         cell.classList.remove("is-pressed");

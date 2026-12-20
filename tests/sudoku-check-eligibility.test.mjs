@@ -50,6 +50,7 @@ const createSudokuEngineRealm = async (extra = [], tail = []) => {
       "const SUDOKU_CELL_COUNT = 81;",
       "const SUDOKU_DIGITS = '123456789';",
       "const recordedInputs = [];",
+      "let sudokuPendingDifficulty = null;",
       "let sudokuGame = null;",
       "let sudokuAppliedMoves = 0;",
       "let sudokuState = {};",
@@ -208,7 +209,7 @@ test("Sudoku persists the quota and warning while legacy assists fail closed", a
   );
   const freshPuzzleSource = sourceBetween(
     main,
-    "const adoptSudokuPuzzle = (difficulty, generated) => {",
+    "const adoptSudokuPuzzle = (difficulty, generated, descriptor = null, issuedGame = null) => {",
     "\nconst loadSudokuDifficulty =",
   );
 
@@ -815,26 +816,16 @@ test("a restored puzzle keeps verified provenance only for the board the server 
     "Both the acknowledged prefix and the buffered actions belong to the board.",
   );
 
-  // A board the server never issued cannot keep a proof it was handed.
+  // A replacement board is committed only after issuance or local fallback.
   const issuedSource = sourceBetween(
     main,
-    "const requestIssuedSudokuPuzzle = () => {",
-    "\n\nconst adoptSudokuPuzzle =",
+    "const loadSudokuDifficulty = (difficulty) => {",
+    "\nsudokuDifficultyButtons.forEach",
   );
-  assert.match(
-    issuedSource,
-    /if \(sudokuAppliedMoves \|\| sudokuState\.solved\) \{\s+\/\/[\s\S]*?releaseUnadoptedSudokuProof\(\);\s+return;/,
-    "Anything played before issuance must drop the proof, not ignore it.",
-  );
-  // The board cannot answer whether it was played on: accepting the Errors
-  // warning, switching Notes or Conflicts on, and an entry that was undone all
-  // leave `moves` and the undo stack at zero, while every one of them is already
-  // recorded in the replay the server will verify.
-  assert.doesNotMatch(
-    issuedSource,
-    /sudokuGame\.moves \|\| sudokuGame\.undo\.length/,
-    "A guard that reads the board misses every change the board does not show.",
-  );
+  assert.match(issuedSource, /sudokuGame = null;/);
+  assert.match(issuedSource, /sudokuStats\.dropSession\(\);/);
+  assert.match(issuedSource, /token !== sudokuPuzzleRequestToken/);
+  assert.match(issuedSource, /sudokuStats\.issueGame\(\{ difficulty: normalizedDifficulty \}\)/);
   const moveSource = sourceBetween(
     main,
     "const applySudokuMove = (action) => {",
@@ -845,11 +836,6 @@ test("a restored puzzle keeps verified provenance only for the board the server 
     /sudokuAppliedMoves \+= 1;\s+sudokuStats\.recordInput\(action\);/,
     "Every recorded change has to be counted, or the guard reads a stale zero.",
   );
-  // Cleared only where the board is replaced by one the proof does account for.
-  assert.match(
-    issuedSource,
-    /sudokuGame = sudokuRules\.initial\(descriptor\.initial\);\s+sudokuAppliedMoves = 0;/,
-  );
   assert.match(
     restoreSource,
     /sudokuGame = sudokuRules\.initial\(restoredBoard\);\s+sudokuAppliedMoves = 0;/,
@@ -857,21 +843,16 @@ test("a restored puzzle keeps verified provenance only for the board the server 
   assert.match(restoreSource, /sudokuGame = restored;\s+sudokuAppliedMoves = 0;/);
   const adoptSource = sourceBetween(
     main,
-    "const adoptSudokuPuzzle = (difficulty, generated) => {",
+    "const adoptSudokuPuzzle = (difficulty, generated, descriptor = null, issuedGame = null) => {",
     "\n\n/**\n * New Game and the difficulty buttons never block.",
   );
-  assert.match(adoptSource, /sudokuAppliedMoves = 0;/);
-  assert.match(adoptSource, /requestIssuedSudokuPuzzle\(\);/);
-
-  // New Game carries the pencil-mark preference, and an issued board always
-  // starts with it off, so the preference reaches that board as a move rather
-  // than as state the verifier never saw.
+  assert.match(issuedSource, /issuedGame = sudokuRules\.initial\(descriptor\.initial\);/);
+  assert.match(adoptSource, /sudokuGame = nextGame;/);
   assert.match(adoptSource, /noteMode: previousNoteMode,/);
-  assert.match(issuedSource, /const carriedNoteMode = sudokuState\.noteMode;/);
   assert.match(
-    issuedSource,
-    /if \(carriedNoteMode\) applySudokuMove\(\{ op: "setNoteMode", enabled: true \}\);/,
-    "A carried preference has to reach the issued board as a recorded action.",
+    adoptSource,
+    /if \(previousNoteMode\) applySudokuMove\(\{ op: "setNoteMode", enabled: true \}\);/,
+    "Carried Notes is recorded against the issued board.",
   );
 
   // The server's elapsed time reconciles the display without rewriting cleared
@@ -1129,7 +1110,7 @@ test("the Check button prompts while the board is full and unsolved", async () =
   );
   assert.match(
     styles,
-    /@media \(prefers-reduced-motion: reduce\) \{\n  #sudoku-check\.is-board-full \{\n    animation: none;/,
+    /@media \(prefers-reduced-motion: reduce\) \{\n {2}#sudoku-check\.is-board-full \{\n {4}animation: none;/,
     "Reduced motion keeps the glow and drops only the press.",
   );
 });

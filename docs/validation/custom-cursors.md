@@ -2,7 +2,7 @@
 
 - Purpose: Preserve native-style cursor meaning while using the Jeelh light and dark cursor packs.
 - Scope: Entry, Home, Modeling and Video Editor cursor tokens, selectable text, guarded controls, loading states, editor operations, and Admin target picking.
-- Last verified: 2026-10-07
+- Last verified: 2026-12-11
 
 ## Behavior contract
 
@@ -35,6 +35,8 @@ route scripts. The runtime owns the storage key, active-mode preloading, mode
 notifications, and the nine-frame/100 ms loading animation. Reduced motion
 holds one frame on both routes. Route adapters provide their own busy-state
 predicates; do not copy the animation or asset lists back into them.
+
+Minesweeper, Solitaire, and Sudoku use that same animation over the busy game's content. Changes to each board's `aria-busy` start or stop the shared frames. The desktop keeps its normal cursor while those scoped waits run. Check the first PNG URL in the computed cursor, its frame advance in light or dark mode, and a static first frame under reduced motion.
 
 Modeling uses the same storage key, cursor assets, light/dark notifications and text-selection guards. Its fixed header, shoot windows and fullscreen viewer carry `data-no-drag`; their titles stay selectable. `modeling/cursor.js` observes only the fullscreen viewer's `aria-busy` state for the working cursor. Lazy carousel slides retain their own loading indicator, and viewer success, failure or dismissal must clear the busy state. Changed route script/styles and the cursor adapter require current cache tokens.
 `subscribeBodyMutations` shares the loading observer with Admin Controls, which

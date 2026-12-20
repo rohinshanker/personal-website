@@ -269,3 +269,33 @@ test("one loading observer combines sources and honors reduced motion", () => {
   );
   assert.equal(environment.intervals.size, 0);
 });
+
+test("a scoped wait shares animation frames and releases the global cursor independently", () => {
+  const env = createRuntime();
+  let boardBusy = true;
+  let desktopBusy = false;
+  const board = {};
+  env.runtime.observeLoading({ isLoading: () => desktopBusy });
+  const controller = env.runtime.observeLoading({
+    isLoading: () => boardBusy,
+    scoped: true,
+    observations: [{ target: board, options: { attributes: true }, immediate: true }],
+  });
+  env.flushAnimationFrames();
+  const globallyBusy = () => env.body.classList.contains("is-custom-cursor-loading");
+  assert.equal(globallyBusy(), false);
+  assert.equal(env.intervals.size, 1);
+  desktopBusy = true;
+  controller.sync();
+  env.flushAnimationFrames();
+  assert.equal(globallyBusy(), true);
+  assert.equal(env.intervals.size, 1);
+  desktopBusy = false;
+  controller.sync();
+  env.flushAnimationFrames();
+  assert.equal(globallyBusy(), false);
+  assert.equal(env.intervals.size, 1);
+  boardBusy = false;
+  env.mutationObservers[0].callback([{ target: board }]);
+  assert.equal(env.intervals.size, 0);
+});

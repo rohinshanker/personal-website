@@ -25,15 +25,20 @@ const advanceClock = (page, seconds) =>
   page.clock.setFixedTime(new Date(FROZEN_INSTANT.getTime() + seconds * 1000));
 
 /**
- * Resolves once the board is showing a puzzle of that difficulty. The app
- * element carries the same attribute, so the button is named explicitly.
+ * Resolves once the board is showing a puzzle of that difficulty. The button is
+ * pressed as soon as the difficulty is chosen, so the grid leaving its busy
+ * state is what says the puzzle has arrived. The app element carries the same
+ * difficulty attribute, so the button is named explicitly.
  */
-const waitForAdoptedDifficulty = (win, difficulty) =>
-  expect(win.locator(`button[data-sudoku-difficulty="${difficulty}"]`)).toHaveAttribute(
+const waitForAdoptedDifficulty = async (win, difficulty) => {
+  await expect(win.locator(`button[data-sudoku-difficulty="${difficulty}"]`)).toHaveAttribute(
     "aria-pressed",
     "true",
-    { timeout: 30_000 },
   );
+  await expect(win.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "false", {
+    timeout: 30_000,
+  });
+};
 
 const firstEditableIndex = (win) =>
   win.locator(".sudoku-cell:not(.is-given)").first().getAttribute("data-sudoku-index");
