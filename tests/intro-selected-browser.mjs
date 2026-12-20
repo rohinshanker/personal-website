@@ -157,6 +157,40 @@ async function check(name, fn) {
 }
 
 try {
+  await check("C13 and desktop repairs take turns using the real Neko", async () => {
+    const { page, errors } = await boot(1280, 800);
+    try {
+      await page.evaluate(() => {
+        const quake = window.homeEventRuntime.randomEventDefinitions.find(
+          (event) => event.id === "earthquake",
+        );
+        quake.run();
+        window.__introPromise = window.IntroEvents.play("C13");
+      });
+      await page.waitForFunction(() => window.homeEventEarthquake?.isVisible());
+      assert.equal(await page.evaluate(() => window.IntroEvents.usesResidentNeko), false);
+      await page.evaluate(() => window.homeEventEarthquake.stop());
+      await page.waitForFunction(() => window.IntroEvents.usesResidentNeko);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.homeEventPrompts.canStartEarthquake(),
+          window.homeEventPrompts.canStartOnettCar(),
+        ]),
+        [false, false],
+      );
+      await stop(page);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.homeEventPrompts.canStartEarthquake(),
+          window.homeEventPrompts.canStartOnettCar(),
+        ]),
+        [true, true],
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.context().close();
+    }
+  });
   await check("C08 uses the desktop Neko's step cadence and footprint size", async () => {
     const { page, errors } = await boot(1280, 800);
     try {

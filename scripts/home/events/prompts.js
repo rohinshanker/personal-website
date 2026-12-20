@@ -1344,6 +1344,7 @@
 
   const carBusy = () => onettPending || Boolean(window.homeEventOnettCar?.isVisible());
   const canStartEarthquake = () =>
+    !window.IntroEvents?.usesResidentNeko &&
     !carBusy() &&
     !document.body.classList.contains("is-admin-vfx-off") &&
     !window.homeWindows
@@ -1388,6 +1389,7 @@
   let onettPending = false;
   let onettGeneration = 0;
   const canStartOnettCar = () =>
+    !window.IntroEvents?.usesResidentNeko &&
     !document.body.classList.contains("is-admin-vfx-off") &&
     !window.homeEventRuntime.isRandomEventGameplayLockActive() &&
     !earthquakePending &&
@@ -1992,6 +1994,8 @@
   const isMcAfeeDownloadInProgress = () => Boolean(mcAfeeProgressTimer);
 
   window.homeEventPrompts = Object.freeze({
+    isDesktopRepairActive: () =>
+      earthquakePending || Boolean(window.homeEventEarthquake?.isVisible()) || carBusy(),
     canStartEarthquake,
     canStartOnettCar,
     // The intro's popup chase (C11) moves this alert between spots it picks

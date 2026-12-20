@@ -148,6 +148,52 @@ test("only the 18 resident-cat candidates can use the extra opportunity", () => 
   }
 });
 
+test("resident scenes yield to an existing desktop repair and release the cat on Stop", async () => {
+  const { api, definitions, window } = fixture();
+  let repairing = true;
+  window.homeEventPrompts = { isDesktopRepairActive: () => repairing };
+  const standard = { triggerName: "idleInterval" };
+  const eligible = (id) =>
+    definitions.find((entry) => entry.label.startsWith(id)).canTrigger(standard);
+  assert.equal(eligible("C13"), false);
+  assert.equal(eligible("C42"), true);
+
+  let checkFrame;
+  window.createIntroScene = (control) => ({
+    frames: (step) =>
+      new Promise((resolve, reject) => {
+        checkFrame = () => {
+          if (step()) resolve();
+        };
+        control.signal.addEventListener("abort", () => reject(control.signal.reason), {
+          once: true,
+        });
+      }),
+    finish() {},
+  });
+  let playing = 0;
+  api.define("C13", () => {
+    playing++;
+    assert.equal(api.usesResidentNeko, true);
+  });
+  const cancelled = api.play("C13");
+  await new Promise(setImmediate);
+  checkFrame();
+  assert.equal(api.usesResidentNeko, false);
+  api.stop();
+  assert.equal(await cancelled, false);
+  assert.equal(playing, 0);
+
+  const resumed = api.play("C13");
+  await new Promise(setImmediate);
+  repairing = false;
+  checkFrame();
+  assert.equal(await resumed, true);
+  assert.equal(playing, 1);
+  assert.equal(api.usesResidentNeko, false);
+  assert.equal(eligible("C13"), true);
+});
+
 test("C42 registers as a noninteractive desktop event", () => {
   const { window, definitions } = fixture();
   assert.equal(window.IntroEvents.entries.find((entry) => entry.id === "C42").interactive, false);

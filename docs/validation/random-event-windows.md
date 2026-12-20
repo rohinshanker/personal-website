@@ -165,7 +165,8 @@ Home loads the registry eagerly and the selected scene on demand. The registry c
 28 events. C26 intercepts eligible closed-app launches. The other 27 participate in
 the idle, click and Start-button pool. The 18 resident-Neko events also qualify for
 a separate opportunity every 38–67 seconds while Neko is awake. C11 and C21 require
-a roaming cat. Starting a Brand Burns fight can enlist C15 directly.
+a roaming cat. A resident scene waits for an active Earthquake or Onett repair crew to finish,
+and those crews yield while the intro scene has a claim on Neko. Starting a Brand Burns fight can enlist C15 directly.
 
 | Eligible trigger | Events |
 | --- | --- |

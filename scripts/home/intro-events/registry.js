@@ -45,6 +45,8 @@
   const ROAMING_ONLY = new Set(["C11", "C21"]);
   const needsRoamingNeko = (id) => ROAMING_ONLY.has(id) && !window.homeNeko.isDesktopNekoRoaming();
 
+  const repairActive = () => window.homeEventPrompts?.isDesktopRepairActive?.() === true;
+
   const KIT = ["fx", "actor", "scene"];
 
   function loadScript(name) {
@@ -120,6 +122,13 @@
       const run = implementations.get(id);
       if (!run) throw new Error(`${entry.module} does not define ${id}.`);
       context = window.createIntroScene(control, detail);
+      if (entry.resident) {
+        // A repair can start during a delayed draw or cold load. Let it finish
+        // with the resident before this scene claims the cat.
+        if (repairActive()) await context.frames(() => (repairActive() ? undefined : true));
+        control.signal.throwIfAborted();
+        control.usesResidentNeko = true;
+      }
       report(id, "playing");
       const result = await run(context);
       control.signal.throwIfAborted();
@@ -158,7 +167,7 @@
       isVisible: () => current?.id === id,
       canTrigger: ({ triggerName } = {}) => {
         if (current || document.hidden) return false;
-        if (needsRoamingNeko(id)) return false;
+        if (needsRoamingNeko(id) || (resident && repairActive())) return false;
         if (triggerName === bonusTrigger) return resident && awake();
         if (triggerName?.startsWith("admin")) return true;
         // C26 starts from a held desktop launch instead (holdLaunch below).
@@ -221,6 +230,9 @@
     load: loadScript,
     play,
     stop,
+    get usesResidentNeko() {
+      return current?.usesResidentNeko === true;
+    },
     get activeId() {
       return current?.id ?? null;
     },
