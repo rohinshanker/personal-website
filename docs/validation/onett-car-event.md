@@ -70,7 +70,8 @@ the art check needs local Chromium and the sound check local ffmpeg. Node tests
 never require either tool. Sound has not been reviewed by ear.
 
 Regression faults in `tests/helpers/onett-mutations.mjs` are dormant unless
-`ONETT_BREAK` names one. For example, run the car spec with `ONETT_BREAK=style`
+`ONETT_BREAK` names one; an unknown name fails. Every Node run checks that each
+fault's marker occurs exactly once in its script. For example, run the car spec with `ONETT_BREAK=style`
 and `-g 'same-turn take'`: it must fail its style assertion. `arrow`,
 `arrow-limit`, `engine-delay`, `hit-label` and `label` target the Node car tests. Browser faults serve
 modified local script responses; they never edit production files.

@@ -4,18 +4,30 @@ import test from "node:test";
 import vm from "node:vm";
 import { onettBreaks } from "./helpers/onett-mutations.mjs";
 
-const window = {};
-let source = await readFile(
-  new URL("../scripts/home/events/onett-car.js", import.meta.url),
-  "utf8",
-);
+const readHomeScript = (file) =>
+  readFile(new URL(`../scripts/home/${file}.js`, import.meta.url), "utf8");
 const fault = onettBreaks[process.env.ONETT_BREAK];
-if (fault?.[0] === "events/onett-car") {
-  assert.equal(source.split(fault[1]).length, 2, "fault marker must occur exactly once");
-  source = source.replace(fault[1], fault[2]);
-}
-vm.runInNewContext(source, { window });
+if (process.env.ONETT_BREAK && !fault)
+  throw new Error(`Unknown ONETT_BREAK: ${process.env.ONETT_BREAK}`);
+// Applies the selected fault when it targets this script; a stale marker fails loudly.
+const readFaulted = async (file) => {
+  const source = await readHomeScript(file);
+  if (fault?.[0] !== file) return source;
+  const parts = source.split(fault[1]);
+  assert.equal(parts.length, 2, "fault marker must occur exactly once");
+  return parts.join(fault[2]);
+};
+
+const window = {};
+vm.runInNewContext(await readFaulted("events/onett-car"), { window });
 const car = window.homeEventOnettCar;
+test("every regression fault changes a marker that occurs exactly once", async () => {
+  for (const [name, [file, marker, replacement]] of Object.entries(onettBreaks)) {
+    const source = await readHomeScript(file);
+    assert.equal(source.split(marker).length, 2, `${name}: marker occurrences`);
+    assert.notEqual(replacement, marker, `${name}: replacement`);
+  }
+});
 test("integer van scale reaches exposed rows within the phone cap", () => {
   for (const [road, row, width, expected] of [
     [744, 700, 1280, 2],
@@ -139,13 +151,7 @@ test("run cancellation and background failures carry the event's label", async (
     const errors = [];
     const target = { addEventListener() {}, removeEventListener() {} };
     const window = { ...target, homeEventPrompts: {} };
-    let source = await readFile(
-      new URL("../scripts/home/events/event-run.js", import.meta.url),
-      "utf8",
-    );
-    const fault = onettBreaks[process.env.ONETT_BREAK];
-    if (fault?.[0] === "events/event-run") source = source.replace(fault[1], fault[2]);
-    vm.runInNewContext(source, {
+    vm.runInNewContext(await readFaulted("events/event-run"), {
       window,
       document: {
         ...target,

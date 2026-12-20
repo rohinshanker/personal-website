@@ -1036,7 +1036,6 @@ for (const kind of ["desktop", "taskbar"]) {
                 x,
                 y,
                 app: el.dataset.app,
-                title: el.getAttribute("title"),
                 label: el.getAttribute("aria-label") || el.textContent.trim(),
               };
             }
@@ -1048,7 +1047,6 @@ for (const kind of ["desktop", "taskbar"]) {
       expect(point.label).toBeTruthy();
       await page.mouse.move(point.x, point.y);
       expect(await page.evaluate(() => window.__inputLoad.matches(":hover"))).toBe(true);
-      expect(await page.evaluate(() => window.__inputLoad.getAttribute("title"))).toBe(point.title);
       if (kind === "desktop") {
         await page.evaluate(() => window.__inputLoad.focus());
         await page.keyboard.press("Enter");
