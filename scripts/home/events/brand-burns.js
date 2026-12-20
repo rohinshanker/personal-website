@@ -183,6 +183,12 @@
 
   let brandBurnsStage = "idle";
 
+  let brandBurnsFightStartedAt = 0;
+
+  let brandBurnsSession = 0;
+
+  let brandBurnsAssistedSession = -1;
+
   let brandBurnsEnemyWindows = [];
 
   let brandBurnsEnemyTimers = [];
@@ -1405,7 +1411,7 @@
       }
       return;
     }
-    showManagedRandomEventWindow(brandBurnsWindow, {
+    const accepted = showManagedRandomEventWindow(brandBurnsWindow, {
       beforeShow: resetBrandBurnsWindow,
       clampAfterMediaLoad: true,
       afterShow: () => {
@@ -1415,12 +1421,14 @@
         });
       },
     });
+    if (accepted) brandBurnsSession += 1;
   };
 
   const startBrandBurnsFight = () => {
     if (!brandBurnsWindow || brandBurnsStage !== "prompt") return;
     clearBrandBurnsOmenEffect();
     brandBurnsStage = "fight";
+    brandBurnsFightStartedAt = performance.now();
     if (brandBurnsTitle) brandBurnsTitle.textContent = "Struggler";
     setBrandBurnsStageHidden(brandBurnsPromptStage, true);
     setBrandBurnsStageHidden(brandBurnsFightStage, false);
@@ -1430,6 +1438,17 @@
     clampRandomEventWindowAfterMediaLoad(brandBurnsWindow);
     startBrandBurnsStaminaRecovery();
     spawnBrandBurnsEnemies();
+    // Join normal fights through the same cancellable owner as the preview.
+    // A sleeping resident stays enlisted so waking it enables the next turn.
+    if (
+      window.IntroEvents?.activeId &&
+      (window.IntroEvents.activeId !== "C15" || brandBurnsAssistedSession !== brandBurnsSession)
+    ) {
+      window.IntroEvents.stop();
+    }
+    if (window.IntroEvents?.play && !window.IntroEvents.activeId) {
+      void window.IntroEvents.play("C15", { joinExisting: true }).catch(console.error);
+    }
   };
 
   const closeBrandBurnsWindow = () => {
@@ -1541,6 +1560,21 @@
   ]);
 
   window.homeEventBrandBurns = Object.freeze({
+    // Live accessors let the intro cat assist an existing fight without resetting it.
+    introCombat: Object.freeze({
+      visible: isBrandBurnsVisible,
+      stage: () => brandBurnsOutcome || brandBurnsStage,
+      session: () => brandBurnsSession,
+      claimAssistance: () => {
+        brandBurnsAssistedSession = brandBurnsSession;
+      },
+      startedAt: () => brandBurnsFightStartedAt,
+      start: startBrandBurnsFight,
+      close: closeBrandBurnsWindow,
+      attackButtons: () =>
+        brandBurnsEnemyWindows.map((win) => win.brandBurnsState?.attackButton).filter(Boolean),
+      healButton: () => brandBurnsPuckHealButton,
+    }),
     BRAND_BURNS_RANDOM_EVENT_BUTTON_CLICK_RATIO,
     brandBurnsBlockWindow,
     brandBurnsPreloadTargets,

@@ -158,3 +158,32 @@ Reduced motion skips window animation and the nudge, and keeps the existing gold
 Onett Car joins the standard catalogue with Trigger Now and no window preview.
 Its lazy resources, game protection and shared Neko recovery follow
 [onett-car-event.md](onett-car-event.md).
+
+## Intro events
+
+Home loads the registry eagerly and the selected scene on demand. The registry covers
+28 events. C26 intercepts eligible closed-app launches. The other 27 participate in
+the idle, click and Start-button pool. The 18 resident-Neko events also qualify for
+a separate opportunity every 38–67 seconds while Neko is awake. C11 and C21 require
+a roaming cat. Starting a Brand Burns fight can enlist C15 directly.
+
+| Eligible trigger | Events |
+| --- | --- |
+| Standard pool | C08 Pawprints, C17 Supply run, C29 Distant comet and wish, C31 Shooting stars, C42 Source terminals, C45 Icon identity crisis, C50 Water reminder, C73 Grooming cat, C75 Startled cat |
+| Standard pool and awake-Neko opportunity | C01 Neko dismisses the alert, C02 Loose app, C05 Crooked window, C06 Neko opens an app, C09 Neko presses Later, C10 John Pork call, C13 Unsupported operation, C16 Infinity Blade run, C19 Evil eye, C20 Locust chase, C24 Falling thank-you window, C27 Candy trail, C53 Exploding icon, C76 Soot flees the cursor, C77 Scratching post |
+| Both pools, only while Neko is already roaming | C11 Popup chase, C21 Clash Royale repair |
+| Both pools and the start of an Apostle fight | C15 Apostle fight |
+| Opening a closed app from a desktop icon | C26 Soot in the window |
+
+The ordinary selection weight is 0.012. On the separate awake-Neko clock the
+registry supplies 0.24. The shared runtime applies its probability modifiers,
+chooses among eligible events, and respects its cooldown and capacity rules.
+C26 instead makes a direct 1.2% roll after the launch passes those checks.
+A selected C06 needs room to place an app clear of visible windows. C15 can
+join an existing fight and helps on five-second turns while the resident is awake.
+
+Run `node --test tests/intro-events-*.test.mjs` for the registration, timing, window
+and cleanup contracts. Run `node tests/intro-selected-browser.mjs` against a local
+checkout for file-only Chromium playback. Check the C13 alert against the top of
+the taskbar in both motion settings and confirm C42 lets pointer and keyboard input
+reach the underlying desktop while its source output advances.

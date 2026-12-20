@@ -817,7 +817,8 @@
     closeAppWindow(appId);
   };
 
-  const setWindowOpen = (appId, open) => {
+  // An explicit launch placement takes precedence over registered placement owners.
+  const setWindowOpen = (appId, open, placement = null) => {
     const win = getAppWindow(appId);
     if (!win) return;
 
@@ -872,7 +873,10 @@
       resetWindowToFirstTab(win);
       bringWindowToFront(win);
 
-      if (win.hasAttribute("data-random-viewport-position")) {
+      if (placement) {
+        win.classList.remove("app-window--center");
+        placement(win);
+      } else if (win.hasAttribute("data-random-viewport-position")) {
         win.classList.remove("app-window--center");
         windowPlacementFor(win)?.position?.(win);
       } else if (win.classList.contains("home-window") || appId === "administrator-alert") {
@@ -1149,6 +1153,40 @@
     }
   });
 
+  // A random event may take a desktop launch to play first. A hold returns true
+  // to take it and must then call `open`, which opens the app at most once.
+  const launchHolds = [];
+  const holdDesktopLaunches = (hold) => {
+    launchHolds.push(hold);
+  };
+  const isClosed = (win) =>
+    Boolean(win && (win.classList.contains("is-hidden") || win.classList.contains("is-closing")));
+  const launchApp = (button, launchAppId, win, openOnly) => {
+    const opensFocusReturnWindow = Boolean(
+      win?.matches(FOCUS_RETURN_WINDOW_SELECTOR) && isClosed(win),
+    );
+    if (opensFocusReturnWindow) {
+      comingSoonFocusReturns.set(win, button);
+    }
+    if (openOnly) setWindowOpen(launchAppId, true);
+    else toggleWindow(launchAppId);
+    if (opensFocusReturnWindow) {
+      requestAnimationFrame(() => {
+        win.querySelector(DIALOG_INITIAL_FOCUS_SELECTOR)?.focus({ preventScroll: true });
+      });
+    }
+  };
+  const holdLaunch = (button, launchAppId, win) => {
+    if (!button.classList.contains("desktop-icon") || !isClosed(win)) return false;
+    let pending = true;
+    const open = () => {
+      if (!pending) return;
+      pending = false;
+      launchApp(button, launchAppId, win, true);
+    };
+    return launchHolds.some((hold) => hold({ appId: launchAppId, icon: button, open }));
+  };
+
   appButtons.forEach((button) => {
     button.addEventListener("click", (event) => {
       const appId = button.getAttribute("data-app");
@@ -1159,19 +1197,8 @@
       }
       const launchAppId = resolveAdminControlsLaunchAppId(appId);
       const win = getAppWindow(launchAppId);
-      const opensFocusReturnWindow = Boolean(
-        win?.matches(FOCUS_RETURN_WINDOW_SELECTOR) &&
-          (win.classList.contains("is-hidden") || win.classList.contains("is-closing")),
-      );
-      if (opensFocusReturnWindow) {
-        comingSoonFocusReturns.set(win, button);
-      }
-      toggleWindow(launchAppId);
-      if (opensFocusReturnWindow) {
-        requestAnimationFrame(() => {
-          win.querySelector(DIALOG_INITIAL_FOCUS_SELECTOR)?.focus({ preventScroll: true });
-        });
-      }
+      if (holdLaunch(button, launchAppId, win)) return;
+      launchApp(button, launchAppId, win, false);
     });
   });
 
@@ -1430,6 +1457,7 @@
     currentTopZIndex,
     getActiveWindow,
     getAppWindow,
+    holdDesktopLaunches,
     isAdminControlsAppId,
     isVisibleMediaElement,
     isWindowVisible,

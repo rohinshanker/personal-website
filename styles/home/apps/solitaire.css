@@ -262,6 +262,11 @@
   width: max-content;
 }
 
+/* Reserve the seven-card column when a closed, undealt board is measured. */
+.sol-tableau:empty {
+  min-height: calc(var(--sol-card-h) + 6 * var(--sol-overlap));
+}
+
 .sol-top-row {
   align-items: start;
   margin-bottom: 14px;

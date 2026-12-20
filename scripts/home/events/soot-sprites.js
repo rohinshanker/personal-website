@@ -1370,8 +1370,24 @@
   // The runtime keeps these inside the viewport as the window resizes.
   registerRandomEventWindows(() => [sootSpritesWindow]);
 
+  /** Draws one sprite per body size on a shared sheet, for scripted scenes elsewhere on Home. */
+  const drawSootSpritePack = (sizes) => {
+    const sheet = createSootSpriteSheet(sizes.length);
+    let originX = 0;
+    const plans = sizes.map((size) => {
+      const plan = planSootSprite(Math.min(SOOT_SPRITE_MAX_SIZE, size), originX, sheet);
+      originX += plan.geometry.cells * SOOT_FRAMES_PER_SPRITE;
+      drawSootSpritePlan(sheet.context, plan);
+      return plan;
+    });
+    return { image: `url("${sheet.canvas.toDataURL("image/png")}")`, plans };
+  };
+
   window.homeEventSootSprites = Object.freeze({
     isSootSpritesVisible,
     sootSpritesWindow,
+    // The intro random events (scripts/home/intro-events/soot-swarm.js) use the same art.
+    drawSootSpritePack,
+    getSootEffectSheets,
   });
 })();

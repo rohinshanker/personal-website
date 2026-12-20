@@ -204,6 +204,8 @@
 
   let debugSystemAlertActiveId = "";
 
+  let debugSystemAlertSession = 0;
+
   let debugSystemAlertFocusReturn = null;
 
   let nekoStreamAlertFocusReturn = null;
@@ -276,6 +278,7 @@
     const didOpen = showManagedRandomEventWindow(debugSystemAlertWindow, {
       afterShow: () => {
         debugSystemAlertActiveId = alert.id;
+        debugSystemAlertSession += 1;
         debugSystemAlertFocusReturn = focusReturn;
         if (debugSystemAlertReducedMotionQuery?.matches) {
           debugSystemAlertWindow.classList.remove("is-opening");
@@ -464,12 +467,14 @@
     }, 300);
   };
 
+  let introPopupSingleVisit = false;
+
   const respondToRandomAlert = () => {
     if (!randomAlertWindow) return;
     const rememberVisible = randomAlertRememberRow && !randomAlertRememberRow.hidden;
     const rememberChecked = randomAlertRemember && randomAlertRemember.checked;
     hideRandomAlert();
-    if (rememberVisible && rememberChecked) {
+    if (introPopupSingleVisit || (rememberVisible && rememberChecked)) {
       return;
     }
     const delay = rememberVisible ? 2000 + Math.random() * 3000 : 1000;
@@ -1989,10 +1994,26 @@
   window.homeEventPrompts = Object.freeze({
     canStartEarthquake,
     canStartOnettCar,
+    // The intro's popup chase (C11) moves this alert between spots it picks
+    // inside the space a random-event window may use.
+    introPopup: Object.freeze({
+      bounds: () => getRandomEventWindowBounds(randomAlertWindow),
+      moveTo: (left, top) => setRandomEventWindowPosition(randomAlertWindow, left, top),
+      singleVisit: (enabled) => {
+        introPopupSingleVisit = enabled;
+      },
+      close: () => {
+        if (randomAlertReopenTimer) clearTimeout(randomAlertReopenTimer);
+        randomAlertReopenTimer = null;
+        hideRandomAlert();
+      },
+    }),
     isMcAfeeDownloadInProgress,
     bidenBlastWindow,
     calendarReminderWindow,
     configureDebugSystemAlertPreview,
+    closeDebugSystemAlert,
+    getDebugSystemAlertSession: () => debugSystemAlertSession,
     debugSystemAlertWindow,
     dodgingPopupWindow,
     instrumentalityCongratsWindow,

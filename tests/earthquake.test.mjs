@@ -65,7 +65,11 @@ test("Neko lease resumes at its drawn position, preserves trail expiry and appli
       const startNekoReturnToBed = () => { nekoState = "returning"; };
       const clearNekoWakeTimer = () => {}, cancelNekoAnimationFrame = () => {}, stopNekoSleepBreathing = () => {};
       const updateNekoPointerTarget = () => {}, handleNekoPointerExit = () => {}, clearNekoActiveInterruptions = () => {};
-      const renderDesktopNekoCat = () => {}, setNekoTaskbarActionIcon = () => {}, ensureNekoAnimationFrame = () => {};
+      let spacingResets = 0, actionIcon = "wake";
+      const renderDesktopNekoCat = () => {}, ensureNekoAnimationFrame = () => {};
+      const resetNekoFootprintSpacing = () => { spacingResets++; };
+      const setNekoTaskbarActionIcon = (action) => { actionIcon = action; };
+      const returnNekoToBed = () => { nekoState = "sleeping"; desktopNekoCat.remove(); desktopNekoCat = null; };
       const document = { addEventListener() {}, body: { append(image) { appended++; image.isConnected = true; } } }, performance = { now: () => 10 };
       const toggleNeko = () => { clicks += 1; };
       ${lease}
@@ -92,6 +96,42 @@ test("Neko lease resumes at its drawn position, preserves trail expiry and appli
       assert.equal(clicks, 2); assert.equal(nekoPosX, 121);
       const completed = reserveDesktopNeko(); completed.begin(); nekoBedLease(); completed.finish(300, 400);
       assert.equal(clicks, 3); assert.equal(nekoPosX, 300); assert.equal(nekoPosY, 410);
+      // Intro options select sleep/walk-home explicitly. Visitor clicks refer
+      // to the awake cat visible during the scene, regardless of its origin.
+      for (const sleep of [false, true]) {
+        for (const walkHome of [false, true]) {
+          for (const count of [0, 1, 2, 3]) {
+            nekoState = ${JSON.stringify(state)};
+            desktopNekoCat = nekoState === "sleeping" ? null : makeImage();
+            const intro = reserveDesktopNeko();
+            intro.begin();
+            assert.equal(intro.asleep, ${state !== "chasing"});
+            assert.equal(actionIcon, "sleep");
+            assert.equal(nekoBedLease.awake(), true);
+            for (let index = 0; index < count; index++) nekoBedLease();
+            assert.equal(nekoBedLease.awake(), count % 2 === 0);
+            assert.equal(actionIcon, count % 2 ? "wake" : "sleep");
+            const resets = spacingResets;
+            intro.finish(450, 550, { sleep, walkHome });
+            const requestedSleep = count ? count % 2 === 1 : sleep;
+            assert.equal(nekoState, requestedSleep ? walkHome ? "returning" : "sleeping" : "chasing");
+            assert.equal(nekoPosX, 450); assert.equal(nekoPosY, 560);
+            assert.equal(spacingResets, resets + Number(walkHome));
+            assert.equal(clicks, 3, "intro requests are applied once without replaying native toggles");
+            assert.equal(nekoBedLease, null);
+            intro.undo(); intro.finish(0, 0, { sleep: !sleep });
+            assert.equal(nekoPosX, 450);
+            assert.equal(expired.element.isConnected, false);
+          }
+        }
+      }
+      // Reservation does not freeze the state: origin is sampled at begin.
+      nekoState = "chasing"; desktopNekoCat = makeImage();
+      const delayed = reserveDesktopNeko();
+      nekoState = "returning";
+      delayed.begin(); assert.equal(delayed.asleep, true);
+      delayed.finish(600, 700, { walkHome: true });
+      assert.equal(nekoState, "returning");
     `,
       context,
     );

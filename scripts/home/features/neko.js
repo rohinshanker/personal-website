@@ -18,7 +18,9 @@
   const NEKO_RANDOM_EVENT_PROBABILITY_BONUS = 0.075;
 
   const isNekoRandomEventBoostActive = () =>
-    Boolean(document.querySelector("[data-neko-taskbar-icon].is-neko-active"));
+    nekoBedLease
+      ? nekoBedLease.awake()
+      : Boolean(document.querySelector("[data-neko-taskbar-icon].is-neko-active"));
 
   const NEKO_SPRITE_BASE = "assets/neko-assets/sprites";
 
@@ -1144,21 +1146,46 @@
     }
   };
 
-  const createNekoFootprint = (x, y, direction, pawSide) => {
+  // Where a pair of prints lands behind a cat at Neko position (x, y) moving
+  // along (moveX, moveY): the first paw on `firstSide`, staggered behind it.
+  // Returned as the image source and the print's centre in viewport px.
+  const getNekoFootprintPair = (x, y, direction, moveX, moveY, firstSide) => {
     const src = NEKO_FOOTPRINT_SPRITES[direction];
-    if (!src) return;
+    if (!src) return [];
     const visibleOffset = NEKO_FOOTPRINT_VISIBLE_OFFSETS[direction] || { x: 0, y: 0 };
+    const distance = Math.sqrt(moveX ** 2 + moveY ** 2) || 1;
+    const alongX = moveX / distance;
+    const alongY = moveY / distance;
+    const sideX = -alongY;
+    const sideY = alongX;
+    const originX = x - alongX * NEKO_FOOTPRINT_BACK_OFFSET;
+    const originY = y - NEKO_VERTICAL_OFFSET - alongY * NEKO_FOOTPRINT_BACK_OFFSET;
+    return [
+      [firstSide, -NEKO_FOOTPRINT_STAGGER],
+      [-firstSide, NEKO_FOOTPRINT_STAGGER],
+    ].map(([side, stagger]) => ({
+      src,
+      side,
+      x: Math.round(
+        originX + sideX * NEKO_FOOTPRINT_SIDE_OFFSET * side + alongX * stagger - visibleOffset.x,
+      ),
+      y: Math.round(
+        originY + sideY * NEKO_FOOTPRINT_SIDE_OFFSET * side + alongY * stagger - visibleOffset.y,
+      ),
+    }));
+  };
 
+  const createNekoFootprint = ({ src, side, x, y }) => {
     const footprint = document.createElement("img");
     footprint.className = `desktop-neko-footprint desktop-neko-footprint--${
-      pawSide < 0 ? "left" : "right"
+      side < 0 ? "left" : "right"
     }`;
     footprint.src = src;
     footprint.alt = "";
     footprint.draggable = false;
     footprint.setAttribute("aria-hidden", "true");
-    footprint.style.left = `${Math.round(x - visibleOffset.x)}px`;
-    footprint.style.top = `${Math.round(y - visibleOffset.y)}px`;
+    footprint.style.left = `${x}px`;
+    footprint.style.top = `${y}px`;
 
     const entry = { element: footprint, timerId: null };
     entry.timerId = window.setTimeout(() => removeNekoFootprint(entry), NEKO_FOOTPRINT_TTL_MS);
@@ -1168,29 +1195,9 @@
   };
 
   const createNekoFootprintPair = (x, y, direction, moveX, moveY) => {
-    const distance = Math.sqrt(moveX ** 2 + moveY ** 2) || 1;
-    const alongX = moveX / distance;
-    const alongY = moveY / distance;
-    const sideX = -alongY;
-    const sideY = alongX;
-    const firstSide = nekoNextFootprintSide;
-    const secondSide = -firstSide;
-    const originX = x - alongX * NEKO_FOOTPRINT_BACK_OFFSET;
-    const originY = y - NEKO_VERTICAL_OFFSET - alongY * NEKO_FOOTPRINT_BACK_OFFSET;
-
-    createNekoFootprint(
-      originX + sideX * NEKO_FOOTPRINT_SIDE_OFFSET * firstSide - alongX * NEKO_FOOTPRINT_STAGGER,
-      originY + sideY * NEKO_FOOTPRINT_SIDE_OFFSET * firstSide - alongY * NEKO_FOOTPRINT_STAGGER,
-      direction,
-      firstSide,
+    getNekoFootprintPair(x, y, direction, moveX, moveY, nekoNextFootprintSide).forEach(
+      createNekoFootprint,
     );
-    createNekoFootprint(
-      originX + sideX * NEKO_FOOTPRINT_SIDE_OFFSET * secondSide + alongX * NEKO_FOOTPRINT_STAGGER,
-      originY + sideY * NEKO_FOOTPRINT_SIDE_OFFSET * secondSide + alongY * NEKO_FOOTPRINT_STAGGER,
-      direction,
-      secondSide,
-    );
-
     nekoNextFootprintSide *= -1;
   };
 
@@ -1727,6 +1734,14 @@
     }, step.duration);
   };
 
+  const listenToNekoPointer = () => {
+    document.addEventListener("pointermove", updateNekoPointerTarget);
+    document.addEventListener("pointerout", handleNekoPointerExit);
+    document.addEventListener("pointerleave", handleNekoPointerExit);
+    document.addEventListener("mouseout", handleNekoPointerExit);
+    document.addEventListener("mouseleave", handleNekoPointerExit);
+  };
+
   const wakeNeko = (event) => {
     if (nekoState !== "sleeping") {
       returnNekoToBed();
@@ -1745,11 +1760,7 @@
     renderDesktopNekoCat();
     preloadNekoRunAssets();
     nekoState = "waking";
-    document.addEventListener("pointermove", updateNekoPointerTarget);
-    document.addEventListener("pointerout", handleNekoPointerExit);
-    document.addEventListener("pointerleave", handleNekoPointerExit);
-    document.addEventListener("mouseout", handleNekoPointerExit);
-    document.addEventListener("mouseleave", handleNekoPointerExit);
+    listenToNekoPointer();
     runNekoWakeSequence();
   };
 
@@ -1790,7 +1801,9 @@
     let borrowedImage = null;
     let borrowedAttributes = [];
     let asleep = nekoState === "sleeping" || nekoState === "returning";
-    const finish = (x, y) => {
+    // Native recovery keeps its walk-home and queued-toggle contract. Intro
+    // scenes explicitly choose an ending and honour clicks on the borrowed cat.
+    const finish = (x, y, options) => {
       if (!active) return;
       active = false;
       nekoBedLease = null;
@@ -1806,7 +1819,12 @@
       nekoPosY = y + NEKO_VERTICAL_OFFSET;
       clearNekoActiveInterruptions();
       renderDesktopNekoCat();
-      if (asleep) {
+      let sleep = options?.sleep ?? asleep;
+      if (options && queuedClicks) sleep = queuedClicks % 2 === 1;
+      if (options?.walkHome) resetNekoFootprintSpacing();
+      if (sleep && options && !options.walkHome) {
+        returnNekoToBed();
+      } else if (sleep) {
         startNekoReturnToBed();
       } else {
         nekoState = "chasing";
@@ -1821,7 +1839,9 @@
       }
       const pendingClicks = queuedClicks;
       queuedClicks = 0;
-      for (let index = 0; index < pendingClicks; index += 1) toggleNeko();
+      if (!options) {
+        for (let index = 0; index < pendingClicks; index += 1) toggleNeko();
+      }
     };
     return Object.freeze({
       get asleep() {
@@ -1837,9 +1857,12 @@
         cancelNekoAnimationFrame();
         stopNekoSleepBreathing();
         nekoState = "fetching";
+        setNekoTaskbarActionIcon("sleep");
         nekoBedLease = () => {
           queuedClicks += 1;
+          setNekoTaskbarActionIcon(queuedClicks % 2 ? "wake" : "sleep");
         };
+        nekoBedLease.awake = () => queuedClicks % 2 === 0;
         borrowedImage = desktopNekoCat;
         borrowedAttributes = Array.from(borrowedImage.attributes, ({ name, value }) => [
           name,
@@ -1915,11 +1938,32 @@
     NEKO_SPRITES,
     closeNekoContextMenu,
     isNekoRandomEventBoostActive,
+    isDesktopNekoRoaming: () => nekoState === "chasing" && !nekoIsNapping,
     startNekoStream,
     startRohinNekoAvatarAnimation,
     stopRohinNekoAvatarAnimation,
     syncNekoStreamLane,
+    getNekoBedCenter: () => {
+      const { x, y } = getNekoHomePosition();
+      return { x, y: y - NEKO_VERTICAL_OFFSET };
+    },
     reserveDesktopNeko,
     toggleNeko,
+    // Run cadence and sprite dimensions for every desktop event cat.
+    NEKO_GAIT: Object.freeze({
+      frameMs: NEKO_FRAME_INTERVAL_MS,
+      stepPx: NEKO_SPEED,
+      spriteSize: NEKO_SPRITE_SIZE,
+    }),
+    getRunDirection: (dx, dy) => chooseNekoRunDirection(-dx, -dy, Math.hypot(dx, dy) || 1),
+    // Intro event cats leave this cat's trail: the same prints, spacing and life.
+    NEKO_FOOTPRINT: Object.freeze({
+      spacing: NEKO_FOOTPRINT_SPACING,
+      ttlMs: NEKO_FOOTPRINT_TTL_MS,
+      max: NEKO_FOOTPRINT_MAX,
+    }),
+    // The pair a cat whose sprite is centred at (x, y) leaves moving along (moveX, moveY).
+    getFootprintPair: (x, y, direction, moveX, moveY, firstSide) =>
+      getNekoFootprintPair(x, y + NEKO_VERTICAL_OFFSET, direction, moveX, moveY, firstSide),
   });
 })();

@@ -942,6 +942,7 @@
     const forcedEvents = [];
 
     randomEventDefinitions.forEach((definition) => {
+      if (triggerName === "introNekoAwake" && !definition.awakeNekoEvent) return;
       if (randomEventPendingDefinitions.has(definition)) return;
       if (!randomEventDeveloperModeAllows(definition)) return;
       const debug = randomEventDebugEnabled(definition);

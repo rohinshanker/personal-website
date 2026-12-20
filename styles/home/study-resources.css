@@ -1,11 +1,13 @@
 .study-window {
+  display: flex;
+  flex-direction: column;
   width: min(96vw, 980px);
   height: min(84vh, 660px);
   min-width: min(96vw, 720px);
 }
 
 .study-window .window-body {
-  height: calc(100% - 34px);
+  flex: 1;
   min-height: 0;
   overflow: hidden;
 }
