@@ -368,6 +368,12 @@ test("a generated Solitaire deal wins through the public controls", async ({ pag
   await expectStandardInitialBoard(page);
   await expect(page.locator("#sol-victory-video-overlay")).toHaveAttribute("aria-hidden", "true");
   await expect.poll(() => api.sessionRequests.length).toBe(3);
-  await stock.click();
+  // The win starts a random event up to two seconds later, and its window can
+  // open over the stock, so the draw is sent to the stock itself and confirmed
+  // by the move counter rather than by a pointer that may land on that window.
+  await stock.evaluate((slot) => slot.click());
+  expect(
+    await page.locator("#sol-moves img").evaluateAll((images) => images.map((img) => img.alt)),
+  ).toEqual(["0", "0", "1"]);
   expect(api.verified.finishes).toHaveLength(1);
 });
