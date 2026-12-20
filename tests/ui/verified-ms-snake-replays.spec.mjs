@@ -1,13 +1,64 @@
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 import { expect, test } from "./deterministic.mjs";
 import { scanForViolations } from "./helpers/accessibility-contracts.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
 
-const [minesweeperRulesSource, snakeRulesSource] = await Promise.all([
+const [commonRulesSource, minesweeperRulesSource, snakeRulesSource] = await Promise.all([
+  readFile(new URL("../../scripts/home/games/rules.js", import.meta.url), "utf8"),
   readFile(new URL("../../scripts/home/games/minesweeper.js", import.meta.url), "utf8"),
   readFile(new URL("../../scripts/home/games/snake.js", import.meta.url), "utf8"),
 ]);
+
+/**
+ * A beginner board whose corner reveal at 80 opens only 70, 71 and 79. The
+ * number at 70 touches the mines at 62 and 78 and three covered squares: the
+ * empty one at 60, then 61 and 69, which border it. Square 8 is the last safe
+ * one a chord on 70 leaves covered.
+ */
+const CASCADING_CHORD_BOARD = Object.freeze({
+  configuration: { difficulty: "beginner", cols: 9, rows: 9, mines: 10 },
+  firstCell: 80,
+  mineCells: [0, 1, 2, 3, 4, 5, 6, 7, 62, 78],
+});
+
+/**
+ * Rules whose chord opens a square and then rejects the action. No shipped
+ * engine may do that; the controller still has to keep its board on the
+ * recorded replay if one ever does.
+ */
+const HALF_APPLIED_CHORD_RULES = `
+(() => {
+  const rules = window.homeMinesweeperRules;
+  window.homeMinesweeperRules = Object.freeze({
+    ...rules,
+    transition: (state, input, budget) => {
+      if (input.op !== "chord") return rules.transition(state, input, budget);
+      state.cells[60].revealed = true;
+      state.revealedSafeCount += 1;
+      throw new window.homeGameRules.GameRuleError("illegal-action", "Chord rejected halfway");
+    },
+  });
+})();`;
+
+/** Replays recorded inputs through the shipped rules, as the verifier does. */
+const replayMinesweeper = (board, inputs) => {
+  const context = vm.createContext({});
+  vm.runInContext(`${commonRulesSource}\n${minesweeperRulesSource}`, context);
+  return JSON.parse(
+    vm.runInContext(
+      `(() => {
+        const state = homeMinesweeperRules.initial(${JSON.stringify(board)});
+        for (const input of ${JSON.stringify(inputs)}) {
+          homeMinesweeperRules.transition(state, input);
+        }
+        return JSON.stringify(homeMinesweeperRules.result(state));
+      })()`,
+      context,
+    ),
+  );
+};
 
 const installStatsHookFixture = async (page) => {
   await page.addInitScript(() => {
@@ -24,12 +75,15 @@ const installStatsHookFixture = async (page) => {
       minesweeper: createCalls(),
       snake: createCalls(),
     };
+    /** game -> the issued board a test supplies in place of a generated one. */
+    const boards = {};
     const hooksFor = (game) => ({
       async issueGame(config, options = {}) {
         const gameCalls = calls[game];
         gameCalls.issued.push({ config, options });
         gameCalls.inputs = [];
         gameCalls.hasIssued = true;
+        if (boards[game]) return { initial: boards[game] };
         const rules = game === "minesweeper" ? window.homeMinesweeperRules : window.homeSnakeRules;
         const generated =
           game === "minesweeper"
@@ -69,16 +123,16 @@ const installStatsHookFixture = async (page) => {
         throw new Error("verified controller used the legacy session path");
       },
     });
-    window.__verifiedGameHooks = Object.freeze({ calls, hooksFor });
+    window.__verifiedGameHooks = Object.freeze({ boards, calls, hooksFor });
   });
 };
 
-const installControllerFixtures = async (page) => {
+const installControllerFixtures = async (page, { minesweeperRulesPatch = "" } = {}) => {
   await routeHomeScript(
     page,
     "minesweeper",
     (source) =>
-      `${minesweeperRulesSource}\n${source
+      `${minesweeperRulesSource}\n${minesweeperRulesPatch}\n${source
         .replace(
           'const msStats = createGameStatsHooks("minesweeper", msState);',
           'const msStats = window.__verifiedGameHooks.hooksFor("minesweeper");',
@@ -139,7 +193,7 @@ window.__verifiedSnakeController = Object.freeze({
   );
 };
 
-const preparePage = async (page, app) => {
+const preparePage = async (page, app, controllerOptions) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Opening the app and playing are natural random-event triggers; a
@@ -149,7 +203,7 @@ const preparePage = async (page, app) => {
     Math.random = () => 0.999999;
   });
   await installStatsHookFixture(page);
-  await installControllerFixtures(page);
+  await installControllerFixtures(page, controllerOptions);
   await page.goto("/home.html", { waitUntil: "load" });
   const aboutClose = page.locator('#about-window [data-close="about"]');
   if (await aboutClose.isVisible()) await aboutClose.click();
@@ -218,6 +272,84 @@ test("Minesweeper binds issuance to the first reveal and records an exact winnin
     { seq: 2, op: "reveal", cell: 0 },
   ]);
   expect(await scanForViolations(page, testInfo, "verified-minesweeper")).toEqual([]);
+});
+
+/** Opens the chord board's corner and flags the two mines beside square 70. */
+const openChordBoard = async (page, minesweeper) => {
+  await page.evaluate((board) => {
+    window.__verifiedGameHooks.boards.minesweeper = board;
+  }, CASCADING_CHORD_BOARD);
+  const cell = (index) => minesweeper.locator(`.ms-cell[data-index="${index}"]`);
+  await cell(80).click();
+  await expect(cell(70)).toHaveAttribute("data-number", "2");
+  await expect(minesweeper.locator(".ms-cell.is-revealed")).toHaveCount(4);
+  await cell(62).click({ button: "right" });
+  await cell(78).click({ button: "right" });
+  return cell;
+};
+
+const recordedMinesweeper = (page) =>
+  page.evaluate(() => window.__verifiedGameHooks.calls.minesweeper);
+
+test("Minesweeper records a chord whose first opened square uncovers the others", async ({
+  page,
+}) => {
+  const minesweeper = await preparePage(page, "minesweeper");
+  const cell = await openChordBoard(page, minesweeper);
+
+  // Clicking the number chords it. Square 60 is empty, so opening it uncovers
+  // 61 and 69 before the chord reaches them.
+  await cell(70).click();
+  await expect(minesweeper.locator(".ms-cell.is-revealed")).toHaveCount(70);
+  await cell(8).click();
+  await expect(minesweeper.locator("#ms-reset")).toHaveAttribute("data-face", "win");
+
+  const recorded = await recordedMinesweeper(page);
+  expect(recorded.inputs).toEqual([
+    { seq: 1, op: "reveal", cell: 80 },
+    { seq: 2, op: "mark", cell: 62, mark: "flag" },
+    { seq: 3, op: "mark", cell: 78, mark: "flag" },
+    { seq: 4, op: "chord", cell: 70 },
+    { seq: 5, op: "reveal", cell: 8 },
+  ]);
+  expect(recorded.events).toHaveLength(1);
+  expect(replayMinesweeper(CASCADING_CHORD_BOARD, recorded.inputs)).toMatchObject({
+    terminal: true,
+    won: true,
+    moves: 5,
+  });
+});
+
+test("Minesweeper keeps its board on the recorded replay when the rules reject a half-applied input", async ({
+  page,
+}) => {
+  const minesweeper = await preparePage(page, "minesweeper", {
+    minesweeperRulesPatch: HALF_APPLIED_CHORD_RULES,
+  });
+  const cell = await openChordBoard(page, minesweeper);
+
+  await cell(70).click();
+  expect((await recordedMinesweeper(page)).inputs).toHaveLength(3);
+  await expect(minesweeper.locator(".ms-cell.is-revealed")).toHaveCount(4);
+
+  // The square the rejected chord opened is still covered, and still playable.
+  await cell(60).click();
+  await expect(minesweeper.locator(".ms-cell.is-revealed")).toHaveCount(70);
+  await cell(8).click();
+  await expect(minesweeper.locator("#ms-reset")).toHaveAttribute("data-face", "win");
+
+  const recorded = await recordedMinesweeper(page);
+  expect(recorded.inputs.map(({ op, cell: index }) => `${op} ${index}`)).toEqual([
+    "reveal 80",
+    "mark 62",
+    "mark 78",
+    "reveal 60",
+    "reveal 8",
+  ]);
+  expect(replayMinesweeper(CASCADING_CHORD_BOARD, recorded.inputs)).toMatchObject({
+    terminal: true,
+    won: true,
+  });
 });
 
 test("Snake records tick-indexed directions, pause timing, and verifier-generated terminal ticks", async ({

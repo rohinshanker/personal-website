@@ -2,7 +2,7 @@
 
 - Purpose: Preserve server verification of legal game replays and the controlled release contract.
 - Scope: Shared engines, issued games, timing, completion receipts, provenance, restore, execution bounds, and validation.
-- Last verified: 2026-10-07
+- Last verified: 2026-12-20
 
 This guide covers result protocol 2. The legacy signed-session path and deployment
 runbook are in [game-stats-backend.md](game-stats-backend.md). Check the live
@@ -34,6 +34,17 @@ portable contracts and run unchanged as browser classic scripts and Worker
 imports. Logical state is explicit, deterministic, JSON-only, and independent
 of DOM, clocks, audio, and storage. Random choices use the issued seed and
 state-owned Mulberry32 RNG. Illegal transitions throw `GameRuleError`.
+
+A transition applies whole or not at all: an `illegal-action` rejection comes
+before any change to the state. A controller ignores that rejection, so a state
+changed by a rejected input shows a board its recorded replay cannot reach, and
+the win stays local. Minesweeper's chord therefore skips a neighbor that an
+earlier neighbor's flood already opened; `tests/minesweeper-rules.test.mjs`
+checks every rejection over fixed boards. Its controller also runs each input on
+a copy of the state and keeps the copy only after the rules accept the input and
+the session records it. A fix that only widens what the rules accept needs no
+rules-version bump: no older browser recorded the newly legal input, and the
+Worker deploys before the page that does.
 
 `rules.js` defines result protocol 2 and initial rules, replay, and generator
 versions 1. Bump the relevant version when a deployed contract changes. Legacy
@@ -202,3 +213,13 @@ the acknowledged refreshed read and drained queue. Observing a session or event
 request alone does not establish that the response has settled. Hold issuance
 and restore requests explicitly to test logical ownership across async replies.
 Run the full repository quality gates before release.
+
+A win that saves locally with "could not be verified for publication" failed
+between issuance and the receipt. Read the failing request: `finish/continue`
+answering 400 `Replay does not reach a terminal result` means the browser
+applied an input it never recorded, so replay the recorded inputs from the
+issued state to find the gap. To reproduce without production, serve the site
+locally and route the page's Worker requests into `handleRequest` from
+`workers/game-stats/src/router.mjs`, with `tests/helpers/sqlite-d1.mjs` and the
+migrations as D1 and the production `Origin` on each request; the Worker rejects
+any other origin before it writes.

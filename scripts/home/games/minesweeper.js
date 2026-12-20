@@ -284,6 +284,8 @@
       }
       if (!covered.length) fail("illegal-action", "Minesweeper chord reveals no cells");
       for (const index of covered) {
+        // Opening an earlier empty neighbor may already have uncovered this one.
+        if (state.cells[index].revealed) continue;
         revealFrom(state, index, work);
         if (state.terminal) break;
       }

@@ -215,11 +215,12 @@
 
   const msApplyEngineInput = (input, { record = true } = {}) => {
     if (!msState.engineState) return false;
-    transitionMinesweeper(msState.engineState, {
-      seq: msState.engineState.nextSeq,
-      ...input,
-    });
+    // The rules run on a copy, so an input they reject cannot move the board
+    // ahead of the replay recorded for verification.
+    const next = structuredClone(msState.engineState);
+    transitionMinesweeper(next, { seq: next.nextSeq, ...input });
     if (record && typeof msStats.recordInput === "function") msStats.recordInput(input);
+    msState.engineState = next;
     msSyncEngineState();
     return true;
   };
