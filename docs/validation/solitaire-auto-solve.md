@@ -2,7 +2,7 @@
 
 - Purpose: Finish a fully revealed Solitaire game with an animated card-by-card auto-solve, and stage that state from Admin Controls.
 - Scope: Solitaire toolbar swap, auto-solve availability rule, greedy foundation ordering, flight/flash/window-impact animation, victory playback, presentation-only Admin game-win preset, and browser interaction guards.
-- Last verified: 2026-09-24
+- Last verified: 2026-12-20
 
 ## Contract
 
@@ -46,7 +46,7 @@
   knocked 12px along the card's travel direction with a short rebound via the
   Web Animations API (`composite: "add"`, skipped under reduced motion).
 - **Victory.** After the last card lands `solCheckWin` runs, so the Victory
-  Royale video, fireworks, achievement, stats event, and gameWin random events
+  Royale video, fireworks, stats event, and `gameWin` activity hook
   fire exactly once and only at the end. Undo stays disabled while solving and
   after the win.
 - **Guards.** Board clicks, keyboard activation, and pointer events are blocked
@@ -60,8 +60,8 @@
   first four columns, empty stock, waste, and foundations, zero moves, and no
   stats session. The check button is ready; nothing plays until it is pressed.
   Presentation boards never publish statistics or trigger random events, even
-  when finished by hand; the visual-effects switch skips fireworks and the
-  achievement but always plays the video.
+  when finished by hand. The visual-effects switch controls the fireworks. Both
+  settings play the victory video.
 
 ## Verification
 

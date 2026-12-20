@@ -891,6 +891,7 @@ for (const viewport of victoryViewports) {
     await page.evaluate(() => window.__solitairePublishFlowTest.triggerWin());
     await expect(overlay).toBeVisible();
     await expect(overlay).toHaveAttribute("aria-hidden", "false");
+    await expect(page.locator(".ms-achievement.is-showing")).toHaveCount(0);
     await expect
       .poll(() => video.evaluate((element) => element.readyState))
       .toBeGreaterThanOrEqual(2);

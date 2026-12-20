@@ -52,7 +52,7 @@ const {
   `
   ${sourceSection("const solSuitOrder =", "const solRankNames =")}
   ${sourceSection("const solCloneCards =", "const solAutoSolveTiming =")}
-  ${sourceSection("const solAutoSolveTiming =", "const solShowAchievement =")}
+  ${sourceSection("const solAutoSolveTiming =", "const solHideVictoryVideo =")}
   return {
     solAutoSolveIntervalMs,
     solAutoSolvePhaseMs,

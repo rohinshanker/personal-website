@@ -1,7 +1,7 @@
 (() => {
   const { loadDeferredMedia } = window.homeActivation;
   const { createGameStatsHooks } = window.homeGameStats;
-  const { flashBanner, prefersReducedMotion } = window.homeUtil;
+  const { prefersReducedMotion } = window.homeUtil;
   const { registerWindowLifecycle, setWindowOpen } = window.homeWindows;
   const { notifyActivity } = window.homeActivity;
   const { formatSevenSegmentCounter, setSevenSegmentCounter } = window.homeMinesweeper;
@@ -43,8 +43,6 @@
   const solUndo = document.getElementById("sol-undo");
 
   const solAutoSolve = document.getElementById("sol-auto-solve");
-
-  const solAchievement = document.getElementById("sol-achievement");
 
   const solFireworks = document.getElementById("sol-fireworks");
 
@@ -730,10 +728,6 @@
     return [...runs, [], [], []];
   };
 
-  const solShowAchievement = () => {
-    flashBanner(solAchievement);
-  };
-
   const solHideVictoryVideo = () => {
     if (!solVictoryVideoOverlay || !solVictoryVideo) return;
     if (solVictoryFrameRequest) {
@@ -963,15 +957,11 @@
 
   const solTriggerVictoryEffects = () => {
     if (solState.presentation) {
-      if (solState.presentation.visualEffects) {
-        solStartFireworks();
-        solShowAchievement();
-      }
+      if (solState.presentation.visualEffects) solStartFireworks();
       solPlayVictoryVideo();
       return;
     }
     solStartFireworks();
-    solShowAchievement();
     solPlayVictoryVideo();
     solStats.recordEvent(
       {

@@ -811,11 +811,11 @@ test("runtime orchestration integrates the complete event registry without publi
   const presentationBranch = sourceBetween(
     victoryRuntime,
     "if (solState.presentation) {",
-    "solStartFireworks();\n  solShowAchievement();\n  solPlayVictoryVideo();\n  solStats.recordEvent(",
+    "solStartFireworks();\n  solPlayVictoryVideo();\n  solStats.recordEvent(",
   );
   assert.match(
     presentationBranch,
-    /if \(solState\.presentation\.visualEffects\) \{[\s\S]*?solStartFireworks\(\);[\s\S]*?solShowAchievement\(\);/,
+    /if \(solState\.presentation\.visualEffects\) solStartFireworks\(\);/,
   );
   assert.match(presentationBranch, /solPlayVictoryVideo\(\);\s*return;/);
   assert.doesNotMatch(

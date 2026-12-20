@@ -14,6 +14,7 @@ test("Solitaire keeps the victory media wired to an accessible overlay", async (
     home,
     /id="sol-victory-video-overlay" aria-hidden="true">[\s\S]*?id="sol-victory-video"[\s\S]*?data-src="assets\/solitaire-cards\/victory-royale\.webm"[\s\S]*?id="sol-victory-canvas" aria-hidden="true"/,
   );
+  assert.doesNotMatch(home, /id="sol-achievement"/);
   assert.match(home, /href="styles\/home\/apps\/solitaire\.css\?v=[^"]+"/);
   assert.match(home, /src="scripts\/home\/features\/solitaire\.js\?v=[^"]+"/);
   await access(new URL("assets/solitaire-cards/victory-royale.webm", root));
@@ -33,7 +34,6 @@ const createVictoryHarness = async ({
       `const foundationCards = Array.from({ length: ${foundationCount} }, () => ({}));`,
       `const solState = { won: ${won}, moves: 17, statsSession: 'session-1', presentation: ${JSON.stringify(presentation)}, foundations: Object.fromEntries(solSuitOrder.map((suit, index) => [suit, foundationCards.slice(index * 13, (index + 1) * 13)])) };`,
       "const solStartFireworks = () => calls.push('fireworks');",
-      "const solShowAchievement = () => calls.push('achievement');",
       "const solPlayVictoryVideo = () => calls.push('video');",
       "const createGameStatsEvent = (event) => event;",
       "const recorded = [];",
@@ -104,7 +104,6 @@ test("the production win transition records and presents a victory exactly once"
   assert.deepEqual(plain(context.read()), {
     calls: [
       "fireworks",
-      "achievement",
       "video",
       ["record", { game: "solitaire", type: "win", metric: 17 }, "session-1"],
       ["activity", "gameWin", { game: "solitaire" }],
@@ -127,7 +126,7 @@ test("the server's move count replaces the finished board's own, and only that b
 
 test("presentation victories never publish gameplay with either effects setting", async () => {
   for (const [visualEffects, expectedCalls] of [
-    [true, ["fireworks", "achievement", "video"]],
+    [true, ["fireworks", "video"]],
     [false, ["video"]],
   ]) {
     const context = await createVictoryHarness({ presentation: { visualEffects } });
