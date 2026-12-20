@@ -86,11 +86,11 @@
     explosionPromise = Promise.all([
       loadStylesheet(
         "minesweeper-explosion-styles",
-        "styles/home/minesweeper-explosion.css?v=ms-blast-20261210",
+        "styles/home/minesweeper-explosion.css?v=ms-blast-lock-20261220",
       ),
       loadClassicScript(
         "minesweeper-explosion",
-        "scripts/home/features/minesweeper-explosion.js?v=ms-blast-repair-20261210",
+        "scripts/home/features/minesweeper-explosion.js?v=ms-blast-lock-resize-20261220",
         () => Boolean(window.homeMinesweeperExplosion),
       ),
     ])

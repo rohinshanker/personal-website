@@ -14,3 +14,13 @@
   height: 282px;
   transform: translate(-50%, -50%);
 }
+
+/* Keep native bars and their geometry, but exclude their hit targets. */
+.ms-board.ms-blast-scroll-locked {
+  pointer-events: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+.ms-board.ms-blast-scroll-locked .ms-grid {
+  pointer-events: auto;
+}

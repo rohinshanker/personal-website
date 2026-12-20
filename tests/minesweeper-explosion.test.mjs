@@ -58,3 +58,55 @@ test("fixed-step physics bounces from every wall and rests above taskbar", () =>
     assert.equal(JSON.stringify(p), before);
   }
 });
+
+test("each eligible loss draws once, without a session cap; ineligible losses draw nothing", async () => {
+  const source = await readProductionScript(
+    new URL("../scripts/home/features/minesweeper-explosion.js", import.meta.url),
+  );
+  const body = source.slice(source.indexOf("const tryLoss ="), source.indexOf("const preview ="));
+  const sandbox = {
+    ready: true,
+    shown: true,
+    effects: true,
+    paused: false,
+    forced: false,
+    draws: 0,
+    blasts: 0,
+    window: {},
+  };
+  sandbox.visible = () => sandbox.shown;
+  sandbox.enabled = () => sandbox.effects;
+  sandbox.window.homeEventRuntime = { shouldPauseNaturalRandomEvents: () => sandbox.paused };
+  sandbox.Math = {
+    random: () => {
+      sandbox.draws++;
+      return 0.32999;
+    },
+  };
+  sandbox.shouldExplode = shouldExplode;
+  sandbox.blast = () => {
+    sandbox.blasts++;
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${body}; globalThis.attempt = tryLoss`, sandbox);
+  for (let i = 0; i < 20; i++) assert.equal(sandbox.attempt(), true);
+  assert.equal(sandbox.draws, 20);
+  assert.equal(sandbox.blasts, 20);
+  for (const key of ["ready", "shown", "effects", "paused"]) {
+    const before = sandbox[key];
+    sandbox[key] = !before;
+    assert.equal(sandbox.attempt(), false);
+    sandbox[key] = before;
+  }
+  assert.equal(sandbox.draws, 20);
+  sandbox.Math.random = () => {
+    sandbox.draws++;
+    return 0.33;
+  };
+  assert.equal(sandbox.attempt(), false);
+  assert.equal(sandbox.draws, 21);
+  sandbox.paused = true;
+  sandbox.forced = true;
+  assert.equal(sandbox.attempt(), true);
+  assert.equal(sandbox.forced, false);
+});

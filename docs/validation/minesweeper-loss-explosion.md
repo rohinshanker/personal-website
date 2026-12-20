@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the approved local-blast presentation independently of gameplay.
 - Scope: `features/minesweeper-explosion.js`, its lazy stylesheet, sprite and MP3.
-- Last verified: 2026-12-11
+- Last verified: 2026-12-20
 
 ## Trigger and integrity
 
@@ -39,6 +39,35 @@ blast) shows it again on a lost board, whether or not that loss exploded.
 Reduced motion keeps static holes and one dim damaged digit, without flight,
 flash or flicker.
 
+## Scroll lock
+
+An overflowing board keeps its native scrollbar geometry and thumb position
+from the first hole until damage is cleared, including reduced motion and
+Administrator preview. The scrollbar hit targets are excluded; non-passive
+wheel/touch listeners cancel gestures and scrolling keys cancel their defaults.
+Focus and script scroll steps restore the captured position before animation
+frames paint. A foreign script scrolling from inside an animation frame is
+put back on the next frame. The original grid and focus order remain in place.
+New game, difficulty, effects-off, replacement blast and page exit release the
+listeners and class with damage cleanup. Closing a lost board retains both
+holes and lock; other close paths clear both. Unaffected boards keep native
+scrolling. A damaged board that starts overflowing after a window or viewport
+resize acquires the lock when its holes are recut; an existing lock is retained.
+No engine or session state participates.
+
+At 375×812, 768×1024, 1280×800 and 1440×900, sample scroll offsets and tile
+rectangles every animation frame during wheel, scrollbar and keyboard,
+focus and `scrollIntoView` input; expect no displacement or document chaining.
+The dedicated scroll-lock spec removes Chromium's `--hide-scrollbars` launch
+argument. It asserts a nonzero native bar thickness, proves end-button, track
+and thumb-drag scrolling before a blast, then checks unchanged offsets and
+painted-bar screenshots after the same inputs while locked. A scrollbar-origin
+CDP touch gesture likewise moves the unlocked board, remains fixed while
+locked, and moves again after cleanup; padding-origin touch was inert.
+Chromium tests also exercise its text-search engine with a temporary marker
+(the real cells contain no searchable text). Frame sampling does not establish
+compositor behavior on other engines or browser-toolbar Find behavior.
+
 ## Sound and loading
 
 Opening Minesweeper requests the module and stylesheet through the shared
@@ -60,7 +89,7 @@ reloads and clears any live damage or force flag.
 
 ```sh
 node --test tests/minesweeper-explosion.test.mjs
-UI_TEST_PORT=4424 npx playwright test tests/ui/minesweeper-explosion.spec.mjs --workers=1
+UI_TEST_PORT=4452 npx playwright test tests/ui/minesweeper-explosion.spec.mjs tests/ui/minesweeper-blast-scroll-lock.spec.mjs --workers=1
 node scripts/update-game-integrity.mjs --check
 ```
 

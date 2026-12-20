@@ -56,6 +56,54 @@
   const grid = document.getElementById("ms-grid");
   const banner = document.getElementById("ms-lose-banner");
   const counter = document.getElementById("ms-mines");
+  const board = grid.closest(".ms-board");
+  let releaseScrollLock = () => {};
+  let scrollLocked = false;
+  const lockScroll = () => {
+    if (
+      scrollLocked ||
+      (board.scrollWidth <= board.clientWidth && board.scrollHeight <= board.clientHeight)
+    )
+      return;
+    const left = board.scrollLeft;
+    const top = board.scrollTop;
+    const hold = () => {
+      board.scrollLeft = left;
+      board.scrollTop = top;
+    };
+    const block = (event) => event.preventDefault();
+    const keys = new Set([
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "PageUp",
+      "PageDown",
+      "Home",
+      "End",
+      " ",
+    ]);
+    const keydown = (event) => {
+      if (keys.has(event.key)) block(event);
+    };
+    scrollLocked = true;
+    board.classList.add("ms-blast-scroll-locked");
+    board.addEventListener("wheel", block, { passive: false });
+    board.addEventListener("touchmove", block, { passive: false });
+    board.addEventListener("keydown", keydown, true);
+    // Scroll steps run before animation-frame callbacks/paint. User gestures are
+    // blocked above; focus, find and script scrolling are restored in that step.
+    board.addEventListener("scroll", hold);
+    releaseScrollLock = () => {
+      scrollLocked = false;
+      board.classList.remove("ms-blast-scroll-locked");
+      board.removeEventListener("wheel", block);
+      board.removeEventListener("touchmove", block);
+      board.removeEventListener("keydown", keydown, true);
+      board.removeEventListener("scroll", hold);
+      releaseScrollLock = () => {};
+    };
+  };
   let originalClipPath = "";
   const originalBannerStyle = banner.getAttribute("style");
   const restoreStyle = (element, style) => {
@@ -171,6 +219,7 @@
   const clearDamage = ({ newGame = false } = {}) => {
     generation++;
     stopWork();
+    releaseScrollLock();
     missing.forEach(({ element, style }) => {
       restoreStyle(element, style);
       delete element.dataset.msBlastMissing;
@@ -299,6 +348,7 @@
         // A missing decoder or unavailable media must never delay the picture.
       }
     }
+    lockScroll();
     mark("blasting");
     const index = cells.indexOf(mine);
     const cols = Number(grid.getAttribute("aria-colcount"));
@@ -393,11 +443,17 @@
   observer.observe(win, { attributes: true, attributeFilter: ["class"] });
   observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new ResizeObserver(() => {
-    if (missing.length && visible()) cutHoles();
+    if (missing.length && visible()) {
+      lockScroll();
+      cutHoles();
+    }
   }).observe(win);
   // A change of the window's scale does not reach the observer above.
   window.addEventListener("resize", () => {
-    if (missing.length && visible()) cutHoles();
+    if (missing.length && visible()) {
+      lockScroll();
+      cutHoles();
+    }
   });
   window.addEventListener("pagehide", () => {
     forced = false;
