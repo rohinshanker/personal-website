@@ -158,3 +158,7 @@ For an organic take, enable **Promo random mode (more, smaller events)** and clo
 Earthquake appears in the standard event catalogue and supports Trigger Now. It has no window preview; Reset Scene reloads Home and page exit cancels its run.
 
 Wikipedia Donation appears in the standard catalogue with an inert first-window preview and Trigger Now. Its confirmation is part of the same event; Reset Scene clears both by reloading Home.
+
+Onett Car joins the standard catalogue with Trigger Now and no window preview.
+Its lazy resources, game protection and shared Neko recovery follow
+[onett-car-event.md](onett-car-event.md).

@@ -179,18 +179,60 @@
     for (const [name, namespace] of [
       ["displacement", "homeEventDisplacement"],
       ["carrying-crew", "homeEventCarryingCrew"],
+      ["event-run", "homeEventRun"],
       ["earthquake", "homeEventEarthquake"],
     ]) {
-      await loadClassicScript(
-        name,
-        `scripts/home/events/${name}.js?v=earthquake-repair-20261210`,
-        () => Boolean(window[namespace]),
+      await loadClassicScript(name, `scripts/home/events/${name}.js?v=onett-r4-20261220`, () =>
+        Boolean(window[namespace]),
       );
+    }
+  };
+
+  const onettAudio = new Map();
+  const loadOnettCarResources = async () => {
+    await loadStylesheet("earthquake-styles", "styles/home/earthquake.css?v=earthquake-20261210");
+    await loadStylesheet("onett-car-styles", "styles/home/onett-car.css?v=onett-r4-20261220");
+    for (const [name, namespace] of [
+      ["displacement", "homeEventDisplacement"],
+      ["carrying-crew", "homeEventCarryingCrew"],
+      ["event-run", "homeEventRun"],
+      ["onett-car", "homeEventOnettCar"],
+    ]) {
+      await loadClassicScript(name, `scripts/home/events/${name}.js?v=onett-r4-20261220`, () =>
+        Boolean(window[namespace]),
+      );
+    }
+    await Promise.all(
+      ["van-nose-left.png", "van-nose-right.png", "warning-marker.svg", "warning-arrow.svg"].map(
+        (file) =>
+          startResourceLoad(`onett-${file}`, () => {
+            const image = document.createElement("img");
+            image.hidden = true;
+            image.src = `assets/random-events/onett/${file}`;
+            return image;
+          }),
+      ),
+    );
+    // Audio is best effort: neither a stalled preload nor an error owns the event gate.
+    for (const file of ["horn.wav", "engine.mp3"]) {
+      if (onettAudio.get(file)?.error) {
+        onettAudio.get(file).remove();
+        onettAudio.delete(file);
+      }
+      if (onettAudio.has(file)) continue;
+      const audio = document.createElement("audio");
+      audio.hidden = true;
+      audio.preload = "auto";
+      audio.src = `assets/random-events/onett/${file}`;
+      onettAudio.set(file, audio);
+      document.head.append(audio);
     }
   };
 
   window.homeResources = Object.freeze({
     loadEarthquakeResources,
+    loadOnettCarResources,
+    getOnettAudio: (file) => onettAudio.get(file),
     shakePage,
     HOME_RESOURCE_URLS,
     cancelAdminResourceLoad,

@@ -132,3 +132,7 @@ Vitals or a Lighthouse score.
 Earthquake uses `loadEarthquakeResources()` for its own stylesheet and ordered displacement, carrying-crew and earthquake scripts on first trigger. None belongs in entry warm-up.
 
 Wikipedia Donation keeps both logo PNGs deferred until its managed alert, its Administrator preview or the Credits window activates. Its static hidden windows use the shared on-demand random-event stylesheet.
+
+Onett Car uses `loadOnettCarResources()` on first trigger for its stylesheet,
+shared event-run/displacement/crew scripts, scene, four pictures and horn/engine.
+The shared run helper is also loaded before earthquake. See [onett-car-event.md](onett-car-event.md).

@@ -695,9 +695,9 @@ test("unexpected decorative work error is reported and cancels the run", async (
 }) => {
   await prepare(page, { width: 1280, height: 800 });
   const source = await readProductionScript(
-    new URL("../../scripts/home/events/earthquake.js", import.meta.url),
+    new URL("../../scripts/home/events/event-run.js", import.meta.url),
   );
-  await page.route("**/scripts/home/events/earthquake.js?*", (route) =>
+  await page.route("**/scripts/home/events/event-run.js?*", (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body: replaceOnce(

@@ -1,7 +1,7 @@
 # Earthquake event
 
 - Purpose: Preserve the approved silent tremor and interactive icon recovery.
-- Scope: `scripts/home/events/{earthquake,displacement,carrying-crew}.js`, the Neko lease, lazy resources and Administrator event trigger.
+- Scope: `scripts/home/events/{earthquake,event-run,displacement,carrying-crew}.js`, the Neko lease, lazy resources and Administrator event trigger.
 - Last verified: 2026-12-11
 
 Three visible desktop icons are selected at random. The 2.8 second, decaying
@@ -40,7 +40,7 @@ The existing registry supplies standard probabilities, cooldowns, kind limits,
 and seeded triggering. The event itself prevents activation and stops its run
 when Administrator effects are off. Administrator lists
 Earthquake automatically and its Trigger Now button runs the real event.
-Earthquake CSS and all three scripts load on first use, never in entry warm-up.
+Earthquake CSS and all four scripts load on first use, never in entry warm-up.
 Failed requests remove their resource element and allow the next trigger to retry.
 
 ## Verification
@@ -50,3 +50,7 @@ and `UI_TEST_PORT=4423 npx playwright test tests/ui/earthquake.spec.mjs --worker
 Review fall, rest and bed-carry captures at 375×812 and 1280×800. Exercise Neko
 asleep and chasing, keyboard activation, interruption, resource retry and the
 Administrator trigger. Run the site quality gates before shipping.
+
+The car and earthquake share `event-run.js` for run ownership and dust, and
+mutually exclude pending loads and active runs. Earthquake retains its original
+window-avoiding, downward-only landing search and two-cat recovery.

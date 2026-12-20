@@ -2,7 +2,11 @@ import { dedentScriptBody } from "../../helpers/home-scripts.mjs";
 import { routeHomeScript } from "./home-script-routes.mjs";
 
 // Earthquake uses the standard policy; it has no forced-Start or debug override.
-export const PRODUCTION_STANDARD_EVENT_IDS = Object.freeze(["earthquake", "wikipedia-donation"]);
+export const PRODUCTION_STANDARD_EVENT_IDS = Object.freeze([
+  "earthquake",
+  "onett-car",
+  "wikipedia-donation",
+]);
 
 export const PRODUCTION_FORCED_START_EVENT_IDS = Object.freeze(["neko-stream-system-alert"]);
 

@@ -1337,7 +1337,9 @@
     });
   };
 
+  const carBusy = () => onettPending || Boolean(window.homeEventOnettCar?.isVisible());
   const canStartEarthquake = () =>
+    !carBusy() &&
     !document.body.classList.contains("is-admin-vfx-off") &&
     !window.homeWindows
       .getActiveWindow()
@@ -1373,6 +1375,49 @@
         },
         () => {
           if (generation === earthquakeGeneration) earthquakePending = false;
+        },
+      );
+    },
+  });
+
+  let onettPending = false;
+  let onettGeneration = 0;
+  const canStartOnettCar = () =>
+    !document.body.classList.contains("is-admin-vfx-off") &&
+    !window.homeEventRuntime.isRandomEventGameplayLockActive() &&
+    !earthquakePending &&
+    !window.homeEventEarthquake?.isVisible();
+  const cancelOnettCar = () => {
+    onettGeneration++;
+    onettPending = false;
+    window.homeEventOnettCar?.stop();
+  };
+  window.addEventListener("pagehide", cancelOnettCar);
+  const onettEffectsObserver = new MutationObserver(() => {
+    if (document.body.classList.contains("is-admin-vfx-off")) cancelOnettCar();
+  });
+  onettEffectsObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  registerRandomEvent({
+    id: "onett-car",
+    kind: RANDOM_EVENT_KIND_NON_INTERACTIVE,
+    isVisible: carBusy,
+    canTrigger: () => canStartOnettCar() && !carBusy(),
+    run: () => {
+      if (!canStartOnettCar()) return;
+      const generation = ++onettGeneration;
+      window.homeEventOnettCar?.stop();
+      onettPending = true;
+      window.homeResources.loadOnettCarResources().then(
+        () => {
+          if (generation !== onettGeneration) return;
+          onettPending = false;
+          return window.homeEventOnettCar.run().catch((error) => {
+            if (!window.homeEventOnettCar.isStopError(error))
+              console.error("[Rohin OS] Onett car failed", error);
+          });
+        },
+        () => {
+          if (generation === onettGeneration) onettPending = false;
         },
       );
     },
@@ -1943,6 +1988,7 @@
 
   window.homeEventPrompts = Object.freeze({
     canStartEarthquake,
+    canStartOnettCar,
     isMcAfeeDownloadInProgress,
     bidenBlastWindow,
     calendarReminderWindow,

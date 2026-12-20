@@ -61,6 +61,8 @@ test("every Home script is loaded by home.html exactly once", async () => {
     "scripts/home/events/displacement.js",
     "scripts/home/events/carrying-crew.js",
     "scripts/home/events/earthquake.js",
+    "scripts/home/events/event-run.js",
+    "scripts/home/events/onett-car.js",
     "scripts/home/features/minesweeper-explosion.js",
   ]);
 

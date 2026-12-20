@@ -609,7 +609,7 @@ test("direct events and fixed seeded controls run locally without duplicate natu
         )
         .map((event) => event.id),
     ),
-  ).toEqual(["earthquake"]); // Whole-page tremor has a trigger, without a window preview.
+  ).toEqual(["earthquake", "onett-car"]); // Whole-page tremor has a trigger, without a window preview.
   await eventList.selectOption("earthquake");
   await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
     "This event does not have a window preview.",

@@ -226,3 +226,7 @@ Keep transient reports under ignored `test-results/`, `playwright-report/`, or
 - Axe checks the driven states and retains the exact pre-existing Solitaire
   nested-interactive exception. It is not a complete accessibility audit; see
   [browser-visual-accessibility.md](browser-visual-accessibility.md).
+
+Onett Car joins the standard catalogue with Trigger Now and no window preview.
+Its lazy resources, game protection and shared Neko recovery follow
+[onett-car-event.md](onett-car-event.md).

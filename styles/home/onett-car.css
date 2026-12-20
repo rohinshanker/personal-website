@@ -1,0 +1,24 @@
+.oc-marker,
+.oc-arrow,
+.oc-van {
+  position: absolute;
+  pointer-events: none;
+}
+.oc-van > img,
+.oc-shadow {
+  position: absolute;
+}
+.oc-van > img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+/* The frame's flat ground shadow, drawn under the picture. */
+.oc-shadow {
+  background: #010101;
+}
+
+.oc-scene {
+  --earthquake-layer-z: 9000;
+}

@@ -26,6 +26,14 @@
   });
   /** Claw frames facing a surface on the given side of the cat. */
   const CLAW = Object.freeze(["upclaw1", "upclaw2"]);
+  const CLAW_SIDES = Object.freeze({
+    top: CLAW,
+    right: ["rightclaw1", "rightclaw2"],
+    bottom: ["downclaw1", "downclaw2"],
+    left: ["leftclaw1", "leftclaw2"],
+  });
+  const clawSideFor = (dx, dy) =>
+    Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "bottom" : "top";
   const OCTANTS = Object.freeze(Object.keys(RUN));
   /** Which way a back load leans for each facing: -1 back to the left, 1 to the right. */
   const LEAN = Object.freeze({
@@ -60,19 +68,19 @@
    * routed test page). Until a frame decodes it falls back to its file.
    */
   const decoded = new Map();
-  let preloaded = false;
+  const preloaded = new Set();
   const spriteUrl = (name) => `${SPRITE_BASE}/${name}.png`;
   const spriteSource = (name) => decoded.get(name) ?? spriteUrl(name);
-  const preload = () => {
-    if (preloaded) return;
-    preloaded = true;
+  const preload = (car = false) => {
     const names = [
       "awake",
       ...Object.values(RUN).flat(),
-      ...CLAW,
+      ...(car ? Object.values(CLAW_SIDES).flat() : CLAW),
       ...OCTANTS.map((direction) => `fp_${direction}`),
     ];
     for (const name of names) {
+      if (preloaded.has(name)) continue;
+      preloaded.add(name);
       const image = new Image();
       image.addEventListener(
         "load",
@@ -96,7 +104,8 @@
 
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-  const createCrew = (kit) => {
+  const createCrew = (kit, { car = false } = {}) => {
+    if (car) preload(true);
     let layer = null;
     let bedLease = null;
     let bedUsed = false;
@@ -121,7 +130,7 @@
      * per kit second.
      */
     const cat = ({ edge = "right", at, speed = SPEED, borrowed } = {}) => {
-      preload();
+      preload(car);
       const size = viewport();
       const start = {
         left: [-SIZE, at ?? floorY()],
@@ -285,7 +294,9 @@
             };
             const lifted = await handle.moveTo(seat, {
               duration: 260,
+              easing: "ease-out",
               arc: 18,
+              clamp: false,
             });
             if (!lifted) return false;
             neko.carrying = handle;
@@ -304,7 +315,7 @@
           if (!handle) return false;
           neko.carrying = null;
           const home = handle.home();
-          const landed = await handle.restore({ duration, arc: 22 });
+          const landed = await handle.restore({ duration, easing: "ease-out", arc: 22 });
           if (landed && kit.fx) {
             kit.spawn(() =>
               kit.fx.dust(home.left + home.width / 2, home.top + home.height - 4, { count: 4 }),
@@ -313,9 +324,15 @@
           return landed;
         },
         /** A small fix gesture: claws at `target` (a handle, or `{ x, y }`) twice. */
-        async fix() {
+        async fix(target) {
           neko.halt();
-          for (const name of CLAW) {
+          const rect = typeof target?.rect === "function" ? target.rect() : null;
+          const point = rect
+            ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+            : target;
+          const frames =
+            car && point ? CLAW_SIDES[clawSideFor(point.x - neko.x, point.y - neko.y)] : CLAW;
+          for (const name of frames) {
             setSprite(name);
             await kit.wait(90);
           }
@@ -410,6 +427,10 @@
       if (handle.isReleased()) return false;
       const reach = pickupStand(neko, handle.rect());
       if (!(await neko.runTo(reach.x, reach.y)) || handle.isReleased()) return false;
+      if (handle.kind === "window") {
+        await neko.fix(handle);
+        return handle.restore({ duration: 520, arc: 12 });
+      }
       if (!(await neko.pickUp(handle))) return false;
       if (ownBed) neko.el.dataset.bedPhase = "carry";
       const slot = handle.home();
@@ -417,7 +438,7 @@
       await neko.walkTo(stand.x, stand.y);
       const landed = await neko.putDown();
       if (landed && fix) {
-        await neko.fix();
+        await neko.fix({ x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 });
       }
       return landed;
     };
@@ -474,5 +495,5 @@
     });
   };
 
-  window.homeEventCarryingCrew = Object.freeze({ createCrew, directionFor });
+  window.homeEventCarryingCrew = Object.freeze({ createCrew, directionFor, clawSideFor });
 })();

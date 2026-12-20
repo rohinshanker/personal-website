@@ -43,3 +43,7 @@ Playwright's fake clock fires `requestAnimationFrame` on an absolute 16 ms grid 
 Because the implementation lives in the feature-local event/creature modules, changes require `node scripts/update-game-integrity.mjs` followed by its `--check` form. Commit the generated browser config, both HTML cache tokens, and both Wrangler build versions together.
 
 The desktop Neko also exposes `reserveDesktopNeko()` for borrowing its real image during earthquake bed recovery. This does not create a stream cat. See [earthquake-event.md](earthquake-event.md).
+
+Onett Car joins the standard catalogue with Trigger Now and no window preview.
+Its lazy resources, game protection and shared Neko recovery follow
+[onett-car-event.md](onett-car-event.md).
