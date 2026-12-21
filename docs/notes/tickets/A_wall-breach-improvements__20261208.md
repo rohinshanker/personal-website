@@ -4,9 +4,35 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-20
-- Current State: A sixth-round draft is ready for the owner's review (built 2026-12-20 to his fifth review; see "Draft round six"): he approved the ten movement patterns, and now the alert opens centred and lower, the gas is drawn with the Soot Sprites event's smoke, and each scout flies 0.2× faster than the one before, from 1.2×. He is asked to choose the smoke's colour and whether the speed should stop climbing. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
-- Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
-- Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+- Current State: The owner approved the seventh-round draft on 2026-12-20 ("everything looks good") and the production event was built from it the same day (see "Production build"). It is on `main` in the same push as this text, as the commit "Build approved wall breach scouts as a lazy production scene", and reaches the live site when he approves that push's release run. Stays open until he has seen it there. This ticket text was written by an agent and has not been reviewed by the owner.
+- Verification: `node --test tests/wall-breach-scouts.test.mjs tests/credits-random-event-art.test.mjs tests/home-resource-loading.test.mjs`, `npx playwright test tests/ui/wall-breach.spec.mjs tests/ui/credits-random-event-art.spec.mjs --workers=1`, `node docs/assets-src/random-events/scouts/build-idle-strips.mjs --check`, `node scripts/update-game-integrity.mjs --check` and the full gates in `docs/validation/site-quality-gates.md`. What agents ran and rendered is under "Production build". The owner has watched the draft, not the production build.
+- Cleanup: Resolve after the owner has seen the scouts on the live site. The contract is in `docs/validation/wall-breach-event.md`; delete this ticket and its queue row.
+
+## Production build (2026-12-20)
+
+Agent-written record; the owner has not read this section.
+
+- What ships: the round-seven scene behind the live event. `scripts/home/events/` gains `wall-breach.js` (canvas scene), `scout-sim.js` (the draft's simulation, byte for byte), `scout-art.js` and `scout-smoke.js`; `styles/home/wall-breach.css`; nine character sheets and nine idle strips under `assets/random-events/scouts/`; nine Credits entries, and a Credits window that scrolls inside a phone's height.
+- Loading: nothing is fetched at page load. The first wall breach fetches about 341 kB (uncompressed) while the shakes play; the Credits strips, about 26 kB, load when Credits opens. Art that is late or fails skips the scouts and the alert opens as before.
+- Where it differs from the draft he watched, all agents' choices: the alert is the live event's own and the scouts are decoration, so nothing in the scene moves, restyles or closes it, and a dragged alert stays where it was put when the scene ends; resizing the window or switching effects off in the Administrator removes the scouts and leaves the alert; a second wall breach while one is showing is ignored; under reduced motion there is no shake, flash or flight, the alert opens at once and the still of the nine characters fades in when its art arrives.
+- Timing against the draft at 1280×800, from the alert opening: Armin lands at 2.72 s and fires at 2.88 s, Mikasa lands at 4.47 s, leaves at 7.13 s and is gone at 7.81 s; the scene ends about 11 s after the alert. The browser spec holds those beats to the draft's within 60 ms at 1280×800 and 375×812.
+- How it was made: an agent built it on local branch `agent/prod-wall-breach-scouts`; the coordinating agent rendered it and found three defects (a dragged alert snapped back at the end, a resize closed the alert, reduced motion on a slow connection never showed the still), the first of which came from the coordinator's own brief; an independent agent review confirmed them and added a stacking fault and several tests that could not fail; the writer fixed all of it and showed fifteen deliberate breaks each failing a test.
+- Checked by agents, not by the owner: the writer's runs (Node suite 1,393 passed; `tests/ui/wall-breach.spec.mjs` 41 passed twice; the idle-strip check). On the fixed build the coordinator recorded the alert's box at 375×812, 768×1024, 1280×800 and 1440×900, clicked "Copy that!" with a real mouse, dragged the alert mid-scene, resized mid-scene, ran reduced motion and a second trigger on a delayed connection, and confirmed the scouts draw above the window stack in either stylesheet order; no page error. The bundle's own gate results go to the owner with the push.
+- Not verified by anyone: a physical phone, Firefox or WebKit, and the event judged by eye on the live site.
+- Left open: the nine sheets are a commercial game's art (Senran no Samurai Kingdom), downloaded and chosen by the owner and used without a licence; `assets/` is deployed, so this push publishes them. No sound.
+
+## Draft round seven (2026-12-20)
+
+Agent-written record of the owner's sixth review and what was built from it; he has not read this section.
+
+- Owner's review of round six (2026-12-20): "have armin's red flare travel up at 3x the speed. use the white smoke, ensure that all scouts have it, and have their speed start at 1.5x and increase by .05. have the first erin one use animation I. after armin leaves, have mikasa land on the alert and stand there until all of the other scouts pass, and then hook away herself". Then: "one edit: have the flare go all the way up and off the screen, rather than just going up a little bit". After watching the result: "everything looks good."
+- Where: `random-events/integration` at `beab68a` (the writer's commit is `84db831`, merged as `fa26343`).
+- Flare: the round leaves the gun at 750 sheet px/s, three times round six's, with no gravity, and goes out through the top of the screen at every size, trailing red from the gun to the top edge. The end cloud is gone.
+- Gas: white only, and every flying scout trails it (a floor of 0.03 puffs per sheet pixel flown). The black look, the speed cap and both switches are removed.
+- Speed: scout n flies at 1.5 + 0.05 (n − 1) times its pattern's speed, so 1.5× for the first and 2.25× for the sixteenth.
+- Patterns: Eren opens on I. Every letter A to J is still flown, on a phone too; a phone flies fourteen of the sixteen.
+- Mikasa: after Armin leaves she lands on the alert, stands at its right end until every other figure is off screen and hooks away last. She goes with a dragged alert and leaves at once when it closes.
+- Agents' choices where his words left a gap: which crossings changed pattern to make room for Eren's I and Mikasa's landing (Armin's late pass takes A, C moves from Mikasa to Eren, Mikasa's zip is dropped).
 
 ## Draft round six (2026-12-20)
 
@@ -90,14 +116,14 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 
 "Improve the attack on titan one." No further detail was given.
 
-## What the event does today
+## What the event did before the scouts
 
 - Registered as `wall-breach` in `scripts/home/events/prompts.js`, an interactive event with the standard probability.
 - `runWallBreachSequence` shakes the page three times 1500 ms apart, shakes a fourth time under a 760 ms full-white flash, then opens the alert.
 - Each shake puts `is-wall-breach-shaking` on `<html>` for 360 ms (`wall-breach-screen-shake` in `styles/home/random-events.css`, offsets of about 10 px in two steps). Every shake is identical.
 - The alert is the shared `random-alert-window` shell titled "Wall Breach", with `assets/random-events/wall-maria-logo.png` (233 KB), the line "Wall Maria has been breached. All scouts to their posts!" and one button, "Copy that!".
 - `tests/gears-nest.test.mjs` pins the constants, copy, markup and stylesheet names; it changes with the event.
-- An agent found no `prefers-reduced-motion` branch for the shake or the white flash in `prompts.js` or `random-events.css`. Confirm this and fix it here whichever direction is chosen.
+- Before this work there was no `prefers-reduced-motion` branch for the shake or the white flash. The production build adds one: no shake and no flash, and the alert opens at once.
 
 ## Proposals (agent-written, none selected)
 
@@ -117,7 +143,7 @@ Owner's instruction (2026-12-08): the finished event may not be pushed to `main`
 
 ## Decisions the owner still has to make
 
-Owner's review (2026-12-10) settled all three for the draft: keep the event as it is and add the scout scene he described, with the sprite sheets he supplied. Whether that art ships is his call at the final review.
+Owner's review (2026-12-10) settled all three for the draft: keep the event as it is and add the scout scene he described, with the sprite sheets he supplied. He approved the seventh-round draft on 2026-12-20 and asked for one bundled push; the coordinating agent reads that push as including the scouts and their art, and states the licence position to him again before pushing.
 
 1. Which proposals to build, or a different direction altogether.
 2. What is wrong with the event today, in the owner's eyes (too plain, too slow, too abrupt, the wrong image).
