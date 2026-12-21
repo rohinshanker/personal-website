@@ -15,7 +15,7 @@ const prepare = async (page, viewport, reducedMotion = "no-preference", chasing 
     replaceOnce(
       source,
       "window.homeNeko = Object.freeze({",
-      'window.__seedNekoFootprint = () => createNekoFootprint(300, 300, "right", 1);\nwindow.__readNeko = () => ({state: nekoState, x: nekoPosX, y: nekoPosY, prints: nekoFootprints.map((entry) => entry.element)});\nwindow.homeNeko = Object.freeze({',
+      "window.__seedNekoFootprint = () => createNekoFootprint({ src: NEKO_FOOTPRINT_SPRITES.right, side: 1, x: 300, y: 300 });\nwindow.__readNeko = () => ({state: nekoState, x: nekoPosX, y: nekoPosY, prints: nekoFootprints.map((entry) => entry.element)});\nwindow.homeNeko = Object.freeze({",
     ),
   );
   await routeHomeScript(page, "snake", (rawSource) => {

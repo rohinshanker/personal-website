@@ -599,21 +599,27 @@ test("direct events and fixed seeded controls run locally without duplicate natu
   const eventList = page.locator("#admin-event-list");
   const eventPreview = page.locator("#admin-event-preview");
   await expect(eventPreview).toHaveRole("img");
-  expect(
-    await page.evaluate(() =>
-      window.rohinAdminOrchestrator
-        .listEvents()
-        .filter(
-          (event) =>
-            !(window.rohinAdminOrchestrator.createEventPreview(event.id) instanceof Element),
-        )
-        .map((event) => event.id),
-    ),
-  ).toEqual(["earthquake", "onett-car"]); // Whole-page tremor has a trigger, without a window preview.
-  await eventList.selectOption("earthquake");
-  await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
-    "This event does not have a window preview.",
+  const withoutWindowPreview = await page.evaluate(() =>
+    window.rohinAdminOrchestrator
+      .listEvents()
+      .filter(
+        (event) => !(window.rohinAdminOrchestrator.createEventPreview(event.id) instanceof Element),
+      )
+      .map((event) => event.id),
   );
+  // Whole-page events and the desktop intro scenes have a trigger, without a window preview.
+  const introScenes = withoutWindowPreview.filter((id) => id.startsWith("intro-c"));
+  expect(introScenes).toHaveLength(28);
+  expect(withoutWindowPreview.filter((id) => !introScenes.includes(id))).toEqual([
+    "earthquake",
+    "onett-car",
+  ]);
+  for (const eventId of ["intro-c08-pawprints", "earthquake"]) {
+    await eventList.selectOption(eventId);
+    await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
+      "This event does not have a window preview.",
+    );
+  }
   const eventLabels = await eventList.locator("option").allTextContents();
   expect(eventLabels[0]).toBe("Random");
   await expect(eventList.locator('option[value="__random__"]')).toHaveCount(1);
