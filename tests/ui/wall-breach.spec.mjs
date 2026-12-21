@@ -44,13 +44,23 @@ const boot = async (page, width, height, motion) => {
     };
     const raf = window.requestAnimationFrame.bind(window),
       cancel = window.cancelAnimationFrame.bind(window);
+    // While `__sceneHeld` is set the run's own frame callbacks are parked: its
+    // simulation stops and its canvas keeps the last drawing. A test that must
+    // act on one moment of the scene holds it there, so the runner's pace
+    // cannot let the moment pass.
     window.requestAnimationFrame = (callback) => {
       const track = owned();
       let id;
-      id = raf((time) => {
+      const run = (time) => {
+        if (track && !frames.has(id)) return;
+        if (track && window.__sceneHeld) {
+          raf(run);
+          return;
+        }
         frames.delete(id);
         callback(time);
-      });
+      };
+      id = raf(run);
       if (track) frames.add(id);
       return id;
     };
@@ -78,15 +88,41 @@ const boot = async (page, width, height, motion) => {
       [...listeners.values()].reduce((sum, types) => sum + types.size, 0);
   });
 };
-const start = async (page) => {
+/** Starts a seeded run. `holdOnLanding` holds the scene on the frame Mikasa lands on the alert. */
+const start = async (page, { holdOnLanding = false } = {}) => {
   await page.evaluate(() => window.homeResources.loadWallBreachResources());
-  await page.evaluate(() => {
+  await page.evaluate((holdOnLanding) => {
     window.__frames = [];
-    window.homeEventWallBreach.probe = (frame) =>
+    window.homeEventWallBreach.probe = (frame) => {
       window.__frames.push({ ...frame, now: performance.now() });
+      if (!holdOnLanding || window.__heldAt !== undefined) return;
+      if (!frame.actors.some((a) => a.special === "lookout" && a.surface === "window")) return;
+      window.__heldAt = window.__frames.length - 1;
+      window.__sceneHeld = true;
+    };
     window.__run = window.homeEventPrompts.runWallBreachSequence({ seed: 7 });
-  });
+  }, holdOnLanding);
 };
+/** Holds a reduced-motion run on its tableau once that has faded in. Call before the run starts. */
+const holdTableau = (page) =>
+  page.evaluate(() => {
+    const watch = () => {
+      const canvas = document.querySelector(".wb-scouts-canvas");
+      if (
+        canvas &&
+        getComputedStyle(canvas).opacity === "1" &&
+        canvas.getAnimations().every((a) => a.playState === "finished")
+      )
+        window.__sceneHeld = true;
+      else requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+const held = (page) => page.waitForFunction(() => window.__sceneHeld, null, { timeout: 16000 });
+const release = (page) =>
+  page.evaluate(() => {
+    window.__sceneHeld = false;
+  });
 const cleaned = (page) =>
   page.evaluate(
     () =>
@@ -107,7 +143,8 @@ for (const [width, height, x, y] of [
       test.setTimeout(45000);
       await boot(page, width, height, motion);
       const initial = await scanForViolations(page, info, "initial");
-      await start(page);
+      if (motion === "reduce") await holdTableau(page);
+      await start(page, { holdOnLanding: motion === "no-preference" });
       const win = page.locator("#wall-breach-window");
       await expect(win).toBeVisible({ timeout: 9000 });
       await expect(win).not.toHaveClass(/is-opening/);
@@ -119,11 +156,8 @@ for (const [width, height, x, y] of [
       if (motion === "no-preference") {
         await page.waitForFunction(() => window.__frames.some((f) => f.round !== null));
         await page.screenshot({ path: info.outputPath("armin-flare.png") });
-        await page.waitForFunction(() =>
-          window.__frames.some((f) =>
-            f.actors.some((a) => a.special === "lookout" && a.surface === "window"),
-          ),
-        );
+        // Mikasa stands 2.6 s. The scene is held on her landing for the checks below.
+        await held(page);
         await page.screenshot({ path: info.outputPath("mikasa.png") });
         const evidence = await page.evaluate(() => ({
           gas: new Set(window.__frames.flatMap((f) => Object.keys(f.gasBy))).size,
@@ -133,14 +167,7 @@ for (const [width, height, x, y] of [
         expect(evidence.flare).toBe(true);
         expect(evidence.gas).toBeGreaterThan(7);
       } else {
-        await page.waitForFunction(
-          () =>
-            document
-              .querySelector(".wb-scouts-canvas")
-              ?.getAnimations()
-              .every((a) => a.playState === "finished") &&
-            getComputedStyle(document.querySelector(".wb-scouts-canvas")).opacity === "1",
-        );
+        await held(page);
         await page.screenshot({ path: info.outputPath("tableau.png") });
       }
       expect(await scanForViolations(page, info, "scene")).toEqual(initial);
@@ -158,16 +185,26 @@ for (const [width, height, x, y] of [
         }),
       ).toBe(true);
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      if (motion === "no-preference") {
-        await page.waitForFunction(() => {
-          const a = window.__frames.at(-1)?.actors.find((a) => a.special === "lookout");
-          return a && !a.surface && a.mode !== "gone";
-        });
-        await page.screenshot({ path: info.outputPath("mikasa-exit.png") });
-      }
+      await release(page);
       await expect(win).toBeHidden();
       await page.evaluate(() => window.__run);
       expect(await cleaned(page)).toBe(true);
+      if (motion === "reduce") return;
+      // Answered while she stood there, Mikasa hooks away at once. Left alone
+      // she would have stood another 2.6 s.
+      const exit = await page.evaluate(() => {
+        const lookout = (frame) => frame.actors.find((a) => a.special === "lookout");
+        const stood = window.__frames[window.__heldAt];
+        const left = window.__frames.slice(window.__heldAt + 1).find((f) => !lookout(f).surface);
+        return {
+          after: left.t - stood.t,
+          mode: lookout(left).mode,
+          gone: lookout(window.__frames.at(-1)).mode,
+        };
+      });
+      expect(exit.after).toBeLessThan(0.25);
+      expect(["air", "rope"]).toContain(exit.mode);
+      expect(exit.gone).toBe("gone");
     });
   }
 }
@@ -262,8 +299,11 @@ for (const motion of ["no-preference", "reduce"])
       page,
     }, info) => {
       await boot(page, 1280, 800, motion);
+      // The tableau shows for 3.5 s. Held, every ending lands on a scene that is still up.
+      if (motion === "reduce") await holdTableau(page);
       await start(page);
       await expect(page.locator(".wb-scouts-canvas")).toBeVisible({ timeout: 9000 });
+      if (motion === "reduce") await held(page);
       if (ending === "reset") {
         await page.evaluate(() => window.homeResources.loadAdminResources());
         await Promise.all([
@@ -290,6 +330,7 @@ for (const motion of ["no-preference", "reduce"])
           else if (ending === "effects") document.body.classList.add("is-admin-vfx-off");
           else window.dispatchEvent(new Event(ending));
         }, ending);
+      await release(page);
       await expect.poll(() => cleaned(page)).toBe(true);
       await expect(page.locator("#wall-breach-window")).toBeVisible();
       const box = await page.locator("#wall-breach-window").boundingBox();
@@ -401,6 +442,7 @@ for (const [width, height] of [
       },
     );
     await boot(page, width, height, "reduce");
+    await holdTableau(page);
     // Isolate the scouts' slow requests from the common managed-window stylesheet.
     await page.evaluate(() => window.homeResources.loadRandomEventStyles());
     const early = await page.evaluate(async () => {
@@ -410,15 +452,14 @@ for (const [width, height] of [
     });
     expect(early).toBe(true);
     await expect(page.locator(".wb-scouts-canvas")).toBeVisible({ timeout: 6000 });
-    await page.waitForFunction(
-      () => getComputedStyle(document.querySelector(".wb-scouts-canvas")).opacity === "1",
-    );
+    await held(page);
     await page.screenshot({ path: info.outputPath("delayed-tableau.png") });
     expect(
       await page.evaluate(() =>
         window.__scoutCanvases.some((c) => c.width === 576 && c.height === 48),
       ),
     ).toBe(false);
+    await release(page);
     await page.evaluate(() => window.__run);
     expect(await cleaned(page)).toBe(true);
     await expect(page.locator("#wall-breach-window")).toBeVisible();
@@ -509,6 +550,7 @@ for (const order of ["scouts-first", "earthquake-first"])
       await page.evaluate(() => window.homeResources.loadEarthquakeResources());
       await page.evaluate(() => window.homeResources.loadWallBreachResources());
     }
+    await holdTableau(page);
     await start(page);
     await expect(page.locator(".wb-scouts")).toBeVisible();
     const state = await page.locator(".wb-scouts").evaluate((n) => {
@@ -576,22 +618,21 @@ for (const [width, height] of [
 ])
   test(`Mikasa leaves a too-high dragged alert ${width}`, async ({ page }, info) => {
     await boot(page, width, height, "no-preference");
-    await start(page);
-    await page.waitForFunction(
-      () =>
-        window.__frames
-          .at(-1)
-          ?.actors.some((a) => a.special === "lookout" && a.surface === "window"),
-      null,
-      { timeout: 16000 },
-    );
+    await start(page, { holdOnLanding: true });
+    await held(page);
     const title = await page.locator("#wall-breach-window .title-bar").boundingBox();
     await page.mouse.move(title.x + 70, title.y + 10);
     await page.mouse.down();
     await page.mouse.move(title.x + 70, 20, { steps: 10 });
     await page.mouse.up();
     const departure = await page.evaluate(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const drawn = window.__frames.length;
+      window.__sceneHeld = false;
+      await new Promise((resolve) => {
+        const wait = () =>
+          window.__frames.length >= drawn + 2 ? resolve() : requestAnimationFrame(wait);
+        wait();
+      });
       const actor = window.__frames.at(-1).actors.find((a) => a.special === "lookout");
       return { surface: actor.surface, mode: actor.mode, onWindow: actor.wire?.onWindow ?? false };
     });
@@ -612,6 +653,7 @@ for (const initial of ["no-preference", "reduce"])
       await route.continue();
     });
     await boot(page, 1280, 800, initial);
+    if (initial === "reduce") await holdTableau(page);
     await page.evaluate(() => {
       window.__run = window.homeEventPrompts.runWallBreachSequence({ seed: 7 });
     });

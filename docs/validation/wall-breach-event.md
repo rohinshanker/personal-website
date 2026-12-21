@@ -60,7 +60,13 @@ Regenerate or check them with
 Run `node --test tests/wall-breach-scouts.test.mjs tests/credits-random-event-art.test.mjs tests/home-resource-loading.test.mjs`
 and `npx playwright test tests/ui/wall-breach.spec.mjs tests/ui/credits-random-event-art.spec.mjs --workers=1`.
 The browser spec samples drawn frames in page time, with real alert clicks,
-persistent dragged placement and lifecycle accounting. Its frame budget is the
+persistent dragged placement and lifecycle accounting. A test that acts on one
+moment of the scene holds it there: Mikasa stands for 2.6 s and the tableau
+shows for 3.5 s, less than a busy runner can take over a screenshot and an
+accessibility scan. `start(page, { holdOnLanding: true })` and `holdTableau()`
+park the run's own frame callbacks through the spec's `requestAnimationFrame`
+wrapper, and `release()` lets them go; never wait on the live scene for a
+moment that passes. Its frame budget is the
 scene's own work in a frame (median under 8 ms, measured with
 `performance.now()`); the interval between frames is recorded with the test's
 attachments and not asserted, because a loaded runner drops frames by itself.
