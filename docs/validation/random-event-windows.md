@@ -188,3 +188,5 @@ and cleanup contracts. Run `node tests/intro-selected-browser.mjs` against a loc
 checkout for file-only Chromium playback. Check the C13 alert against the top of
 the taskbar in both motion settings and confirm C42 lets pointer and keyboard input
 reach the underlying desktop while its source output advances.
+
+Wall Breach centres its managed alert above the taskbar; decoration never changes its managed state. See [wall-breach-event.md](wall-breach-event.md).

@@ -239,3 +239,5 @@ Keep transient reports under ignored `test-results/`, `playwright-report/`, or
 Onett Car joins the standard catalogue with Trigger Now and no window preview.
 Its lazy resources, game protection and shared Neko recovery follow
 [onett-car-event.md](onett-car-event.md).
+
+Wall Breach geometry, input, lazy loading and callback cleanup are covered by `tests/ui/wall-breach.spec.mjs`; see [wall-breach-event.md](wall-breach-event.md).

@@ -136,3 +136,5 @@ Wikipedia Donation keeps both logo PNGs deferred until its managed alert, its Ad
 Onett Car uses `loadOnettCarResources()` on first trigger for its stylesheet,
 shared event-run/displacement/crew scripts, scene, four pictures and horn/engine.
 The shared run helper is also loaded before earthquake. See [onett-car-event.md](onett-car-event.md).
+
+Wall Breach lazily loads its scene, simulation, animation data, stylesheet and nine sheets; Credits separately loads nine idle strips. See [wall-breach-event.md](wall-breach-event.md).

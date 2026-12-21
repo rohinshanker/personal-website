@@ -288,3 +288,39 @@ test("the smoke sheet draws six blobs in three shades and is rendered once per p
   const picked = Number(properties.get("--soot-puff-shape"));
   assert.ok(Number.isInteger(picked) && picked >= 0 && picked < 6);
 });
+
+test("shared puff generator accepts seeded randomness and a white palette without changing geometry", () => {
+  const { helpers, canvases } = loadPixelHelpers();
+  const seeded = () => {
+    let value = 7;
+    return () => {
+      value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+      return value / 4294967296;
+    };
+  };
+  const black = helpers.renderSootPuffSheet({ random: seeded() });
+  const white = helpers.renderSootPuffSheet({
+    random: seeded(),
+    shades: [
+      [138, 148, 160, 0.55],
+      [217, 222, 227, 0.8],
+      [255, 255, 255, 0.95],
+    ],
+  });
+  assert.equal(black.canvas, canvases[0]);
+  assert.equal(white.canvas, canvases[1]);
+  const geometry = (canvas) =>
+    canvas.context.fills.map(({ x, y, width, height }) => [x, y, width, height]);
+  assert.deepEqual(geometry(black.canvas), geometry(white.canvas));
+  const shades = {
+    "rgba(0, 0, 0, 0.16)": "rgba(138, 148, 160, 0.55)",
+    "rgba(0, 0, 0, 0.32)": "rgba(217, 222, 227, 0.8)",
+    "rgba(0, 0, 0, 0.5)": "rgba(255, 255, 255, 0.95)",
+  };
+  for (let index = 0; index < black.canvas.context.fills.length; index++)
+    assert.equal(
+      white.canvas.context.fills[index].fillStyle,
+      shades[black.canvas.context.fills[index].fillStyle],
+    );
+  assert.ok(black.canvas.context.fills.every((f) => f.fillStyle.startsWith("rgba(0, 0, 0,")));
+});

@@ -48,7 +48,7 @@
   const GITHUB_TARGET_PATTERN = /^github:(\d{1,2})$/;
   const EVENT_PREVIEW_STYLESHEETS = Object.freeze([
     "style.css?v=html-semantics-20260927",
-    "styles/home/base.css?v=gold-sure-20261207",
+    "styles/home/base.css?v=scouts-fix1-20261220",
     "styles/home/random-events.css?v=wikipedia-20261211",
   ]);
   const EVENT_PREVIEW_STAGE_STYLES = `

@@ -26,8 +26,8 @@ export const onettBreaks = {
 
   label: [
     "events/event-run",
-    'const label = car ? "Onett car" : "Earthquake";',
-    'const label = "Earthquake";',
+    'const label = scene ? "Wall breach" : car ? "Onett car" : "Earthquake";',
+    'const label = scene ? "Wall breach" : "Earthquake";',
   ],
   "solitaire-timer": [
     "events/onett-car",

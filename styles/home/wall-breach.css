@@ -1,0 +1,15 @@
+.wb-scouts {
+  --earthquake-layer-z: 9400;
+  position: fixed;
+  inset: 0;
+  z-index: 9400;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wb-scouts-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}

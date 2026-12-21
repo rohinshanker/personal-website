@@ -1033,67 +1033,163 @@
   const isWallBreachVisible = () =>
     wallBreachSequenceActive || isManagedRandomEventWindowVisible(wallBreachWindow);
 
+  let wallBreachRun = null;
+  const stopWallBreach = () => wallBreachRun?.stop();
   const triggerWallBreachShake = () => {
-    window.homeResources.shakePage({
-      className: "is-wall-breach-shaking",
-      duration: WALL_BREACH_SHAKE_DURATION_MS,
-    });
+    document.documentElement.classList.remove("is-wall-breach-shaking");
+    void document.documentElement.offsetWidth;
+    document.documentElement.classList.add("is-wall-breach-shaking");
+    wallBreachRun.timer(
+      () => document.documentElement.classList.remove("is-wall-breach-shaking"),
+      WALL_BREACH_SHAKE_DURATION_MS,
+    );
   };
-
-  const triggerWallBreachFlash = () =>
-    new Promise((resolve) => {
-      const flash = document.createElement("div");
-      flash.className = "wall-breach-flash";
-      document.body.appendChild(flash);
-      const animation = flash.animate(
-        [
-          { opacity: 0 },
-          { opacity: 1, offset: 0.08 },
-          { opacity: 1, offset: 0.36 },
-          { opacity: 0 },
-        ],
-        {
-          duration: WALL_BREACH_FLASH_DURATION_MS,
-          easing: "ease-out",
-          fill: "forwards",
-        },
-      );
-      animation.addEventListener(
-        "finish",
-        () => {
-          flash.remove();
-          resolve();
-        },
-        { once: true },
-      );
-    });
-
-  const waitForWallBreachShakeInterval = () =>
-    new Promise((resolve) => {
-      window.setTimeout(resolve, WALL_BREACH_SHAKE_INTERVAL_MS);
-    });
-
-  const showWallBreachWindow = () => {
-    showManagedRandomEventWindow(wallBreachWindow, { clampAfterMediaLoad: true });
-  };
-
-  const runWallBreachSequence = async () => {
-    if (isWallBreachVisible()) return;
-    wallBreachSequenceActive = true;
+  const triggerWallBreachFlash = async () => {
+    const run = wallBreachRun;
+    const flash = document.createElement("div");
+    flash.className = "wall-breach-flash";
+    document.body.append(flash);
+    run.flash = flash;
+    const animation = flash.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.36 }, { opacity: 0 }],
+      { duration: WALL_BREACH_FLASH_DURATION_MS, easing: "ease-out", fill: "forwards" },
+    );
+    run.animation = animation;
     try {
-      for (let count = 0; count < 3; count += 1) {
+      await animation.finished;
+    } catch {
+      return;
+    }
+    flash.remove();
+  };
+  const waitForWallBreachShakeInterval = () => wallBreachRun.wait(WALL_BREACH_SHAKE_INTERVAL_MS);
+  const showWallBreachWindow = (reducedMotion) => {
+    showManagedRandomEventWindow(wallBreachWindow, {
+      animate: !reducedMotion,
+      position: () => {
+        const floor = document.querySelector(".taskbar").getBoundingClientRect().top;
+        const width = wallBreachWindow.offsetWidth;
+        const height = wallBreachWindow.offsetHeight;
+        setRandomEventWindowPosition(
+          wallBreachWindow,
+          Math.max(12, Math.round((innerWidth - width) / 2)),
+          Math.max(12, Math.min(Math.round(floor / 2), floor - height - 12)),
+        );
+      },
+    });
+  };
+  const runWallBreachSequence = async ({ seed } = {}) => {
+    if (isWallBreachVisible()) return;
+    const reducedMotion = prefersReducedMotion();
+    const runSeed = seed ?? Math.floor(Math.random() * 4294967296);
+    wallBreachSequenceActive = true;
+    const timers = new Map();
+    let stopped = false;
+    let kit = null;
+    let sceneCancelled = document.body.classList.contains("is-admin-vfx-off");
+    let releaseSceneWait;
+    const interrupted = new Promise((resolve) => {
+      releaseSceneWait = resolve;
+    });
+    const interruptScene = () => {
+      sceneCancelled = true;
+      releaseSceneWait(null);
+      kit?.stop();
+    };
+    const run = {
+      timer(callback, ms) {
+        const id = setTimeout(() => {
+          timers.delete(id);
+          callback();
+        }, ms);
+        timers.set(id, () => {});
+        return id;
+      },
+      wait(ms) {
+        return new Promise((resolve) => {
+          const id = run.timer(resolve, ms);
+          timers.set(id, resolve);
+        });
+      },
+      stop({ cancelOpening = true } = {}) {
+        if (stopped) return;
+        stopped = true;
+        for (const [id, resolve] of timers) {
+          clearTimeout(id);
+          resolve();
+        }
+        timers.clear();
+        run.animation?.cancel();
+        run.flash?.remove();
+        document.documentElement.classList.remove("is-wall-breach-shaking");
+        kit?.stop();
+        // Cancel only an accepted opening still waiting for the common stylesheet.
+        if (cancelOpening && wallBreachWindow.classList.contains("is-hidden"))
+          closeManagedRandomEventWindow(wallBreachWindow);
+        releaseSceneWait(null);
+        window.removeEventListener("pagehide", run.stop);
+        window.removeEventListener("resize", interruptScene);
+        cancelAnimationFrame(run.frame);
+        if (wallBreachRun === run) {
+          wallBreachRun = null;
+          wallBreachSequenceActive = false;
+        }
+      },
+    };
+    wallBreachRun = run;
+    window.addEventListener("pagehide", run.stop);
+    window.addEventListener("resize", interruptScene);
+    const watch = () => {
+      if (!sceneCancelled && document.body.classList.contains("is-admin-vfx-off")) interruptScene();
+      run.frame = requestAnimationFrame(watch);
+    };
+    run.frame = requestAnimationFrame(watch);
+    let images = null;
+    const windowStyles = window.homeResources.loadRandomEventStyles().catch(() => null);
+    // Loading overlaps the opening. Late or failed resources never delay the alert.
+    const resources = Promise.all([window.homeResources.loadWallBreachResources(), windowStyles])
+      .then(([value]) => {
+        if (!stopped) images = value;
+        return value;
+      })
+      .catch(() => null);
+    try {
+      if (!reducedMotion) {
+        for (let count = 0; count < 3; count += 1) {
+          if (stopped) return;
+          triggerWallBreachShake();
+          await waitForWallBreachShakeInterval();
+        }
+        if (stopped) return;
         triggerWallBreachShake();
-        await waitForWallBreachShakeInterval();
+        await triggerWallBreachFlash();
+      } else {
+        // The still tableau needs decoded art, but the alert never waits for it.
+        showWallBreachWindow(reducedMotion);
+        images = await Promise.race([
+          resources,
+          run
+            .wait(3 * WALL_BREACH_SHAKE_INTERVAL_MS + WALL_BREACH_FLASH_DURATION_MS)
+            .then(() => null),
+          interrupted,
+        ]);
       }
-      triggerWallBreachShake();
-      await triggerWallBreachFlash();
-      showWallBreachWindow();
+      if (stopped) return;
+      if (!reducedMotion) showWallBreachWindow(reducedMotion);
+      if (!images || sceneCancelled || !isManagedRandomEventWindowVisible(wallBreachWindow)) return;
+      kit = window.homeEventRun.createRun({ scene: true });
+      kit.reducedMotion = reducedMotion;
+      kit.random = window.WallBreachScoutSim.seeded(runSeed);
+      await window.homeEventWallBreach.play(kit, images);
+    } catch (error) {
+      if (!window.homeEventRun?.isStopError(error)) throw error;
     } finally {
-      wallBreachSequenceActive = false;
+      run.stop({ cancelOpening: false });
     }
   };
 
   const closeWallBreachWindow = () => {
+    // Closing releases window hooks; the lookout takes her approved exit.
     closeManagedRandomEventWindow(wallBreachWindow);
   };
 
@@ -2039,5 +2135,7 @@
     vanishingPopupExplosion,
     vanishingPopupWindow,
     wallBreachWindow,
+    runWallBreachSequence,
+    stopWallBreach,
   });
 })();

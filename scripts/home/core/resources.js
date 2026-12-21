@@ -3,7 +3,7 @@
     randomEventStyles: "styles/home/random-events.css?v=wikipedia-20261211",
     adminStyles: "styles/home/admin-controls.css?v=admin-seed-counts-20261018",
     adminOrchestrator: "scripts/home/admin/orchestrator.js?v=dialog-semantics-20261012",
-    adminControls: "scripts/home/admin-controls.js?v=wikipedia-20261211",
+    adminControls: "scripts/home/admin-controls.js?v=scouts-fix1-20261220",
   });
 
   const resourceStates = new Map();
@@ -149,17 +149,8 @@
     adminResourcesPromise = null;
   };
 
-  // Wall breach keeps its existing CSS choreography; the tremor supplies seeded offsets.
-  const shakePage = ({ className, duration, animate, random = Math.random, strength = 5 }) => {
-    if (className) {
-      document.documentElement.classList.remove(className);
-      void document.documentElement.offsetWidth;
-      document.documentElement.classList.add(className);
-      return window.setTimeout(
-        () => document.documentElement.classList.remove(className),
-        duration,
-      );
-    }
+  // The tremor's seeded, decaying offsets; its caller owns the animation.
+  const shakePage = ({ duration, animate, random = Math.random, strength = 5 }) => {
     const count = Math.max(2, Math.round(duration / 45));
     const frames = [{ translate: "0px 0px", easing: "steps(1, end)" }];
     for (let index = 1; index < count; index += 1) {
@@ -174,6 +165,14 @@
     return animate(document.body, frames, { duration, composite: "add" });
   };
 
+  const EVENT_RUN_URL = "scripts/home/events/event-run.js?v=scouts-fix1-20261220";
+  const loadEventScript = (name, namespace, version) =>
+    loadClassicScript(
+      name,
+      name === "event-run" ? EVENT_RUN_URL : `scripts/home/events/${name}.js?v=${version}`,
+      () => Boolean(window[namespace]),
+    );
+
   const loadEarthquakeResources = async () => {
     await loadStylesheet("earthquake-styles", "styles/home/earthquake.css?v=earthquake-20261210");
     for (const [name, namespace] of [
@@ -182,9 +181,7 @@
       ["event-run", "homeEventRun"],
       ["earthquake", "homeEventEarthquake"],
     ]) {
-      await loadClassicScript(name, `scripts/home/events/${name}.js?v=onett-r4-20261220`, () =>
-        Boolean(window[namespace]),
-      );
+      await loadEventScript(name, namespace, "onett-r4-20261220");
     }
   };
 
@@ -198,9 +195,7 @@
       ["event-run", "homeEventRun"],
       ["onett-car", "homeEventOnettCar"],
     ]) {
-      await loadClassicScript(name, `scripts/home/events/${name}.js?v=onett-r4-20261220`, () =>
-        Boolean(window[namespace]),
-      );
+      await loadEventScript(name, namespace, "onett-r4-20261220");
     }
     await Promise.all(
       ["van-nose-left.png", "van-nose-right.png", "warning-marker.svg", "warning-arrow.svg"].map(
@@ -229,9 +224,42 @@
     }
   };
 
+  const loadWallBreachResources = async () => {
+    await loadStylesheet(
+      "wall-breach-styles",
+      "styles/home/wall-breach.css?v=scouts-fix1-20261220",
+    );
+    for (const [name, namespace] of [
+      ["event-run", "homeEventRun"],
+      ["scout-sim", "WallBreachScoutSim"],
+      ["scout-art", "WallBreachScoutArt"],
+      ["scout-smoke", "WallBreachScoutSmoke"],
+      ["wall-breach", "homeEventWallBreach"],
+    ])
+      await loadEventScript(
+        name,
+        namespace,
+        name === "wall-breach" ? "scouts-fix1-20261220" : "scouts-20261220",
+      );
+    const entries = await Promise.all(
+      ["erwin", ...window.WallBreachScoutArt.SCOUTS].map(async (name) => {
+        const image = await startResourceLoad(`scout-${name}`, () => {
+          const image = document.createElement("img");
+          image.hidden = true;
+          image.src = `assets/random-events/scouts/${name}.png`;
+          image.dataset.homeResource = `scout-${name}`;
+          return image;
+        });
+        return [name, image];
+      }),
+    );
+    return new Map(entries);
+  };
+
   window.homeResources = Object.freeze({
     loadEarthquakeResources,
     loadOnettCarResources,
+    loadWallBreachResources,
     getOnettAudio: (file) => onettAudio.get(file),
     shakePage,
     HOME_RESOURCE_URLS,

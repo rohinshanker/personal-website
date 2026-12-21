@@ -937,7 +937,8 @@
   };
 
   /** Six smoke blobs, each a union of soft discs in three shades of black with a dithered rim. */
-  const renderSootPuffSheet = () => {
+  const renderSootPuffSheet = ({ random = Math.random, shades = null } = {}) => {
+    const between = (min, max) => min + random() * (max - min);
     const { width, height } = SOOT_PUFF_CELLS;
     const sheet = document.createElement("canvas");
     sheet.width = width * SOOT_PUFF_SHAPES;
@@ -945,12 +946,12 @@
     const context = sheet.getContext("2d");
     for (let shape = 0; shape < SOOT_PUFF_SHAPES; shape += 1) {
       const discs = [];
-      const discCount = Math.round(randomSootSpriteValue(6, 9));
+      const discCount = Math.round(between(6, 9));
       for (let index = 0; index < discCount; index += 1) {
         discs.push({
-          x: randomSootSpriteValue(width * 0.22, width * 0.78),
-          y: randomSootSpriteValue(height * 0.3, height * 0.7),
-          r: randomSootSpriteValue(height * 0.2, height * 0.34),
+          x: between(width * 0.22, width * 0.78),
+          y: between(height * 0.3, height * 0.7),
+          r: between(height * 0.2, height * 0.34),
         });
       }
       for (let y = 0; y < height; y += 1) {
@@ -962,15 +963,22 @@
           });
           let alpha = 0;
           if (nearest < 0.7) alpha = 0.5;
-          else if (nearest < 1) alpha = Math.random() < 0.85 ? 0.32 : 0;
-          else if (nearest < 1.18) alpha = Math.random() < 0.4 ? 0.16 : 0;
+          else if (nearest < 1) alpha = random() < 0.85 ? 0.32 : 0;
+          else if (nearest < 1.18) alpha = random() < 0.4 ? 0.16 : 0;
           if (!alpha) continue;
-          context.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+          const color = shades?.[alpha === 0.16 ? 0 : alpha === 0.32 ? 1 : 2];
+          context.fillStyle = color
+            ? `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${color[3]})`
+            : `rgba(0, 0, 0, ${alpha})`;
           context.fillRect(shape * width + x, y, 1, 1);
         }
       }
     }
-    return { image: `url("${sheet.toDataURL("image/png")}")`, shapes: SOOT_PUFF_SHAPES };
+    return {
+      canvas: sheet,
+      image: `url("${sheet.toDataURL("image/png")}")`,
+      shapes: SOOT_PUFF_SHAPES,
+    };
   };
 
   /** The candy and smoke sheets are drawn once per page and shared by every swarm. */
@@ -1389,5 +1397,6 @@
     // The intro random events (scripts/home/intro-events/soot-swarm.js) use the same art.
     drawSootSpritePack,
     getSootEffectSheets,
+    renderSootPuffSheet,
   });
 })();

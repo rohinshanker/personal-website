@@ -63,6 +63,10 @@ test("every Home script is loaded by home.html exactly once", async () => {
     "scripts/home/events/earthquake.js",
     "scripts/home/events/event-run.js",
     "scripts/home/events/onett-car.js",
+    "scripts/home/events/scout-art.js",
+    "scripts/home/events/scout-sim.js",
+    "scripts/home/events/scout-smoke.js",
+    "scripts/home/events/wall-breach.js",
     "scripts/home/features/minesweeper-explosion.js",
     // The intro event registry loads its scene kit and event modules on demand.
     ...files.filter(

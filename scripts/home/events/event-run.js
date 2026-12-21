@@ -5,8 +5,8 @@
     '[data-app-window="minesweeper"], [data-app-window="snake"], [data-app-window="solitaire"], [data-app-window="sudoku"]';
 
   // Every asynchronous operation belongs to one run, including decorative work.
-  const createRun = ({ car = false } = {}) => {
-    const label = car ? "Onett car" : "Earthquake";
+  const createRun = ({ car = false, scene = false } = {}) => {
+    const label = scene ? "Wall breach" : car ? "Onett car" : "Earthquake";
     const cleanup = [];
     const pending = new Set();
     let stopped = false;
@@ -97,6 +97,7 @@
     };
     kit.listen(window, "pagehide", kit.stop);
     kit.listen(window, "resize", kit.stop);
+    if (scene) return kit;
     // End before a game control handles the same input. Never consume its input.
     const protectGame = (event) => {
       if (car) return;

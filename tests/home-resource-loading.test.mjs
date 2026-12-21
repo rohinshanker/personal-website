@@ -31,7 +31,11 @@ const hasPersistedAdminControlsBehavior = (storedValue, { storageError = false }
   return context.result;
 };
 
-const loadResourceRuntime = ({ failOnce = new Set(), incompleteOnce = new Set() } = {}) => {
+const loadResourceRuntime = ({
+  failOnce = new Set(),
+  incompleteOnce = new Set(),
+  namespaces = {},
+} = {}) => {
   const attempts = new Map();
   const appended = [];
 
@@ -75,7 +79,7 @@ const loadResourceRuntime = ({ failOnce = new Set(), incompleteOnce = new Set() 
       },
     },
   };
-  const window = {};
+  const window = { ...namespaces };
   vm.runInNewContext(source, {
     Error,
     Event,
@@ -237,4 +241,29 @@ test("persisted Admin behavior accepts only actionable version-one state", async
   await t.test("storage failure", () => {
     assert.equal(hasPersistedAdminControlsBehavior(null, { storageError: true }), false);
   });
+});
+
+test("scout resources load only on demand, deduplicate, and retry failed art", async () => {
+  const names = {
+    homeEventRun: {},
+    WallBreachScoutSim: {},
+    WallBreachScoutArt: {
+      SCOUTS: ["armin", "eren", "mikasa", "levi", "christa", "annie", "reiner", "hange"],
+    },
+    WallBreachScoutSmoke: {},
+    homeEventWallBreach: {},
+  };
+  const { resources, appended, attempts } = loadResourceRuntime({
+    namespaces: names,
+    failOnce: new Set(["scout-armin"]),
+  });
+  assert.deepEqual(appended, []);
+  await assert.rejects(resources.loadWallBreachResources(), /scout-armin/);
+  const images = await resources.loadWallBreachResources();
+  assert.equal(images.size, 9);
+  assert.equal(attempts.get("scout-armin"), 2);
+  assert.equal(attempts.get("scout-erwin"), 1);
+  await resources.loadWallBreachResources();
+  assert.equal(attempts.get("wall-breach"), 1);
+  assert.equal(attempts.get("wall-breach-styles"), 1);
 });

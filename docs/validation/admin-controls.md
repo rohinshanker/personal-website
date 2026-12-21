@@ -162,3 +162,5 @@ Wikipedia Donation appears in the standard catalogue with an inert first-window 
 Onett Car joins the standard catalogue with Trigger Now and no window preview.
 Its lazy resources, game protection and shared Neko recovery follow
 [onett-car-event.md](onett-car-event.md).
+
+Wall Breach retains its alert preview; Trigger Now includes the lazy scouts scene. See [wall-breach-event.md](wall-breach-event.md).

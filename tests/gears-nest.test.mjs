@@ -1284,7 +1284,7 @@ test("wall breach event shakes, flashes, and opens a probability-gated popup", a
   assert.match(eventSources, /const WALL_BREACH_FLASH_DURATION_MS = 760;/);
   assert.match(eventSources, /for \(let count = 0; count < 3; count \+= 1\)/);
   assert.match(eventSources, /await triggerWallBreachFlash\(\);/);
-  assert.match(eventSources, /showWallBreachWindow\(\);/);
+  assert.match(eventSources, /showWallBreachWindow\(reducedMotion\);/);
   assert.match(eventSources, /preloadTargets: \(\) => \[wallBreachWindow\]/);
   assert.match(
     homeSource,
