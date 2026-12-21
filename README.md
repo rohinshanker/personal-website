@@ -1,9 +1,7 @@
-# rohin.shanker.me
+# [rohin.shanker.me](https://rohin.shanker.me/)
 
-Source for [rohin.shanker.me](https://rohin.shanker.me/): a personal website
-styled as a Windows 98 desktop, with draggable app windows, four games with
-verified leaderboards, a calendar, a Clash Royale stats app and a few
-surprises.
+Source for [rohin.shanker.me](https://rohin.shanker.me/), my personal website!!
+Its an interactive Windows 98 style desktop with my creative & professional portfolios, as well as some other fun features :))
 
 ## Build your own desktop
 
@@ -20,8 +18,6 @@ npx github:rohinshanker/win98-site-kit add snake minesweeper solitaire sudoku
 npx github:rohinshanker/win98-site-kit serve
 ```
 
-The kit has no backend; the leaderboards, verified game sessions and
-Administrator tools stay here.
 
 ## Working in this repository
 
