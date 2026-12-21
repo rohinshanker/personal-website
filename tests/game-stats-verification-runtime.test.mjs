@@ -191,6 +191,15 @@ test("workerd bounds and completes a near-limit replay with real D1", async (t) 
       `serialize ${Math.max(...serializationWallTimes).toFixed(1)} ms / ` +
       `combined ${maximumSynchronousWallMs.toFixed(1)} ms`,
   );
+  // The counts above cannot see a batch that grows slow. The median can, and a
+  // busy machine moves only the samples it preempts, which the median ignores.
+  const medianSynchronousWallMs = synchronousWallTimes.toSorted((a, b) => a - b)[
+    Math.floor(synchronousWallTimes.length / 2)
+  ];
+  assert.ok(
+    medianSynchronousWallMs < 10,
+    `a typical bounded batch spent ${medianSynchronousWallMs.toFixed(1)} ms in synchronous stages`,
+  );
 
   const completionCount = await database
     .prepare("SELECT COUNT(*) AS count FROM verified_game_completions")

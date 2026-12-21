@@ -286,4 +286,12 @@ test("real Snake engine completes a long replay beyond 256 bounded requests", {
       `serialize ${stageSummary("serialization")} / combined ${stageSummary("synchronous")}; ` +
       `local wall only, not production CPU`,
   );
+  // The counts above cannot see a batch that grows slow. The median can, and a
+  // busy machine moves only the samples it preempts, which the median ignores.
+  const synchronousWallMs = stageValues("synchronous").toSorted((left, right) => left - right);
+  const medianSynchronousWallMs = synchronousWallMs[Math.floor(synchronousWallMs.length / 2)];
+  assert.ok(
+    medianSynchronousWallMs < 10,
+    `a typical real Snake batch spent ${medianSynchronousWallMs.toFixed(1)}ms in synchronous stages`,
+  );
 });
