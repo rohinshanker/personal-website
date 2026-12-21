@@ -1,7 +1,8 @@
 // The newest Projects items render as the default views and their carousels
 // step through every figure with real images; Writing opens on Structural
 // Bioinformatics under an underlined, pinned Substack row whose view opens
-// Substack in a new tab; nothing overflows at the four review viewports.
+// Substack in a new tab; nothing overflows at the four review viewports; and a
+// scrolled view stays under its pane's sunken frame instead of painting over it.
 
 import { expect, test } from "./deterministic.mjs";
 import { openApp } from "./helpers/rendered-site.mjs";
@@ -17,11 +18,11 @@ const viewports = [
 
 const expectContained = async (win, view) => {
   const metrics = await win.evaluate((element, viewId) => {
+    // The open view is the pane's scroll container.
     const panel = element.querySelector(`.viewer-content[data-view="${viewId}"]`);
-    const viewer = panel.closest(".viewer-panel");
     const rect = element.getBoundingClientRect();
     return {
-      viewerOverflow: viewer.scrollWidth > viewer.clientWidth + 1,
+      viewerOverflow: panel.scrollWidth > panel.clientWidth + 1,
       windowLeft: rect.left,
       windowRight: rect.right,
       viewport: window.innerWidth,
@@ -150,5 +151,67 @@ for (const viewport of viewports) {
     await expect(writing.locator(`.viewer-content${bioinformatics}`)).toBeVisible();
     await expect(substackPanel).toBeHidden();
     await expectContained(writing, "writing-structural-bioinformatics");
+  });
+}
+
+/** Screenshots the pane's two-pixel frame lines along its top and bottom edges. */
+const frameEdges = async (page, pane) => {
+  const box = await pane.boundingBox();
+  const strip = (y) =>
+    page.screenshot({ clip: { x: box.x + 2, y, width: box.width - 4, height: 2 } });
+  return { top: await strip(box.y), bottom: await strip(box.y + box.height - 2) };
+};
+
+for (const viewport of viewports) {
+  test(`a scrolled Modeling view stays under its pane's frame at ${viewport.name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      Math.random = () => 0.999999;
+    });
+    await page.goto("/home.html", { waitUntil: "domcontentloaded" });
+    const modeling = await openApp(page, "modeling");
+    const pane = modeling.locator(".viewer-panel");
+    const image = pane.locator(".viewer-content:not(.is-hidden) .gallery-scroll > img").first();
+    await expect
+      .poll(() => image.evaluate((img) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+
+    // Scrolls whichever element scrolls the open view and reports where it landed.
+    const scroll = (top) =>
+      pane.evaluate((element, to) => {
+        const view = element.querySelector(".viewer-content:not(.is-hidden)");
+        const scroller = [view, element].find((node) => node.scrollHeight > node.clientHeight + 1);
+        scroller.scrollTop = to;
+        return new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+              resolve({
+                top: scroller.scrollTop,
+                range: scroller.scrollHeight - scroller.clientHeight,
+              }),
+            ),
+          ),
+        );
+      }, top);
+
+    // The view's top padding leaves the top edge clean at rest, and its bottom
+    // padding leaves the bottom edge clean at the end of the scroll.
+    const { range } = await scroll(Number.MAX_SAFE_INTEGER);
+    const cleanBottom = (await frameEdges(page, pane)).bottom;
+    expect((await scroll(0)).top).toBe(0);
+    const cleanTop = (await frameEdges(page, pane)).top;
+
+    // Part-way down, the heading crosses the top edge and the gallery runs past
+    // the bottom one, so content sits under both frame lines.
+    expect(range).toBeGreaterThan(60);
+    expect((await scroll(24)).top).toBe(24);
+    const scrolled = await frameEdges(page, pane);
+    expect({
+      top: scrolled.top.equals(cleanTop),
+      bottom: scrolled.bottom.equals(cleanBottom),
+    }).toEqual({ top: true, bottom: true });
   });
 }

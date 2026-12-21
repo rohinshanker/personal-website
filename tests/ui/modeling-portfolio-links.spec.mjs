@@ -192,7 +192,7 @@ test("Modeling opens on its newest shoot under the underlined pinned row, whose 
           linkInside:
             linkRect.left >= viewerRect.left - 0.5 && linkRect.right <= viewerRect.right + 0.5,
           linkBelowLogo: linkRect.top >= logoRect.bottom,
-          viewerOverflowX: viewer.scrollWidth > viewer.clientWidth + 1,
+          viewerOverflowX: panel.scrollWidth > panel.clientWidth + 1,
           pageOverflowX:
             document.documentElement.scrollWidth > document.documentElement.clientWidth,
         };

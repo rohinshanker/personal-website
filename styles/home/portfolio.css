@@ -1427,10 +1427,23 @@ body.is-resizing-window * {
   overflow-wrap: anywhere;
 }
 
+/* The sunken frame is an inset shadow, which a scroll container paints its own
+ * content over. So the panel only draws the 2px frame and the open view
+ * scrolls inside it. */
 .viewer-panel {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.viewer-panel > .viewer-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
   overflow: auto;
-  padding-bottom: 12px;
+  padding: 6px 6px 10px;
 }
 
 .portfolio-window.is-portfolio-narrow .window-body {
@@ -1472,10 +1485,6 @@ body.is-resizing-window * {
 
 .viewer-content.is-hidden {
   display: none;
-}
-
-.viewer-content {
-  min-width: 0;
 }
 
 .project-view-header {

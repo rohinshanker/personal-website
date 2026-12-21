@@ -55,15 +55,17 @@
   line-height: 1.2;
 }
 
-.game-progress-viewer-panel {
-  display: block;
+/* A column of sections packed at the top. Each view scrolls itself, and
+ * Chromium leaves a grid scroller's bottom padding out of its scroll range, so
+ * this is a flex column rather than a grid. */
+.game-progress-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.game-progress-content {
-  align-content: start;
-  align-items: start;
-  display: grid;
-  gap: 10px;
+.game-progress-content > * {
+  flex-shrink: 0;
 }
 
 .game-progress-header h3 {

@@ -319,7 +319,7 @@ test("About Me layout is bounded, responsive, and visibly interactive", async ()
   const warmupPortfolioToken = indexHtml.match(
     /\["styles\/home\/portfolio\.css\?v=([^"]+)", "style"\]/,
   )?.[1];
-  assert.equal(homePortfolioToken, "pinned-views-20261209");
+  assert.equal(homePortfolioToken, "pane-frame-20261220");
   assert.equal(warmupPortfolioToken, homePortfolioToken);
 
   assert.match(

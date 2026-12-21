@@ -50,10 +50,12 @@ test("Game Progress uses compact, top-aligned profile and game layouts", async (
     styles,
     /\.game-progress-window\.game-progress-window \.window-body \{[\s\S]*?height: auto;/,
   );
+  // A flex column, not a grid: Chromium drops a grid scroller's bottom padding.
   assert.match(
     styles,
-    /\.game-progress-content \{[\s\S]*?align-content: start;[\s\S]*?align-items: start;/,
+    /\.game-progress-content \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*gap: 10px;/,
   );
+  assert.match(styles, /\.game-progress-content > \* \{[^}]*flex-shrink: 0;/);
   assert.match(
     styles,
     /\.game-progress-profile-content,[\s\S]*?\.game-progress-game-content \{[\s\S]*?min-height: 0;/,
