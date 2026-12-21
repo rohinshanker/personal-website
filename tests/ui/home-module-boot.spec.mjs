@@ -3,8 +3,8 @@ import { expect, test } from "./deterministic.mjs";
 import { REVIEW_VIEWPORTS } from "./helpers/rendered-site.mjs";
 
 // This deliberately boots the shipped feature scripts. The shared fixture
-// rewrites only the per-event debug flags, so a missing dependency or handler
-// still surfaces here rather than being hidden behind a replacement script.
+// isolates event policies and pauses natural events through the Admin switch;
+// missing dependencies and handlers still surface in the shipped scripts.
 test.beforeEach(async ({ page }) => {
   // Keep natural event probability gates closed while testing app lifecycle.
   await page.addInitScript(() => {
@@ -33,7 +33,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
     ).toBe(true);
     expect(
       await page.evaluate(() => ({
-        controller: Boolean(window.rohinAdminControlsController),
+        controller: typeof window.rohinAdminControlsController?.getState === "function",
         orchestrator: Boolean(window.rohinAdminOrchestrator),
         onDemandRequests: performance
           .getEntriesByType("resource")

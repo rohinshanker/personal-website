@@ -142,14 +142,6 @@ const preparePage = async (page, signInStatus, { seedLocalState = true, ...apiOp
     element.classList.add("is-hidden");
     element.setAttribute("aria-hidden", "true");
   });
-  await page.evaluate(() => {
-    const controller = window.rohinAdminControlsController;
-    if (!controller) return;
-    window.rohinAdminControlsController = Object.freeze({
-      ...controller,
-      shouldPauseNaturalEvents: () => true,
-    });
-  });
 };
 
 const finishWindowAnimation = async (win, animationName) => {

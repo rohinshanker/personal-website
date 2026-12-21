@@ -195,137 +195,141 @@ const expectAlertActionAlignment = async (page, metrics, alignment) => {
   expect(Math.abs(lastButton.right - metrics.actions.right)).toBeLessThan(1);
 };
 
-test("all production system alerts schedule and render through the shared shell", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => {
-    Math.random = () => 0.999999;
-    localStorage.clear();
-    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
-  });
-  await installDebugAlertTestBridge(page);
-  await page.goto("/home.html", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() =>
-    Boolean(window.__debugSystemAlertsPromptTest && window.__debugSystemAlertsRuntimeTest),
-  );
-  await page.evaluate(() => window.homeResources.loadRandomEventStyles());
+test.describe("event scheduler enabled", () => {
+  test.use({ naturalRandomEvents: true });
 
-  const alerts = await page.evaluate(() => window.__debugSystemAlertsPromptTest.alerts);
-  expect(alerts).toHaveLength(30);
-  expect(alerts.filter(({ buttonAlignment }) => buttonAlignment === "right")).toHaveLength(30);
-  expect(alerts.every(({ buttons }) => buttons.length === 1)).toBe(true);
-  expect(alerts.map(({ id }) => id)).toContain("substack-reminder");
-  expect(alerts.map(({ id }) => id)).toContain("photos");
-
-  const win = page.locator("#debug-system-alert-window");
-  const sentinel = page.locator("#taskbar-clock-button");
-
-  await sentinel.focus();
-  expect(
-    await page.evaluate(() =>
-      window.__debugSystemAlertsRuntimeTest.triggerAlert("ram-prices", "startButton"),
-    ),
-  ).toBe(false);
-  await expect(win).toBeHidden();
-
-  const normallyScheduled = await page.evaluate(() => {
-    Math.random = () => 0;
-    return window.__debugSystemAlertsRuntimeTest.triggerAlert("ram-prices", "startButton");
-  });
-  expect(normallyScheduled).toBe(true);
-  await expect(win).toBeVisible();
-  await expect(win).toHaveAttribute("data-alert-id", "ram-prices");
-  await expect(systemAlertButtons(page).first()).toBeFocused();
-  await expect(win).not.toHaveClass(/is-opening/);
-  expect(await win.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
-  await dispatchAnimationEnd(win, "retro-window-open");
-  await closeAlert(page);
-  await page.evaluate(() => {
-    Math.random = () => 0.999999;
-  });
-  await expect(sentinel).toBeFocused();
-
-  const productionViewports = [
-    { width: 375, height: 812, name: "mobile" },
-    { width: 1280, height: 800, name: "desktop" },
-  ];
-  for (const viewport of productionViewports) {
-    await test.step(viewport.name, async () => {
-      await page.setViewportSize(viewport);
-      for (const alert of alerts) {
-        await sentinel.focus();
-        expect(
-          await page.evaluate((id) => window.__debugSystemAlertsPromptTest.open(id), alert.id),
-        ).toBe(true);
-        await expect(win).toBeVisible();
-        await dispatchAnimationEnd(win, "retro-window-open");
-        await expect(win).not.toHaveClass(/is-opening/);
-        await expect(win).toHaveAttribute("role", "alertdialog");
-        await expect(win).toHaveAttribute("data-alert-id", alert.id);
-        await expect(win).toHaveAccessibleName(alert.title);
-        await expect(win).toHaveAccessibleDescription(alert.body);
-        await expect(page.locator("#debug-system-alert-title")).toHaveText(alert.title);
-        await expect(page.locator("#debug-system-alert-message")).toHaveText(alert.body);
-        await expect(page.locator("#debug-system-alert-icon")).toHaveAttribute("src", alert.icon);
-        const buttons = systemAlertButtons(page);
-        await expect(buttons).toHaveCount(alert.buttons.length);
-        await expect(buttons.first()).toBeFocused();
-        await expect(buttons.first()).toHaveAttribute(
-          "data-system-alert-button-id",
-          alert.buttons[0].id,
-        );
-        await expect(buttons.first()).toHaveText(alert.buttons[0].label);
-        await waitForSystemAlertIcon(page);
-
-        const metrics = await measureAlert(page);
-        expect(metrics.imageLoaded).toBe(true);
-        expect(metrics.documentOverflow).toBe(false);
-        expect(metrics.win.left).toBeGreaterThanOrEqual(11.5);
-        expect(metrics.win.top).toBeGreaterThanOrEqual(11.5);
-        expect(metrics.win.right).toBeLessThanOrEqual(viewport.width - 11.5);
-        expect(metrics.win.bottom).toBeLessThanOrEqual(viewport.height - 63.5);
-        expectContained(metrics.icon, metrics.body);
-        expectContained(metrics.message, metrics.body);
-        for (const actionButton of await buttons.all()) {
-          const box = await actionButton.boundingBox();
-          expect(box).not.toBeNull();
-          expectContained(
-            {
-              left: box.x,
-              top: box.y,
-              right: box.x + box.width,
-              bottom: box.y + box.height,
-            },
-            metrics.body,
-          );
-        }
-        expect(Math.abs(metrics.icon.centerY - metrics.message.centerY)).toBeLessThan(1);
-        await expectAlertActionAlignment(page, metrics, alert.buttonAlignment);
-        if (alert.id === "seneca-announcement") {
-          expect(metrics.win.width).toBeCloseTo(Math.min(340, viewport.width - 32), 1);
-          expect(metrics.icon.width).toBeCloseTo(48, 1);
-          expect(metrics.icon.height).toBeCloseTo(48, 1);
-          expect(metrics.messageWhiteSpace).toBe("pre-line");
-        }
-
-        if (
-          alert.id === "computer-nevermind" ||
-          alert.id === "required-file" ||
-          alert.id === "seneca-announcement" ||
-          alert.id === "deodorant-reminder" ||
-          alert.id === "power-cycle-reminder" ||
-          alert.id === "social-media" ||
-          alert.id === "photos"
-        ) {
-        }
-
-        await closeAlert(page, { useEscape: alert.id === "always-watching" });
-        await expect(sentinel).toBeFocused();
-      }
+  test("all production system alerts schedule and render through the shared shell", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      Math.random = () => 0.999999;
+      localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     });
-  }
+    await installDebugAlertTestBridge(page);
+    await page.goto("/home.html", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() =>
+      Boolean(window.__debugSystemAlertsPromptTest && window.__debugSystemAlertsRuntimeTest),
+    );
+    await page.evaluate(() => window.homeResources.loadRandomEventStyles());
+
+    const alerts = await page.evaluate(() => window.__debugSystemAlertsPromptTest.alerts);
+    expect(alerts).toHaveLength(30);
+    expect(alerts.filter(({ buttonAlignment }) => buttonAlignment === "right")).toHaveLength(30);
+    expect(alerts.every(({ buttons }) => buttons.length === 1)).toBe(true);
+    expect(alerts.map(({ id }) => id)).toContain("substack-reminder");
+    expect(alerts.map(({ id }) => id)).toContain("photos");
+
+    const win = page.locator("#debug-system-alert-window");
+    const sentinel = page.locator("#taskbar-clock-button");
+
+    await sentinel.focus();
+    expect(
+      await page.evaluate(() =>
+        window.__debugSystemAlertsRuntimeTest.triggerAlert("ram-prices", "startButton"),
+      ),
+    ).toBe(false);
+    await expect(win).toBeHidden();
+
+    const normallyScheduled = await page.evaluate(() => {
+      Math.random = () => 0;
+      return window.__debugSystemAlertsRuntimeTest.triggerAlert("ram-prices", "startButton");
+    });
+    expect(normallyScheduled).toBe(true);
+    await expect(win).toBeVisible();
+    await expect(win).toHaveAttribute("data-alert-id", "ram-prices");
+    await expect(systemAlertButtons(page).first()).toBeFocused();
+    await expect(win).not.toHaveClass(/is-opening/);
+    expect(await win.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+    await dispatchAnimationEnd(win, "retro-window-open");
+    await closeAlert(page);
+    await page.evaluate(() => {
+      Math.random = () => 0.999999;
+    });
+    await expect(sentinel).toBeFocused();
+
+    const productionViewports = [
+      { width: 375, height: 812, name: "mobile" },
+      { width: 1280, height: 800, name: "desktop" },
+    ];
+    for (const viewport of productionViewports) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize(viewport);
+        for (const alert of alerts) {
+          await sentinel.focus();
+          expect(
+            await page.evaluate((id) => window.__debugSystemAlertsPromptTest.open(id), alert.id),
+          ).toBe(true);
+          await expect(win).toBeVisible();
+          await dispatchAnimationEnd(win, "retro-window-open");
+          await expect(win).not.toHaveClass(/is-opening/);
+          await expect(win).toHaveAttribute("role", "alertdialog");
+          await expect(win).toHaveAttribute("data-alert-id", alert.id);
+          await expect(win).toHaveAccessibleName(alert.title);
+          await expect(win).toHaveAccessibleDescription(alert.body);
+          await expect(page.locator("#debug-system-alert-title")).toHaveText(alert.title);
+          await expect(page.locator("#debug-system-alert-message")).toHaveText(alert.body);
+          await expect(page.locator("#debug-system-alert-icon")).toHaveAttribute("src", alert.icon);
+          const buttons = systemAlertButtons(page);
+          await expect(buttons).toHaveCount(alert.buttons.length);
+          await expect(buttons.first()).toBeFocused();
+          await expect(buttons.first()).toHaveAttribute(
+            "data-system-alert-button-id",
+            alert.buttons[0].id,
+          );
+          await expect(buttons.first()).toHaveText(alert.buttons[0].label);
+          await waitForSystemAlertIcon(page);
+
+          const metrics = await measureAlert(page);
+          expect(metrics.imageLoaded).toBe(true);
+          expect(metrics.documentOverflow).toBe(false);
+          expect(metrics.win.left).toBeGreaterThanOrEqual(11.5);
+          expect(metrics.win.top).toBeGreaterThanOrEqual(11.5);
+          expect(metrics.win.right).toBeLessThanOrEqual(viewport.width - 11.5);
+          expect(metrics.win.bottom).toBeLessThanOrEqual(viewport.height - 63.5);
+          expectContained(metrics.icon, metrics.body);
+          expectContained(metrics.message, metrics.body);
+          for (const actionButton of await buttons.all()) {
+            const box = await actionButton.boundingBox();
+            expect(box).not.toBeNull();
+            expectContained(
+              {
+                left: box.x,
+                top: box.y,
+                right: box.x + box.width,
+                bottom: box.y + box.height,
+              },
+              metrics.body,
+            );
+          }
+          expect(Math.abs(metrics.icon.centerY - metrics.message.centerY)).toBeLessThan(1);
+          await expectAlertActionAlignment(page, metrics, alert.buttonAlignment);
+          if (alert.id === "seneca-announcement") {
+            expect(metrics.win.width).toBeCloseTo(Math.min(340, viewport.width - 32), 1);
+            expect(metrics.icon.width).toBeCloseTo(48, 1);
+            expect(metrics.icon.height).toBeCloseTo(48, 1);
+            expect(metrics.messageWhiteSpace).toBe("pre-line");
+          }
+
+          if (
+            alert.id === "computer-nevermind" ||
+            alert.id === "required-file" ||
+            alert.id === "seneca-announcement" ||
+            alert.id === "deodorant-reminder" ||
+            alert.id === "power-cycle-reminder" ||
+            alert.id === "social-media" ||
+            alert.id === "photos"
+          ) {
+          }
+
+          await closeAlert(page, { useEscape: alert.id === "always-watching" });
+          await expect(sentinel).toBeFocused();
+        }
+      });
+    }
+  });
 });
 
 test("normalized alert configurations render every alignment and content stress case", async ({
@@ -474,92 +478,101 @@ test("normalized alert configurations render every alignment and content stress 
   await expect(sentinel).toBeFocused();
 });
 
-test("reminder alerts respect cooldown and remain directly Admin-triggerable", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.clock.setFixedTime(new Date("2026-07-30T12:00:00Z"));
-  await page.addInitScript(() => {
-    Math.random = () => 0.999999;
-    localStorage.clear();
-    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
-  });
-  await installDebugAlertTestBridge(page);
-  await page.goto("/home.html", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() =>
-    Boolean(window.__debugSystemAlertsPromptTest && window.__debugSystemAlertsRuntimeTest),
-  );
-  await page.evaluate(() => window.homeResources.loadAdminResources());
+test.describe("event scheduler enabled", () => {
+  test.use({ naturalRandomEvents: true });
 
-  const win = page.locator("#debug-system-alert-window");
-  const sentinel = page.locator("#taskbar-clock-button");
-
-  const seededCooldown = await page.evaluate(() => {
-    return {
-      now: Date.now(),
-      until: window.__debugSystemAlertsRuntimeTest.startCooldown(),
-    };
-  });
-  expect(seededCooldown.until - seededCooldown.now).toBe(7500);
-
-  await sentinel.focus();
-  expect(
-    await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.trigger("pageReload")),
-  ).toBe(false);
-  await expect(win).toBeHidden();
-  expect(await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.cooldownUntil())).toBe(
-    seededCooldown.until,
-  );
-
-  const reminders = [
-    {
-      eventId: "debug-system-alert-deodorant-reminder",
-      alertId: "deodorant-reminder",
-      resultMessage: "Triggered System Alert — Hygiene Reminder.",
-      message:
-        "Be sure to shower and wear deodorant! Or don't. I'm just a website, who am I to tell you?",
-      icon: "assets/app-icons/ico/user_computer_pair.ico",
-      buttonAlignment: "right",
-      useEscape: false,
-    },
-    {
-      eventId: "debug-system-alert-power-cycle-reminder",
-      alertId: "power-cycle-reminder",
-      resultMessage: "Triggered System Alert — Power-Cycle Reminder.",
-      message:
-        "It is important to turn off your computer periodically. Leaving it on for long amounts of time will make it stressed out and sad!",
-      icon: "assets/app-icons/ico/shell_window1.ico",
-      buttonAlignment: "right",
-      useEscape: true,
-    },
-  ];
-
-  for (const reminder of reminders) {
-    await test.step(reminder.alertId, async () => {
-      await sentinel.focus();
-      expect(
-        await page.evaluate(
-          ({ eventId, alertId }) =>
-            window.rohinAdminOrchestrator.runEvent(eventId, {
-              source: `${alertId}-debug-off-ui-test`,
-            }),
-          reminder,
-        ),
-      ).toEqual({ ok: true, message: reminder.resultMessage });
-      await expect(win).toBeVisible();
-      await expect(win).toHaveAttribute("data-alert-id", reminder.alertId);
-      await expect(page.locator("#debug-system-alert-title")).toHaveText("System Alert");
-      await expect(page.locator("#debug-system-alert-message")).toHaveText(reminder.message);
-      await expect(page.locator("#debug-system-alert-icon")).toHaveAttribute("src", reminder.icon);
-      await waitForSystemAlertIcon(page);
-      await expect(systemAlertButtons(page).first()).toBeFocused();
-      const metrics = await measureAlert(page);
-      await expectAlertActionAlignment(page, metrics, reminder.buttonAlignment);
-      expect(await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.cooldownUntil())).toBe(
-        seededCooldown.until,
-      );
-      await dispatchAnimationEnd(win, "retro-window-open");
-      await closeAlert(page, { useEscape: reminder.useEscape });
-      await expect(sentinel).toBeFocused();
+  test("reminder alerts respect cooldown and remain directly Admin-triggerable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.setFixedTime(new Date("2026-07-30T12:00:00Z"));
+    await page.addInitScript(() => {
+      Math.random = () => 0.999999;
+      localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     });
-  }
+    await installDebugAlertTestBridge(page);
+    await page.goto("/home.html", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() =>
+      Boolean(window.__debugSystemAlertsPromptTest && window.__debugSystemAlertsRuntimeTest),
+    );
+    await page.evaluate(() => window.homeResources.loadAdminResources());
+
+    const win = page.locator("#debug-system-alert-window");
+    const sentinel = page.locator("#taskbar-clock-button");
+
+    const seededCooldown = await page.evaluate(() => {
+      return {
+        now: Date.now(),
+        until: window.__debugSystemAlertsRuntimeTest.startCooldown(),
+      };
+    });
+    expect(seededCooldown.until - seededCooldown.now).toBe(7500);
+
+    await sentinel.focus();
+    expect(
+      await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.trigger("pageReload")),
+    ).toBe(false);
+    await expect(win).toBeHidden();
+    expect(await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.cooldownUntil())).toBe(
+      seededCooldown.until,
+    );
+
+    const reminders = [
+      {
+        eventId: "debug-system-alert-deodorant-reminder",
+        alertId: "deodorant-reminder",
+        resultMessage: "Triggered System Alert — Hygiene Reminder.",
+        message:
+          "Be sure to shower and wear deodorant! Or don't. I'm just a website, who am I to tell you?",
+        icon: "assets/app-icons/ico/user_computer_pair.ico",
+        buttonAlignment: "right",
+        useEscape: false,
+      },
+      {
+        eventId: "debug-system-alert-power-cycle-reminder",
+        alertId: "power-cycle-reminder",
+        resultMessage: "Triggered System Alert — Power-Cycle Reminder.",
+        message:
+          "It is important to turn off your computer periodically. Leaving it on for long amounts of time will make it stressed out and sad!",
+        icon: "assets/app-icons/ico/shell_window1.ico",
+        buttonAlignment: "right",
+        useEscape: true,
+      },
+    ];
+
+    for (const reminder of reminders) {
+      await test.step(reminder.alertId, async () => {
+        await sentinel.focus();
+        expect(
+          await page.evaluate(
+            ({ eventId, alertId }) =>
+              window.rohinAdminOrchestrator.runEvent(eventId, {
+                source: `${alertId}-debug-off-ui-test`,
+              }),
+            reminder,
+          ),
+        ).toEqual({ ok: true, message: reminder.resultMessage });
+        await expect(win).toBeVisible();
+        await expect(win).toHaveAttribute("data-alert-id", reminder.alertId);
+        await expect(page.locator("#debug-system-alert-title")).toHaveText("System Alert");
+        await expect(page.locator("#debug-system-alert-message")).toHaveText(reminder.message);
+        await expect(page.locator("#debug-system-alert-icon")).toHaveAttribute(
+          "src",
+          reminder.icon,
+        );
+        await waitForSystemAlertIcon(page);
+        await expect(systemAlertButtons(page).first()).toBeFocused();
+        const metrics = await measureAlert(page);
+        await expectAlertActionAlignment(page, metrics, reminder.buttonAlignment);
+        expect(
+          await page.evaluate(() => window.__debugSystemAlertsRuntimeTest.cooldownUntil()),
+        ).toBe(seededCooldown.until);
+        await dispatchAnimationEnd(win, "retro-window-open");
+        await closeAlert(page, { useEscape: reminder.useEscape });
+        await expect(sentinel).toBeFocused();
+      });
+    }
+  });
 });

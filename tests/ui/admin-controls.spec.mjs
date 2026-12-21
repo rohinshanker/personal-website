@@ -1100,64 +1100,75 @@ test("Capture quick-start drives a stable Modeling carousel promo binding", asyn
   expect(mutatingRequests).toEqual([]);
 });
 
-test("Promo random mode boosts a natural carousel trigger through the safe scheduler", async ({
-  page,
-}) => {
-  const { mutatingRequests } = await preparePage(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+test.describe("event scheduler enabled", () => {
+  test.use({ naturalRandomEvents: true });
 
-  await page.locator('.taskbar-icon[data-app="modeling"]').click();
-  const modelingWindow = page.locator('[data-app-window="modeling"]');
-  await expect(modelingWindow).toBeVisible();
-  await finishWindowAnimation(modelingWindow, "retro-window-open");
-  await modelingWindow.locator('.selector-item[data-view="modeling-stand-still-drop"]').click();
-  const modelingNext = modelingWindow.locator(
-    '[data-admin-target="modeling:modeling-stand-still-drop:next"]',
-  );
-  await expect(modelingNext).toBeVisible();
+  test("Promo random mode boosts a natural carousel trigger through the safe scheduler", async ({
+    page,
+  }) => {
+    const { mutatingRequests } = await preparePage(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
 
-  await openAdmin(page);
-  await selectAdminTab(page, "capture");
-  await setLabeledToggle(page, "admin-promo-random-mode", true);
-  await closeAdmin(page);
-  const promoWeights = await page.evaluate(() => ({
-    compactAlert: window.rohinAdminOrchestrator.getPromoRandomEventWeight(
-      "debug-system-alert-ram-prices",
-    ),
-    deferredImageDialog:
-      window.rohinAdminOrchestrator.getPromoRandomEventWeight("saul-advertisement"),
-  }));
-  expect(promoWeights.deferredImageDialog).toBe(0.5);
-  expect(promoWeights.compactAlert).toBeGreaterThan(promoWeights.deferredImageDialog);
-  await page.evaluate(() => {
-    // Pick a representative candidate without depending on family load order.
-    // The real carousel activity still passes through every scheduler guard.
-    const definitions = window.homeEventRuntime.randomEventDefinitions;
-    const compactAlert = definitions.find(
-      (definition) => definition.id === "debug-system-alert-ram-prices",
+    await page.locator('.taskbar-icon[data-app="modeling"]').click();
+    const modelingWindow = page.locator('[data-app-window="modeling"]');
+    await expect(modelingWindow).toBeVisible();
+    await finishWindowAnimation(modelingWindow, "retro-window-open");
+    await modelingWindow.locator('.selector-item[data-view="modeling-stand-still-drop"]').click();
+    const modelingNext = modelingWindow.locator(
+      '[data-admin-target="modeling:modeling-stand-still-drop:next"]',
     );
-    if (!compactAlert) throw new Error("The compact system alert must be registered.");
-    definitions.splice(0, definitions.length, compactAlert);
-    Math.random = () => 0;
+    await expect(modelingNext).toBeVisible();
+
+    await openAdmin(page);
+    await selectAdminTab(page, "capture");
+    await setLabeledToggle(page, "admin-promo-random-mode", true);
+    await closeAdmin(page);
+    const promoWeights = await page.evaluate(() => ({
+      compactAlert: window.rohinAdminOrchestrator.getPromoRandomEventWeight(
+        "debug-system-alert-ram-prices",
+      ),
+      deferredImageDialog:
+        window.rohinAdminOrchestrator.getPromoRandomEventWeight("saul-advertisement"),
+    }));
+    expect(promoWeights.deferredImageDialog).toBe(0.5);
+    expect(promoWeights.compactAlert).toBeGreaterThan(promoWeights.deferredImageDialog);
+    await page.evaluate(() => {
+      // Pick a representative candidate without depending on family load order.
+      // The real carousel activity still passes through every scheduler guard.
+      const definitions = window.homeEventRuntime.randomEventDefinitions;
+      const compactAlert = definitions.find(
+        (definition) => definition.id === "debug-system-alert-ram-prices",
+      );
+      if (!compactAlert) throw new Error("The compact system alert must be registered.");
+      definitions.splice(0, definitions.length, compactAlert);
+      Math.random = () => 0;
+    });
+
+    await modelingNext.click();
+    const naturalEvent = page.locator("#debug-system-alert-window");
+    await expect(naturalEvent).toBeVisible();
+    await expect(naturalEvent).toHaveAttribute("data-alert-id", "ram-prices");
+    await expect(
+      naturalEvent.locator(
+        '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
+      ),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)).promoRandomMode,
+        storageKey,
+      ),
+    ).toBe(true);
+    expect(await page.locator("[data-admin-event-preview-window]").count()).toBe(0);
+
+    await closeManagedWindow(
+      naturalEvent,
+      naturalEvent.locator(
+        '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
+      ),
+    );
+    expect(mutatingRequests).toEqual([]);
   });
-
-  await modelingNext.click();
-  const naturalEvent = page.locator("#debug-system-alert-window");
-  await expect(naturalEvent).toBeVisible();
-  await expect(naturalEvent).toHaveAttribute("data-alert-id", "ram-prices");
-  await expect(
-    naturalEvent.locator('[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]'),
-  ).toBeFocused();
-  expect(
-    await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).promoRandomMode, storageKey),
-  ).toBe(true);
-  expect(await page.locator("[data-admin-event-preview-window]").count()).toBe(0);
-
-  await closeManagedWindow(
-    naturalEvent,
-    naturalEvent.locator('[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]'),
-  );
-  expect(mutatingRequests).toEqual([]);
 });
 
 test("deterministic sequence bindings and capture settings survive reload", async ({ page }) => {

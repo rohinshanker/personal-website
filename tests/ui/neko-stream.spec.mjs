@@ -366,164 +366,168 @@ const expectNekoPoseAligned = ({ opaqueBottom, previousRowBottom, spriteName }, 
   expect(Math.abs(opaqueBottom - taskbarTop)).toBeLessThanOrEqual(0.25);
 };
 
-test("the forced-Start event shows an animated accessible prompt and No or Escape never starts a stream", async ({
-  page,
-}, testInfo) => {
-  await preparePage(page, { clock: true });
-  await page.evaluate(() => window.homeResources.loadRandomEventStyles());
-  const alert = page.locator("#neko-stream-alert-window");
-  const icon = page.locator("#neko-stream-alert-icon");
-  const yes = page.getByRole("button", { name: "Yes", exact: true });
-  const no = page.getByRole("button", { name: "No", exact: true });
-  const sentinel = page.locator("#taskbar-clock-button");
-  const initialStream = await readSnapshot(page);
+test.describe("event scheduler enabled", () => {
+  test.use({ naturalRandomEvents: true });
 
-  await page.evaluate(() => window.__nekoStreamRuntimeTest.preloadAlert());
-  expect((await readAlertSnapshot(page)).debug).toBe(false);
-  expect((await readAlertSnapshot(page)).forceOnStart).toBe(true);
-  expect(await page.evaluate(() => window.__nekoStreamRuntimeTest.triggerAlert("windowOpen"))).toBe(
-    false,
-  );
-  expect((await readAlertSnapshot(page)).pendingDefinition).toBe(false);
-  const capacityEventId = await page.evaluate(() =>
-    window.__nekoStreamRuntimeTest.occupyGlobalLimits(),
-  );
-  await sentinel.focus();
-  expect(
-    await page.evaluate(() => [
-      window.__nekoStreamRuntimeTest.triggerAlert(),
-      window.__nekoStreamRuntimeTest.triggerAlert(),
-    ]),
-  ).toEqual([true, false]);
-  await page.evaluate((eventId) => {
-    window.__nekoStreamRuntimeTest.releaseGlobalLimits(eventId);
-  }, capacityEventId);
-  expect((await readAlertSnapshot(page)).pendingDefinition).toBe(true);
-  await page.clock.runFor(1_999);
-  await expect(alert).toBeHidden();
-  await page.clock.runFor(1);
-  await expect(alert).toBeVisible();
-  await expect(alert).toHaveAttribute("role", "alertdialog");
-  await expect(alert).toHaveAccessibleName("System Alert");
-  await expect(alert).toHaveAccessibleDescription("Trigger /nekostream?");
-  await expect(icon).toHaveAttribute("alt", "");
-  await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
-  await page.clock.runFor(17);
-  await expect(yes).toBeFocused();
-  expect((await readAlertSnapshot(page)).pendingDefinition).toBe(false);
-  expect((await readAlertSnapshot(page)).iconTimerActive).toBe(true);
+  test("the forced-Start event shows an animated accessible prompt and No or Escape never starts a stream", async ({
+    page,
+  }, testInfo) => {
+    await preparePage(page, { clock: true });
+    await page.evaluate(() => window.homeResources.loadRandomEventStyles());
+    const alert = page.locator("#neko-stream-alert-window");
+    const icon = page.locator("#neko-stream-alert-icon");
+    const yes = page.getByRole("button", { name: "Yes", exact: true });
+    const no = page.getByRole("button", { name: "No", exact: true });
+    const sentinel = page.locator("#taskbar-clock-button");
+    const initialStream = await readSnapshot(page);
 
-  await page.clock.runFor(832);
-  await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
-  await page.clock.runFor(1);
-  await expect(icon).toHaveAttribute("src", /sleep2\.png$/);
-  await page.clock.runFor(850);
-  await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
+    await page.evaluate(() => window.__nekoStreamRuntimeTest.preloadAlert());
+    expect((await readAlertSnapshot(page)).debug).toBe(false);
+    expect((await readAlertSnapshot(page)).forceOnStart).toBe(true);
+    expect(
+      await page.evaluate(() => window.__nekoStreamRuntimeTest.triggerAlert("windowOpen")),
+    ).toBe(false);
+    expect((await readAlertSnapshot(page)).pendingDefinition).toBe(false);
+    const capacityEventId = await page.evaluate(() =>
+      window.__nekoStreamRuntimeTest.occupyGlobalLimits(),
+    );
+    await sentinel.focus();
+    expect(
+      await page.evaluate(() => [
+        window.__nekoStreamRuntimeTest.triggerAlert(),
+        window.__nekoStreamRuntimeTest.triggerAlert(),
+      ]),
+    ).toEqual([true, false]);
+    await page.evaluate((eventId) => {
+      window.__nekoStreamRuntimeTest.releaseGlobalLimits(eventId);
+    }, capacityEventId);
+    expect((await readAlertSnapshot(page)).pendingDefinition).toBe(true);
+    await page.clock.runFor(1_999);
+    await expect(alert).toBeHidden();
+    await page.clock.runFor(1);
+    await expect(alert).toBeVisible();
+    await expect(alert).toHaveAttribute("role", "alertdialog");
+    await expect(alert).toHaveAccessibleName("System Alert");
+    await expect(alert).toHaveAccessibleDescription("Trigger /nekostream?");
+    await expect(icon).toHaveAttribute("alt", "");
+    await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
+    await page.clock.runFor(17);
+    await expect(yes).toBeFocused();
+    expect((await readAlertSnapshot(page)).pendingDefinition).toBe(false);
+    expect((await readAlertSnapshot(page)).iconTimerActive).toBe(true);
 
-  await no.focus();
-  await no.evaluate((button) => {
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-  });
-  await expect(alert).toHaveAttribute("aria-hidden", "true");
-  await expect(sentinel).toBeFocused();
-  expect((await readAlertSnapshot(page)).iconTimerActive).toBe(false);
-  expect((await readSnapshot(page)).generation).toBe(initialStream.generation);
-  await finishNekoStreamAlertClose(page);
-  await expect(sentinel).toBeFocused();
+    await page.clock.runFor(832);
+    await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
+    await page.clock.runFor(1);
+    await expect(icon).toHaveAttribute("src", /sleep2\.png$/);
+    await page.clock.runFor(850);
+    await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
 
-  expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
-  await page.clock.runFor(17);
-  await expect(yes).toBeFocused();
-  await yes.press("Escape");
-  await expect(alert).toHaveAttribute("aria-hidden", "true");
-  await expect(sentinel).toBeFocused();
-  expect((await readSnapshot(page)).generation).toBe(initialStream.generation);
-  await finishNekoStreamAlertClose(page);
-  await expect(sentinel).toBeFocused();
-
-  expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
-  expect((await readAlertSnapshot(page)).iconTimerActive).toBe(true);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(alert).not.toHaveClass(/is-opening/);
-  await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
-  await expect.poll(async () => (await readAlertSnapshot(page)).iconTimerActive).toBe(false);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect.poll(async () => (await readAlertSnapshot(page)).iconTimerActive).toBe(true);
-  await no.click();
-  await expect(alert).toHaveClass(/is-closing/);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(alert).toBeHidden();
-  await expect(alert).not.toHaveClass(/is-closing/);
-  await expect(sentinel).toBeFocused();
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
-  await expect(alert).not.toHaveClass(/is-opening/);
-  expect(await alert.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
-  await page.clock.runFor(1_700);
-  await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
-  expect((await readAlertSnapshot(page)).iconTimerActive).toBe(false);
-  const reducedMotionScreenshotPath = testInfo.outputPath("neko-stream-alert-reduced-motion.png");
-  await page.screenshot({ path: reducedMotionScreenshotPath, animations: "disabled" });
-  await testInfo.attach("neko-stream-alert-reduced-motion", {
-    path: reducedMotionScreenshotPath,
-    contentType: "image/png",
-  });
-  await no.click();
-  await expect(alert).toBeHidden();
-  await expect(sentinel).toBeFocused();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-
-  for (const viewport of viewports) {
-    await test.step(`prompt-${viewport.name}`, async () => {
-      await page.setViewportSize(viewport);
-      await sentinel.focus();
-      expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
-      await page.clock.runFor(17);
-      await dispatchWindowAnimationEnd(alert, "retro-window-open");
-      await expect(yes).toBeFocused();
-      const metrics = await readNekoStreamAlertGeometry(page);
-      expect(metrics.iconLoaded).toBe(true);
-      expect(metrics.iconImageRendering).toBe("pixelated");
-      expect(metrics.overflow).toBe(false);
-      expect(metrics.alertAnimationName).toBe("none");
-      expect(metrics.alertClassName).not.toContain("is-opening");
-      expect(metrics.alertClipPath).toBe("none");
-      expect(metrics.alertScale).toBe("none");
-      expect(metrics.alert.height).toBeGreaterThan(100);
-      expect(metrics.alert.width).toBeGreaterThan(300);
-      expect(metrics.alert.left).toBeGreaterThanOrEqual(11.5);
-      expect(metrics.alert.top).toBeGreaterThanOrEqual(11.5);
-      expect(metrics.alert.right).toBeLessThanOrEqual(viewport.width - 11.5);
-      expect(metrics.alert.bottom).toBeLessThanOrEqual(viewport.height - 63.5);
-      expectBoundsContained(metrics.icon, metrics.body);
-      expectBoundsContained(metrics.message, metrics.body);
-      expectBoundsContained(metrics.yes, metrics.actions);
-      expectBoundsContained(metrics.no, metrics.actions);
-      expect(Math.abs(metrics.icon.centerY - metrics.message.centerY)).toBeLessThan(1);
-      const semanticSnapshot = await alert.ariaSnapshot();
-      expect(semanticSnapshot).toContain("System Alert");
-      expect(semanticSnapshot).toContain("Trigger /nekostream?");
-      const semanticSnapshotPath = testInfo.outputPath(
-        `neko-stream-alert-${viewport.name}.aria.yml`,
-      );
-      await writeFile(semanticSnapshotPath, semanticSnapshot, "utf8");
-      await testInfo.attach(`neko-stream-alert-${viewport.name}.aria.yml`, {
-        path: semanticSnapshotPath,
-        contentType: "text/yaml",
-      });
-      const screenshotPath = testInfo.outputPath(`neko-stream-alert-${viewport.name}.png`);
-      await page.screenshot({ path: screenshotPath, animations: "disabled" });
-      await testInfo.attach(`neko-stream-alert-${viewport.name}`, {
-        path: screenshotPath,
-        contentType: "image/png",
-      });
-      await no.click();
-      await finishNekoStreamAlertClose(page);
-      await expect(sentinel).toBeFocused();
+    await no.focus();
+    await no.evaluate((button) => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
-  }
+    await expect(alert).toHaveAttribute("aria-hidden", "true");
+    await expect(sentinel).toBeFocused();
+    expect((await readAlertSnapshot(page)).iconTimerActive).toBe(false);
+    expect((await readSnapshot(page)).generation).toBe(initialStream.generation);
+    await finishNekoStreamAlertClose(page);
+    await expect(sentinel).toBeFocused();
+
+    expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
+    await page.clock.runFor(17);
+    await expect(yes).toBeFocused();
+    await yes.press("Escape");
+    await expect(alert).toHaveAttribute("aria-hidden", "true");
+    await expect(sentinel).toBeFocused();
+    expect((await readSnapshot(page)).generation).toBe(initialStream.generation);
+    await finishNekoStreamAlertClose(page);
+    await expect(sentinel).toBeFocused();
+
+    expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
+    expect((await readAlertSnapshot(page)).iconTimerActive).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(alert).not.toHaveClass(/is-opening/);
+    await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
+    await expect.poll(async () => (await readAlertSnapshot(page)).iconTimerActive).toBe(false);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect.poll(async () => (await readAlertSnapshot(page)).iconTimerActive).toBe(true);
+    await no.click();
+    await expect(alert).toHaveClass(/is-closing/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(alert).toBeHidden();
+    await expect(alert).not.toHaveClass(/is-closing/);
+    await expect(sentinel).toBeFocused();
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
+    await expect(alert).not.toHaveClass(/is-opening/);
+    expect(await alert.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+    await page.clock.runFor(1_700);
+    await expect(icon).toHaveAttribute("src", /sleep1\.png$/);
+    expect((await readAlertSnapshot(page)).iconTimerActive).toBe(false);
+    const reducedMotionScreenshotPath = testInfo.outputPath("neko-stream-alert-reduced-motion.png");
+    await page.screenshot({ path: reducedMotionScreenshotPath, animations: "disabled" });
+    await testInfo.attach("neko-stream-alert-reduced-motion", {
+      path: reducedMotionScreenshotPath,
+      contentType: "image/png",
+    });
+    await no.click();
+    await expect(alert).toBeHidden();
+    await expect(sentinel).toBeFocused();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    for (const viewport of viewports) {
+      await test.step(`prompt-${viewport.name}`, async () => {
+        await page.setViewportSize(viewport);
+        await sentinel.focus();
+        expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
+        await page.clock.runFor(17);
+        await dispatchWindowAnimationEnd(alert, "retro-window-open");
+        await expect(yes).toBeFocused();
+        const metrics = await readNekoStreamAlertGeometry(page);
+        expect(metrics.iconLoaded).toBe(true);
+        expect(metrics.iconImageRendering).toBe("pixelated");
+        expect(metrics.overflow).toBe(false);
+        expect(metrics.alertAnimationName).toBe("none");
+        expect(metrics.alertClassName).not.toContain("is-opening");
+        expect(metrics.alertClipPath).toBe("none");
+        expect(metrics.alertScale).toBe("none");
+        expect(metrics.alert.height).toBeGreaterThan(100);
+        expect(metrics.alert.width).toBeGreaterThan(300);
+        expect(metrics.alert.left).toBeGreaterThanOrEqual(11.5);
+        expect(metrics.alert.top).toBeGreaterThanOrEqual(11.5);
+        expect(metrics.alert.right).toBeLessThanOrEqual(viewport.width - 11.5);
+        expect(metrics.alert.bottom).toBeLessThanOrEqual(viewport.height - 63.5);
+        expectBoundsContained(metrics.icon, metrics.body);
+        expectBoundsContained(metrics.message, metrics.body);
+        expectBoundsContained(metrics.yes, metrics.actions);
+        expectBoundsContained(metrics.no, metrics.actions);
+        expect(Math.abs(metrics.icon.centerY - metrics.message.centerY)).toBeLessThan(1);
+        const semanticSnapshot = await alert.ariaSnapshot();
+        expect(semanticSnapshot).toContain("System Alert");
+        expect(semanticSnapshot).toContain("Trigger /nekostream?");
+        const semanticSnapshotPath = testInfo.outputPath(
+          `neko-stream-alert-${viewport.name}.aria.yml`,
+        );
+        await writeFile(semanticSnapshotPath, semanticSnapshot, "utf8");
+        await testInfo.attach(`neko-stream-alert-${viewport.name}.aria.yml`, {
+          path: semanticSnapshotPath,
+          contentType: "text/yaml",
+        });
+        const screenshotPath = testInfo.outputPath(`neko-stream-alert-${viewport.name}.png`);
+        await page.screenshot({ path: screenshotPath, animations: "disabled" });
+        await testInfo.attach(`neko-stream-alert-${viewport.name}`, {
+          path: screenshotPath,
+          contentType: "image/png",
+        });
+        await no.click();
+        await finishNekoStreamAlertClose(page);
+        await expect(sentinel).toBeFocused();
+      });
+    }
+  });
 });
 
 test("the open Neko stream alert has no WCAG A or AA violations", async ({ page }) => {

@@ -228,89 +228,95 @@ test("Start does not mark a hidden notice as dismissed", async ({ page }) => {
   await expect(notice(page)).toBeVisible();
 });
 
-for (const action of ["Dismiss", "Close", "Escape", "Disable Now"]) {
-  test(`notice activity stays outside the scheduler through ${action}`, async ({ page }) => {
+test.describe("notice scheduler interactions", () => {
+  test.use({ naturalRandomEvents: true });
+
+  for (const action of ["Dismiss", "Close", "Escape", "Disable Now"]) {
+    test(`notice activity stays outside the scheduler through ${action}`, async ({ page }) => {
+      await page.clock.install();
+      await installMotionSchedulerProbe(page);
+      await boot(page);
+      await expect(notice(page)).toBeVisible();
+      const read = () => page.evaluate(() => window.__motionProbe.state());
+      expect((await read()).calls).toEqual([]);
+      const before = await read();
+      // A link with navigation cancelled still exercises real trusted click and anchor handlers.
+      await notice(page).evaluate((win) => {
+        const link = document.createElement("a");
+        link.textContent = "Scheduler probe link";
+        link.href = "#motion-probe";
+        link.target = "_blank";
+        link.download = "probe";
+        link.addEventListener("click", (event) => event.preventDefault());
+        win.querySelector(".window-body").append(link);
+      });
+      await notice(page).getByRole("link", { name: "Scheduler probe link" }).click();
+      await page.mouse.wheel(0, 1);
+      const bar = await notice(page).locator(".title-bar").boundingBox();
+      await page.mouse.move(bar.x + 30, bar.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(bar.x + 38, bar.y + 8);
+      await page.mouse.up();
+      await page.evaluate(() => {
+        for (const trigger of window.__motionProbe.triggers) {
+          window.homeActivity.notifyActivity(trigger, { appId: "motion-notice" });
+        }
+        window.homeEventRuntime.recordGeneralRandomEventClick({ appId: "motion-notice" });
+      });
+      if (action === "Escape") {
+        await notice(page).getByRole("button", { name: "Dismiss" }).focus();
+        await page.keyboard.press("Escape");
+      } else await notice(page).getByRole("button", { name: action, exact: true }).click();
+      await page.clock.runFor(32);
+      await expect(notice(page)).toHaveClass(/is-hidden/);
+      const after = await read();
+      expect(after.calls).toEqual([]);
+      expect(after.runs).toBe(0);
+      expect(after.clicks).toBe(before.clicks);
+      expect(after.idleTimer).toBe(before.idleTimer);
+      await page.evaluate(() => window.__motionProbe.restore());
+    });
+  }
+
+  test("the notice preserves the previous app dwell timer", async ({ page }) => {
     await page.clock.install();
     await installMotionSchedulerProbe(page);
     await boot(page);
     await expect(notice(page)).toBeVisible();
-    const read = () => page.evaluate(() => window.__motionProbe.state());
-    expect((await read()).calls).toEqual([]);
-    const before = await read();
-    // A link with navigation cancelled still exercises real trusted click and anchor handlers.
-    await notice(page).evaluate((win) => {
-      const link = document.createElement("a");
-      link.textContent = "Scheduler probe link";
-      link.href = "#motion-probe";
-      link.target = "_blank";
-      link.download = "probe";
-      link.addEventListener("click", (event) => event.preventDefault());
-      win.querySelector(".window-body").append(link);
+    const before = await page.evaluate(() => {
+      window.homeWindows.bringWindowToFront(document.querySelector('[data-app-window="about"]'));
+      return window.__motionProbe.state();
     });
-    await notice(page).getByRole("link", { name: "Scheduler probe link" }).click();
-    await page.mouse.wheel(0, 1);
-    const bar = await notice(page).locator(".title-bar").boundingBox();
-    await page.mouse.move(bar.x + 30, bar.y + 8);
-    await page.mouse.down();
-    await page.mouse.move(bar.x + 38, bar.y + 8);
-    await page.mouse.up();
-    await page.evaluate(() => {
-      for (const trigger of window.__motionProbe.triggers) {
-        window.homeActivity.notifyActivity(trigger, { appId: "motion-notice" });
-      }
-      window.homeEventRuntime.recordGeneralRandomEventClick({ appId: "motion-notice" });
+    await page.clock.runFor(1000);
+    const after = await page.evaluate(() => {
+      window.homeWindows.bringWindowToFront(document.getElementById("site-settings-notice"));
+      return window.__motionProbe.state();
     });
-    if (action === "Escape") {
-      await notice(page).getByRole("button", { name: "Dismiss" }).focus();
-      await page.keyboard.press("Escape");
-    } else await notice(page).getByRole("button", { name: action, exact: true }).click();
-    await page.clock.runFor(32);
-    await expect(notice(page)).toHaveClass(/is-hidden/);
-    const after = await read();
-    expect(after.calls).toEqual([]);
-    expect(after.runs).toBe(0);
-    expect(after.clicks).toBe(before.clicks);
-    expect(after.idleTimer).toBe(before.idleTimer);
+    expect(before.dwellApp).toBe("about");
+    expect(before.dwellTimer).not.toBeNull();
+    expect(after.dwellApp).toBe("about");
+    expect(after.dwellTimer).toBe(before.dwellTimer);
+    expect(after.dwellStarted).toBe(before.dwellStarted);
+    await page.clock.runFor(119_001);
+    const calls = await page.evaluate(() => window.__motionProbe.state().calls);
+    expect(calls).toContainEqual({ triggerName: "appDwell", appId: "about" });
+    expect(calls.some((call) => call.appId === "motion-notice")).toBe(false);
     await page.evaluate(() => window.__motionProbe.restore());
   });
-}
 
-test("the notice preserves the previous app dwell timer", async ({ page }) => {
-  await page.clock.install();
-  await installMotionSchedulerProbe(page);
-  await boot(page);
-  await expect(notice(page)).toBeVisible();
-  const before = await page.evaluate(() => {
-    window.homeWindows.bringWindowToFront(document.querySelector('[data-app-window="about"]'));
-    return window.__motionProbe.state();
+  test("a natural event can start while the notice remains open", async ({ page }) => {
+    await page.clock.install();
+    await installMotionSchedulerProbe(page);
+    await boot(page);
+    await expect(notice(page)).toBeVisible();
+    expect(await page.evaluate(() => window.homeActivity.notifyActivity("motionNatural"))).toBe(
+      true,
+    );
+    await page.clock.runFor(32);
+    await expect.poll(() => page.evaluate(() => window.__motionProbe.state().runs)).toBe(1);
+    await expect(notice(page)).toBeVisible();
+    await page.evaluate(() => window.__motionProbe.restore());
   });
-  await page.clock.runFor(1000);
-  const after = await page.evaluate(() => {
-    window.homeWindows.bringWindowToFront(document.getElementById("site-settings-notice"));
-    return window.__motionProbe.state();
-  });
-  expect(before.dwellApp).toBe("about");
-  expect(before.dwellTimer).not.toBeNull();
-  expect(after.dwellApp).toBe("about");
-  expect(after.dwellTimer).toBe(before.dwellTimer);
-  expect(after.dwellStarted).toBe(before.dwellStarted);
-  await page.clock.runFor(119_001);
-  const calls = await page.evaluate(() => window.__motionProbe.state().calls);
-  expect(calls).toContainEqual({ triggerName: "appDwell", appId: "about" });
-  expect(calls.some((call) => call.appId === "motion-notice")).toBe(false);
-  await page.evaluate(() => window.__motionProbe.restore());
-});
-
-test("a natural event can start while the notice remains open", async ({ page }) => {
-  await page.clock.install();
-  await installMotionSchedulerProbe(page);
-  await boot(page);
-  await expect(notice(page)).toBeVisible();
-  expect(await page.evaluate(() => window.homeActivity.notifyActivity("motionNatural"))).toBe(true);
-  await page.clock.runFor(32);
-  await expect.poll(() => page.evaluate(() => window.__motionProbe.state().runs)).toBe(1);
-  await expect(notice(page)).toBeVisible();
-  await page.evaluate(() => window.__motionProbe.restore());
 });
 
 test("Rohin Neko avatars follow motion changes in both directions", async ({ page }) => {

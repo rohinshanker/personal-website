@@ -222,20 +222,23 @@ test("The Wired message is read-only, focused, and contained across viewports", 
   }
 });
 
-test("Lain and Red Tool stay normal through a live cooldown and remain explicitly triggerable", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(() => {
-    localStorage.clear();
-    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
-    sessionStorage.clear();
-    Math.random = () => 0;
-  });
-  await routeHomeScript(page, "eventRuntime", (source) =>
-    source.replace(
-      /\n\}\)\(\);\s*$/,
-      `
+test.describe("event scheduler enabled", () => {
+  test.use({ naturalRandomEvents: true });
+
+  test("Lain and Red Tool stay normal through a live cooldown and remain explicitly triggerable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => {
+      localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
+      sessionStorage.clear();
+      Math.random = () => 0;
+    });
+    await routeHomeScript(page, "eventRuntime", (source) =>
+      source.replace(
+        /\n\}\)\(\);\s*$/,
+        `
 window.__wiredNormalTest = Object.freeze({
   lockCooldown() {
     randomEventTriggerCooldownUntil = Date.now() + 60_000;
@@ -246,55 +249,56 @@ window.__wiredNormalTest = Object.freeze({
   },
 });
 })();`,
-    ),
-  );
-  await page.goto("/home.html", { waitUntil: "load" });
-  await page.evaluate(() => window.homeResources.loadAdminResources());
+      ),
+    );
+    await page.goto("/home.html", { waitUntil: "load" });
+    await page.evaluate(() => window.homeResources.loadAdminResources());
 
-  const cooldownUntil = await page.evaluate(() => window.__wiredNormalTest.lockCooldown());
-  expect(cooldownUntil).toBeGreaterThan(Date.now());
-  expect(await page.evaluate(() => window.__wiredNormalTest.trigger())).toBe(false);
+    const cooldownUntil = await page.evaluate(() => window.__wiredNormalTest.lockCooldown());
+    expect(cooldownUntil).toBeGreaterThan(Date.now());
+    expect(await page.evaluate(() => window.__wiredNormalTest.trigger())).toBe(false);
 
-  const lainWindow = page.locator("#lain-alert-window");
-  await expect(lainWindow).toBeHidden();
-  await expect(page.locator("#red-tool-window")).toBeHidden();
-  expect(
-    await page.evaluate(() =>
-      window.rohinAdminOrchestrator.runEvent("lain-system-alert", {
-        source: "lain-normal-mode-test",
-      }),
-    ),
-  ).toEqual({ ok: true, message: "Triggered Lain System Alert." });
-  await expect(lainWindow).toBeVisible();
-  await expect(page.locator("#lain-alert-close")).toBeFocused();
-  await page.locator("#lain-alert-close").press("Enter");
-  await dispatchCloseAnimationEnd(lainWindow);
-  await expect(lainWindow).toBeHidden();
+    const lainWindow = page.locator("#lain-alert-window");
+    await expect(lainWindow).toBeHidden();
+    await expect(page.locator("#red-tool-window")).toBeHidden();
+    expect(
+      await page.evaluate(() =>
+        window.rohinAdminOrchestrator.runEvent("lain-system-alert", {
+          source: "lain-normal-mode-test",
+        }),
+      ),
+    ).toEqual({ ok: true, message: "Triggered Lain System Alert." });
+    await expect(lainWindow).toBeVisible();
+    await expect(page.locator("#lain-alert-close")).toBeFocused();
+    await page.locator("#lain-alert-close").press("Enter");
+    await dispatchCloseAnimationEnd(lainWindow);
+    await expect(lainWindow).toBeHidden();
 
-  expect(await page.evaluate(() => window.__wiredNormalTest.trigger())).toBe(false);
-  const redToolWindow = page.locator("#red-tool-window");
-  const redToolInput = page.locator("#red-tool-input");
-  await expect(redToolWindow).toBeHidden();
-  expect(
-    await page.evaluate(() =>
-      window.rohinAdminOrchestrator.runEvent("red-tool", {
-        source: "red-tool-normal-mode-test",
-      }),
-    ),
-  ).toEqual({ ok: true, message: "Triggered Red Tool." });
-  await expect(redToolWindow).toBeVisible();
-  await expect(redToolInput).toBeFocused();
-  await expect(redToolInput).toBeEnabled();
-  await expect(page.locator("#red-tool-send")).toBeEnabled();
-  await redToolInput.fill("Is anyone there?");
-  await redToolInput.press("Enter");
-  await expect(page.locator("#red-tool-chat-log .red-tool-message.is-local")).toHaveCount(1);
-  await expect(page.locator("#red-tool-chat-log .red-tool-message.is-local p")).toHaveText(
-    "You: Is anyone there?",
-  );
-  await expect(redToolInput).toBeDisabled();
+    expect(await page.evaluate(() => window.__wiredNormalTest.trigger())).toBe(false);
+    const redToolWindow = page.locator("#red-tool-window");
+    const redToolInput = page.locator("#red-tool-input");
+    await expect(redToolWindow).toBeHidden();
+    expect(
+      await page.evaluate(() =>
+        window.rohinAdminOrchestrator.runEvent("red-tool", {
+          source: "red-tool-normal-mode-test",
+        }),
+      ),
+    ).toEqual({ ok: true, message: "Triggered Red Tool." });
+    await expect(redToolWindow).toBeVisible();
+    await expect(redToolInput).toBeFocused();
+    await expect(redToolInput).toBeEnabled();
+    await expect(page.locator("#red-tool-send")).toBeEnabled();
+    await redToolInput.fill("Is anyone there?");
+    await redToolInput.press("Enter");
+    await expect(page.locator("#red-tool-chat-log .red-tool-message.is-local")).toHaveCount(1);
+    await expect(page.locator("#red-tool-chat-log .red-tool-message.is-local p")).toHaveText(
+      "You: Is anyone there?",
+    );
+    await expect(redToolInput).toBeDisabled();
 
-  await page.locator("#red-tool-close").press("Enter");
-  await dispatchCloseAnimationEnd(redToolWindow);
-  await expect(redToolWindow).toBeHidden();
+    await page.locator("#red-tool-close").press("Enter");
+    await dispatchCloseAnimationEnd(redToolWindow);
+    await expect(redToolWindow).toBeHidden();
+  });
 });

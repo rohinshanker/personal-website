@@ -269,7 +269,9 @@ test("authorized restore waits for the eager Home runtime before loading Admin r
     ).toEqual([]);
 
     notes.release();
-    await page.waitForFunction(() => Boolean(window.rohinAdminControlsController));
+    await page.waitForFunction(
+      () => typeof window.rohinAdminControlsController?.getState === "function",
+    );
     expect(
       await page.evaluate(() => ({
         bootReady: window.homeActivation.isHomeEagerRuntimeReady(),
@@ -302,7 +304,7 @@ test("authorized restore resumes after prerender activation without opening Admi
   expect(
     await page.evaluate(() => ({
       activated: window.homeActivation.isHomeActivationReady(),
-      controller: Boolean(window.rohinAdminControlsController),
+      controller: typeof window.rohinAdminControlsController?.getState === "function",
     })),
   ).toEqual({ activated: false, controller: false });
 
@@ -311,7 +313,9 @@ test("authorized restore resumes after prerender activation without opening Admi
     window.__homeTestVisibilityState = "visible";
     document.dispatchEvent(new Event("prerenderingchange"));
   });
-  await page.waitForFunction(() => Boolean(window.rohinAdminControlsController));
+  await page.waitForFunction(
+    () => typeof window.rohinAdminControlsController?.getState === "function",
+  );
   await expect(page.locator("#admin-controls-window")).toBeHidden();
   await expect(page.locator("body")).toHaveClass(/is-admin-audio-off/);
   await expect(page.locator("body")).toHaveClass(/is-admin-vfx-off/);
@@ -359,7 +363,7 @@ test("reset reload suppression survives failed Admin restore and expired access"
   await page.clock.fastForward(450);
   expect(
     await page.evaluate(() => ({
-      controller: Boolean(window.rohinAdminControlsController),
+      controller: typeof window.rohinAdminControlsController?.getState === "function",
       marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
       resetReload: window.homeWindows.wasAdminControlsResetReload(),
       visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
@@ -397,7 +401,7 @@ test("reset reload suppression survives failed Admin restore and expired access"
   expect(adminStyleAttempts).toBe(1);
   expect(
     await page.evaluate(() => ({
-      controller: Boolean(window.rohinAdminControlsController),
+      controller: typeof window.rohinAdminControlsController?.getState === "function",
       marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
       resetReload: window.homeWindows.wasAdminControlsResetReload(),
       visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
@@ -450,7 +454,7 @@ test("authorized Admin loading deduplicates, cancels cleanly, and retries", asyn
   expect(requests.filter((path) => path.endsWith("/admin-controls.js"))).toHaveLength(1);
   expect(
     await page.evaluate(() => ({
-      controller: Boolean(window.rohinAdminControlsController),
+      controller: typeof window.rohinAdminControlsController?.getState === "function",
       orchestrator: Boolean(window.rohinAdminOrchestrator),
     })),
   ).toEqual({ controller: true, orchestrator: true });
@@ -542,7 +546,7 @@ for (const lazyScript of [
         (key) => ({
           incompleteExecuted: window.__adminIncompleteScriptExecuted === true,
           state: window.homeResources.resourceState(key),
-          controller: Boolean(window.rohinAdminControlsController),
+          controller: typeof window.rohinAdminControlsController?.getState === "function",
         }),
         lazyScript.key,
       ),
@@ -557,7 +561,7 @@ for (const lazyScript of [
     expect(attempts).toBe(2);
     expect(
       await page.evaluate(() => ({
-        controller: Boolean(window.rohinAdminControlsController),
+        controller: typeof window.rohinAdminControlsController?.getState === "function",
         orchestrator: Boolean(window.rohinAdminOrchestrator),
       })),
     ).toEqual({ controller: true, orchestrator: true });

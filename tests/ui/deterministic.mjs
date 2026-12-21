@@ -17,8 +17,9 @@ export { expect };
  *
  * It owns the hermetic boundary so no spec has to rebuild it: the browser
  * context can reach nothing but the configured test server, Game Stats is
- * offline, production forced-Start events are isolated, and the Sudoku generator
- * worker draws the same number every run. Each local mock answers only for the
+ * offline, production forced-Start events are isolated, natural events are paused
+ * unless a spec opts in with `test.use({ naturalRandomEvents: true })`, and
+ * the Sudoku generator worker draws the same number every run. Each local mock answers only for the
  * test server's own file, and everything is installed on the context rather
  * than the page, so a popup the page opens is held to the same rules.
  *
@@ -32,7 +33,27 @@ export { expect };
  */
 export const test = base.extend({
   motionNoticeDismissed: [true, { option: true }],
-  context: async ({ context, motionNoticeDismissed }, use) => {
+  naturalRandomEvents: [false, { option: true }],
+  context: async ({ context, motionNoticeDismissed, naturalRandomEvents }, use) => {
+    if (!naturalRandomEvents)
+      await context.addInitScript(() => {
+        let controller;
+        const paused = Object.freeze({ shouldPauseNaturalEvents: () => true });
+        Object.defineProperty(window, "rohinAdminControlsController", {
+          configurable: true,
+          // Admin Controls loads lazily. Pause before it loads, then let its
+          // synchronous mount see an empty slot and install the real controller.
+          get: () => controller ?? (window.rohinAdminControls ? undefined : paused),
+          set: (value) => {
+            controller =
+              value &&
+              Object.freeze({
+                ...value,
+                shouldPauseNaturalEvents: () => true,
+              });
+          },
+        });
+      });
     if (motionNoticeDismissed)
       await context.addInitScript(() => {
         try {

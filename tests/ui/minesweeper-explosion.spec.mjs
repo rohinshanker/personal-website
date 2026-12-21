@@ -399,13 +399,16 @@ test("closing a won board with preview damage deals a fresh game", async ({ page
   expect(await page.evaluate(() => window.__msState().gameOver)).toBe(false);
 });
 
-for (const blast of [true, false])
-  test(`real loss runtime suppresses ordinary event: ${blast}`, async ({ page }) => {
-    await routeHomeScript(page, "eventRuntime", (source) =>
-      replaceOnce(
-        source,
-        "observeActivity(triggerRandomEvents);",
-        `
+test.describe("ordinary loss scheduler", () => {
+  test.use({ naturalRandomEvents: true });
+
+  for (const blast of [true, false])
+    test(`real loss runtime suppresses ordinary event: ${blast}`, async ({ page }) => {
+      await routeHomeScript(page, "eventRuntime", (source) =>
+        replaceOnce(
+          source,
+          "observeActivity(triggerRandomEvents);",
+          `
     window.__lossSelections=[]; window.__lossRuns=0;
     const probe=registerRandomEvent({id:'test-only-ms-loss',canTrigger:({triggerName})=>triggerName==='gameLoss',run:()=>{window.__lossRuns++;}});
     observeActivity((name,detail)=>{
@@ -415,17 +418,18 @@ for (const blast of [true, false])
       try {const handled=triggerRandomEvents(name,detail);window.__lossSelections.push({handled,pending:randomEventPendingDefinitions.has(probe),explosion:detail.explosion});return handled;}
       finally {Math.random=random;randomEventDefinitions.splice(0,randomEventDefinitions.length,...saved);}
     });`,
-      ),
-    );
-    await open(page, { width: 1280, height: 800 }, "reduce");
-    await lose(page, blast);
-    expect(await page.evaluate(() => window.__lossSelections)).toEqual([
-      { handled: !blast, pending: !blast, explosion: blast },
-    ]);
-    if (!blast)
-      await expect.poll(() => page.evaluate(() => window.__lossRuns), { timeout: 10000 }).toBe(1);
-    else expect(await page.evaluate(() => window.__lossRuns)).toBe(0);
-  });
+        ),
+      );
+      await open(page, { width: 1280, height: 800 }, "reduce");
+      await lose(page, blast);
+      expect(await page.evaluate(() => window.__lossSelections)).toEqual([
+        { handled: !blast, pending: !blast, explosion: blast },
+      ]);
+      if (!blast)
+        await expect.poll(() => page.evaluate(() => window.__lossRuns), { timeout: 10000 }).toBe(1);
+      else expect(await page.evaluate(() => window.__lossRuns)).toBe(0);
+    });
+});
 
 for (const resource of ["script", "stylesheet", "sprite"])
   test(`${resource} failure retries a fresh request`, async ({ page, diagnostics }) => {
