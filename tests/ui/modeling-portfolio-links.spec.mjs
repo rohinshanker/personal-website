@@ -22,7 +22,7 @@ import {
 test.setTimeout(120_000);
 
 const MODELING_ICON = "assets/app-icons/ico/accessibility_window_objs.ico";
-const NEWEST_SHOOT = "modeling-digitals-miffy-sep2026";
+const NEWEST_SHOOT = "modeling-nhfw-threads-by-tea";
 const OTHER_SHOOT = "modeling-stand-still-drop";
 const PINNED_VIEW = "pinned-modeling-portfolio";
 

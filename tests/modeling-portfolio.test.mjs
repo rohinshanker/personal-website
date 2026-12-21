@@ -151,8 +151,45 @@ test("the shared modeling data is complete and every referenced file exists", as
     assert.ok(await isFile(icon), `${icon} must exist`);
   }
 
-  assert.equal(portfolio.shoots.length, 22);
-  assert.deepEqual(portfolio.shoots.slice(0, 2), [
+  assert.equal(portfolio.shoots.length, 25);
+  // The three New Haven Fashion Week shoots lead, each under its own logo.
+  assert.deepEqual(
+    portfolio.shoots.slice(0, 3).map(({ id, title, date, icon, folder, files }) => ({
+      id,
+      title,
+      date,
+      icon,
+      folder,
+      count: files.length,
+    })),
+    [
+      {
+        id: "modeling-nhfw-threads-by-tea",
+        title: "Threads by Tea at NHFW",
+        date: "October 2026",
+        icon: "assets/modeling-icons/threads-by-tea-logo.png",
+        folder: "assets/modeling/nhfw-threads-by-tea-oct2026",
+        count: 10,
+      },
+      {
+        id: "modeling-nhfw-luxury-leather-and-fur",
+        title: "Luxury Leather and Fur at NHFW",
+        date: "October 2026",
+        icon: "assets/modeling-icons/luxury-leather-and-fur-logo.jpg",
+        folder: "assets/modeling/nhfw-luxury-leather-and-fur-oct2026",
+        count: 11,
+      },
+      {
+        id: "modeling-nhfw-runway-shows",
+        title: "Runway Shows at NHFW",
+        date: "October 2026",
+        icon: "assets/modeling-icons/nhfw-logo.png",
+        folder: "assets/modeling/nhfw-runway-shows-oct2026",
+        count: 11,
+      },
+    ],
+  );
+  assert.deepEqual(portfolio.shoots.slice(3, 5), [
     {
       id: "modeling-digitals-miffy-sep2026",
       title: "Digitals",
@@ -201,7 +238,7 @@ test("the shared modeling data is complete and every referenced file exists", as
   ]);
   await assertShootsComplete(portfolio);
   assert.equal(portfolio.shoots.filter((shoot) => shoot.autoplay).length, 1);
-  assert.equal(portfolio.shoots[2].id, "modeling-stand-still-drop");
+  assert.equal(portfolio.shoots[5].id, "modeling-stand-still-drop");
 });
 
 test("the Home Modeling window matches the shared data in order, titles, dates, and credits", async () => {
