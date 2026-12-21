@@ -1152,6 +1152,9 @@ test("an app opened during eager boot initializes when its module finishes downl
     await route.continue();
   });
   await page.route(API_URL, (route) => successResponse(route));
+  await page.addInitScript((draw) => {
+    Math.random = () => draw;
+  }, DETERMINISTIC_RANDOM_DRAW);
   try {
     await page.goto("/home.html", { waitUntil: "commit" });
     await page.waitForFunction(() => window.homeActivation?.isHomeEagerRuntimeReady());

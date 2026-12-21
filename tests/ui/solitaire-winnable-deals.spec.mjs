@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homeScriptUrl } from "../helpers/home-scripts.mjs";
 import { expect, test } from "./deterministic.mjs";
+import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import {
   breakpointPair,
   installGameStatsBackend,
@@ -152,6 +153,7 @@ const installSeed = async (page, includeProfile = false) => {
     },
     { seed: TEST_SEED, profile: includeProfile },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
 };
 
 const openSolitaire = async (page, viewport) => {

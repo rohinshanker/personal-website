@@ -202,6 +202,7 @@ test("Game Progress retains confirmed totals through a failed refresh and later 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
     ({ profile, profileKey, statsKey }) => {
+      Math.random = () => 0.999999;
       localStorage.setItem(profileKey, JSON.stringify(profile));
       localStorage.removeItem(statsKey);
     },

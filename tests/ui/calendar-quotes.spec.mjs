@@ -1,4 +1,5 @@
 import { expect, test } from "./deterministic.mjs";
+import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { breakpointPair, REVIEW_VIEWPORT } from "./helpers/rendered-site.mjs";
 
 const MONTH_NAMES = Object.freeze([
@@ -48,6 +49,7 @@ const preparePage = async (page, viewport) => {
     sessionStorage.clear();
     Math.random = () => 0.999999;
   });
+  await page.addInitScript(markFelizJuevesShownToday);
   await page.goto("/home.html", { waitUntil: "load" });
   const aboutClose = page.locator('#about-window [data-close="about"]');
   if (await aboutClose.isVisible()) await aboutClose.click();

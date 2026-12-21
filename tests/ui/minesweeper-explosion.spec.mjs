@@ -1,6 +1,7 @@
 import { verifiedMinesweeperFixtures } from "../helpers/verified-ms-snake-fixtures.mjs";
 import { expect, test } from "./deterministic.mjs";
 import { scanForViolations } from "./helpers/accessibility-contracts.mjs";
+import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { replaceOnce, routeHomeScript } from "./helpers/home-script-routes.mjs";
 import { expectRealHole, open } from "./helpers/minesweeper-explosion.mjs";
 import { consumeDiagnostics, installGameStatsBackend } from "./helpers/rendered-site.mjs";
@@ -366,10 +367,21 @@ test("closing a won board with preview damage deals a fresh game", async ({ page
     document.querySelectorAll("#ms-grid .ms-cell")[40].click();
   });
   await expect(page.locator("#ms-grid .is-revealed").first()).toBeVisible();
+  // The win rolls for a natural event, and the helper's 0.5 pin lets one land:
+  // an Infinity Armory window opens over the Close button about a second later.
+  // Pin the roll to a miss for the winning clicks only, and mark the Thursday
+  // fallback as shown so a miss does not open Feliz Jueves instead.
+  await page.evaluate(markFelizJuevesShownToday);
   await page.evaluate(() => {
-    window.__msState().cells.forEach((cell, index) => {
-      if (!cell.mine) document.querySelectorAll("#ms-grid .ms-cell")[index].click();
-    });
+    const random = Math.random;
+    Math.random = () => 0.999999;
+    try {
+      window.__msState().cells.forEach((cell, index) => {
+        if (!cell.mine) document.querySelectorAll("#ms-grid .ms-cell")[index].click();
+      });
+    } finally {
+      Math.random = random;
+    }
   });
   await expect(page.locator("#ms-reset")).toHaveAttribute("data-face", "win");
   await page.evaluate(() => window.homeMinesweeperExplosion.preview());

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./deterministic.mjs";
+import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
 import { consumeDiagnostics, REVIEW_VIEWPORTS, settleRender } from "./helpers/rendered-site.mjs";
 import {
@@ -12,7 +13,6 @@ const GAME_STATS_STORAGE_KEY = "personalSiteGameStatsV1";
 const GAME_STATS_SYNC_QUEUE_STORAGE_KEY = "personalSiteGameStatsSyncQueueV1";
 const PROFILE_STORAGE_KEY = "personalSitePlayerProfileV1";
 const ADMINISTRATOR_PROOF_STORAGE_KEY = "personalSiteAdministratorProofV1";
-const FELIZ_JUEVES_SHOWN_KEY = "personalSiteFelizJuevesShownDate";
 const profile = Object.freeze({
   id: "player-solitaire-publish",
   name: "Solitaire Publisher",
@@ -847,29 +847,22 @@ for (const viewport of victoryViewports) {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(
-      ({ felizJuevesKey, profileKey, queueKey, savedProfile, statsKey }) => {
+      ({ profileKey, queueKey, savedProfile, statsKey }) => {
         Math.random = () => 0.999999;
         localStorage.clear();
         sessionStorage.clear();
-        const now = new Date();
-        const localDateKey = [
-          now.getFullYear(),
-          String(now.getMonth() + 1).padStart(2, "0"),
-          String(now.getDate()).padStart(2, "0"),
-        ].join("-");
-        localStorage.setItem(felizJuevesKey, localDateKey);
         localStorage.setItem(profileKey, JSON.stringify(savedProfile));
         localStorage.removeItem(queueKey);
         localStorage.removeItem(statsKey);
       },
       {
-        felizJuevesKey: FELIZ_JUEVES_SHOWN_KEY,
         profileKey: PROFILE_STORAGE_KEY,
         queueKey: GAME_STATS_SYNC_QUEUE_STORAGE_KEY,
         savedProfile: profile,
         statsKey: GAME_STATS_STORAGE_KEY,
       },
     );
+    await page.addInitScript(markFelizJuevesShownToday);
     await installBackendConfig(page);
     await installSolitaireBridge(page);
     const api = await installApi(page);
@@ -1202,19 +1195,10 @@ const prepareSignedInAdministrator = async (page, viewport) => {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ activeProof, felizJuevesKey, profileKey, proofKey, queueKey, savedProfile, statsKey }) => {
+    ({ activeProof, profileKey, proofKey, queueKey, savedProfile, statsKey }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
       sessionStorage.clear();
-      const now = new Date();
-      localStorage.setItem(
-        felizJuevesKey,
-        [
-          now.getFullYear(),
-          String(now.getMonth() + 1).padStart(2, "0"),
-          String(now.getDate()).padStart(2, "0"),
-        ].join("-"),
-      );
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       localStorage.removeItem(queueKey);
       localStorage.removeItem(statsKey);
@@ -1225,7 +1209,6 @@ const prepareSignedInAdministrator = async (page, viewport) => {
         proof: administratorProof,
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       },
-      felizJuevesKey: FELIZ_JUEVES_SHOWN_KEY,
       profileKey: PROFILE_STORAGE_KEY,
       proofKey: ADMINISTRATOR_PROOF_STORAGE_KEY,
       queueKey: GAME_STATS_SYNC_QUEUE_STORAGE_KEY,
@@ -1233,6 +1216,7 @@ const prepareSignedInAdministrator = async (page, viewport) => {
       statsKey: GAME_STATS_STORAGE_KEY,
     },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
   await installBackendConfig(page);
   await installSolitaireBridge(page);
 };

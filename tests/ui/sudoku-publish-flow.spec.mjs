@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./deterministic.mjs";
+import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
 import { REVIEW_VIEWPORTS, settleFrames } from "./helpers/rendered-site.mjs";
 import { createIssuedGameResponder } from "./helpers/verified-game-session.mjs";
@@ -490,6 +491,7 @@ const bootHome = async (page, viewport, scenario, { afterRoutes } = {}) => {
       sudokuKey: SUDOKU_STORAGE_KEY,
     },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
   await installBackendConfig(page);
   await installSudokuBridge(page);
   const api = await installApi(page, scenario);
@@ -848,6 +850,7 @@ const prepareRestorableSudokuPause = async (page, scenario, viewport = viewports
       sudokuKey: SUDOKU_STORAGE_KEY,
     },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
   await installBackendConfig(page);
   await installSudokuBridge(page);
   const api = await installApi(page, scenario);
@@ -1039,6 +1042,7 @@ test("one restored puzzle open in two tabs publishes once", async ({ context }) 
       sudokuKey: SUDOKU_STORAGE_KEY,
     },
   );
+  await context.addInitScript(markFelizJuevesShownToday);
   // Routes registered on the context serve both tabs and share one API log.
   await installBackendConfig(context);
   await installSudokuBridge(context);

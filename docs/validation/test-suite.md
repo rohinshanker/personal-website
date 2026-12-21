@@ -72,6 +72,15 @@ routes. Backend scenarios opt in with
 build version comes from the generated configuration. Do not duplicate the
 configuration reader or hard-code a historical build hash in a scenario.
 
+Natural random events are not pinned by the fixture. A spec that opens windows,
+wins a game, or opens the Calendar pins `Math.random` in its own init script
+(`() => 0.999999` stops every natural trigger), including every test in the file
+that boots Home. A pinned spec that can win a game or open the Calendar also
+registers `markFelizJuevesShownToday` from `helpers/feliz-jueves.mjs` after any
+init script that clears storage, because the pin lets the Thursday Feliz Jueves
+fallback run on a real Thursday. Verify by faking a Thursday with a temporary
+`Date.prototype.getDay = () => 4` init script.
+
 Preserve intentional backend-mock scenarios while preventing accidental
 production calls. A test must supply its own local/mock publishing responses;
 a configured production URL is not a test backend. Attach diagnostics to the browser context before any page navigates, then
