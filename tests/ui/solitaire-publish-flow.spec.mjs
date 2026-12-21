@@ -503,6 +503,7 @@ test("a verified Solitaire win publishes and refreshes the global leaderboard", 
       statsKey: GAME_STATS_STORAGE_KEY,
     },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
   await installBackendConfig(page);
   await installSolitaireBridge(page);
   const api = await installApi(page);
@@ -693,6 +694,7 @@ test("an active Administrator win stays advanced through stale stats and exact-e
       statsKey: GAME_STATS_STORAGE_KEY,
     },
   );
+  await page.addInitScript(markFelizJuevesShownToday);
   await installBackendConfig(page);
   await installSolitaireBridge(page);
   const api = await installAdministratorStaleStatsApi(page);
@@ -1001,6 +1003,7 @@ for (const viewport of viewports) {
         statsKey: GAME_STATS_STORAGE_KEY,
       },
     );
+    await page.addInitScript(markFelizJuevesShownToday);
     await installBackendConfig(page);
     await installSolitaireBridge(page);
     const api = await installAdministratorReauthenticationApi(page);
