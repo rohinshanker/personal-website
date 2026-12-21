@@ -3,7 +3,7 @@
     randomEventStyles: "styles/home/random-events.css?v=wikipedia-20261211",
     adminStyles: "styles/home/admin-controls.css?v=admin-seed-counts-20261018",
     adminOrchestrator: "scripts/home/admin/orchestrator.js?v=dialog-semantics-20261012",
-    adminControls: "scripts/home/admin-controls.js?v=scouts-fix1-20261220",
+    adminControls: "scripts/home/admin-controls.js?v=scouts-20261220",
   });
 
   const resourceStates = new Map();
@@ -165,7 +165,7 @@
     return animate(document.body, frames, { duration, composite: "add" });
   };
 
-  const EVENT_RUN_URL = "scripts/home/events/event-run.js?v=scouts-fix1-20261220";
+  const EVENT_RUN_URL = "scripts/home/events/event-run.js?v=scouts-20261220";
   const loadEventScript = (name, namespace, version) =>
     loadClassicScript(
       name,
@@ -225,10 +225,7 @@
   };
 
   const loadWallBreachResources = async () => {
-    await loadStylesheet(
-      "wall-breach-styles",
-      "styles/home/wall-breach.css?v=scouts-fix1-20261220",
-    );
+    await loadStylesheet("wall-breach-styles", "styles/home/wall-breach.css?v=scouts-20261220");
     for (const [name, namespace] of [
       ["event-run", "homeEventRun"],
       ["scout-sim", "WallBreachScoutSim"],
@@ -236,11 +233,7 @@
       ["scout-smoke", "WallBreachScoutSmoke"],
       ["wall-breach", "homeEventWallBreach"],
     ])
-      await loadEventScript(
-        name,
-        namespace,
-        name === "wall-breach" ? "scouts-fix1-20261220" : "scouts-20261220",
-      );
+      await loadEventScript(name, namespace, "scouts-20261220");
     const entries = await Promise.all(
       ["erwin", ...window.WallBreachScoutArt.SCOUTS].map(async (name) => {
         const image = await startResourceLoad(`scout-${name}`, () => {

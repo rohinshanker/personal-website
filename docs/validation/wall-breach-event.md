@@ -59,11 +59,16 @@ Regenerate or check them with
 
 Run `node --test tests/wall-breach-scouts.test.mjs tests/credits-random-event-art.test.mjs tests/home-resource-loading.test.mjs`
 and `npx playwright test tests/ui/wall-breach.spec.mjs tests/ui/credits-random-event-art.spec.mjs --workers=1`.
-The browser spec samples frames in page time and measures real frame intervals
-with `performance.now()`, plus real alert clicks, persistent dragged placement and lifecycle accounting.
+The browser spec samples drawn frames in page time, with real alert clicks,
+persistent dragged placement and lifecycle accounting. Its frame budget is the
+scene's own work in a frame (median under 8 ms, measured with
+`performance.now()`); the interval between frames is recorded with the test's
+attachments and not asserted, because a loaded runner drops frames by itself.
 
 The 1280×800 and 375×812 seed-7 timing checks use recorded draft times for
-Armin's landing and shot and Mikasa's landing, departure and exit, with one
-60 Hz drawn frame (1/60 s) of tolerance. Drawn-frame probes cannot resolve
-the simulation's 1/240 s steps. Both earthquake/scouts stylesheet orders must
-keep the decorative layer above the window stack at z-index 9400.
+Armin's landing and shot and Mikasa's landing, departure and exit, with 60 ms
+of tolerance. A beat is read from the first drawn frame that shows it; the
+simulation's 1/240 s steps do not move, but that frame can trail the beat by one
+step of the run's clock, which is capped at 50 ms. Both earthquake/scouts
+stylesheet orders must keep the decorative layer above the window stack at
+z-index 9400.
