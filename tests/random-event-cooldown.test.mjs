@@ -571,6 +571,11 @@ test("the scheduler isolates forced events and only cools down normal accepted e
     scheduler[1],
     /definition\.canTrigger\(\{ triggerName, detail, debug, forceOnStart \}\)/,
   );
+  assert.match(
+    scheduler[1],
+    /if \(!bypassGlobalLimits\) recordRandomEventDraw\(definition\);\n {4}definition\.run\(context\);/,
+    "Only a natural draw that reaches its run is remembered",
+  );
   assert.doesNotMatch(
     source,
     /RANDOM_EVENT_REPEAT_DAMPEN|interactiveRandomEventRepeat|recordInteractiveRandomEventRun/,
@@ -594,7 +599,7 @@ test("the scheduler isolates forced events and only cools down normal accepted e
   );
   assert.match(
     trigger[1],
-    /const selected = chooseRandomEventOutsideLockdown\(eligibleEvents\);[\s\S]*?if \(!selected\) \{[\s\S]*?return runRandomEventFallback\(triggerName\);/,
+    /const selected = chooseRandomEventOutsideLockdown\(\s*isPromoRandomEventModeActive\(\) \? eligibleEvents : leastDrawnRandomEvents\(eligibleEvents\),\s*\);[\s\S]*?if \(!selected\) \{[\s\S]*?return runRandomEventFallback\(triggerName\);/,
   );
 
   assert.match(
@@ -826,6 +831,7 @@ test("a queued event does not appear after a gameplay lock begins", async () => 
     `
       let gameplayLockActive = false;
       let resolvePreload;
+      const drawnIds = [];
       const randomEventPendingDefinitions = new Set();
       const isRandomEventGameplayLockActive = () => gameplayLockActive;
       const isRandomEventTriggerOnCooldown = () => false;
@@ -833,6 +839,7 @@ test("a queued event does not appear after a gameplay lock begins", async () => 
       const isRandomEventOnLockdown = () => false;
       const randomEventDefinitionCanSchedule = () => true;
       const recordRandomEventSelection = () => {};
+      const recordRandomEventDraw = (definition) => { drawnIds.push(definition.id); };
       const randomEventDelayMs = () => 0;
       const preloadRandomEventAssets = () => new Promise((resolve) => {
         resolvePreload = resolve;
@@ -845,6 +852,7 @@ test("a queued event does not appear after a gameplay lock begins", async () => 
         resolvePreload: () => resolvePreload(),
         setGameplayLockActive: (value) => { gameplayLockActive = value; },
         getPendingCount: () => randomEventPendingDefinitions.size,
+        getDrawnIds: () => drawnIds.join(","),
       };
     `,
     context,
@@ -866,6 +874,7 @@ test("a queued event does not appear after a gameplay lock begins", async () => 
   await Promise.resolve();
   assert.equal(firstRuns, 0);
   assert.equal(runtime.getPendingCount(), 0);
+  assert.equal(runtime.getDrawnIds(), "", "an event that never appeared is not remembered");
 
   runtime.setGameplayLockActive(false);
   let secondRuns = 0;
@@ -880,4 +889,19 @@ test("a queued event does not appear after a gameplay lock begins", async () => 
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(secondRuns, 1);
+  assert.equal(runtime.getDrawnIds(), "second");
+
+  let debugRuns = 0;
+  const debugEvent = {
+    id: "debug",
+    run: () => {
+      debugRuns += 1;
+    },
+  };
+  assert.equal(runtime.schedule(debugEvent, { triggerName: "generalClicks", debug: true }), true);
+  runtime.resolvePreload();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(debugRuns, 1);
+  assert.equal(runtime.getDrawnIds(), "second", "a forced run stays out of the draw memory");
 });

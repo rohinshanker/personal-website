@@ -37,3 +37,4 @@
 | Preserve the approved bottom-road van and Neko repair scene. | Onett event, shared displacement and crew, lazy resources and credits. | 2026-12-20 | [onett-car-event.md](onett-car-event.md) |
 | Preserve the approved scouts scene and interactive alert. | Wall breach simulation, lazy art, white gas, Credits and cleanup. | 2026-12-20 | [wall-breach-event.md](wall-breach-event.md) |
 | Shared motion preference and first-visit notice. | Entry, Home, Modeling, Video Editor and browser fixtures. | 2026-12-21 | [site-settings.md](site-settings.md) |
+| Preserve how often random events fire and how repeats are spaced. | Trigger odds, click counters, saved draw memory, cooldowns, the Start press and the exemptions. | 2026-12-20 | [random-event-frequency.md](random-event-frequency.md) |

@@ -1,6 +1,12 @@
 (() => {
   const { byId, startButton } = window.homeDom;
-  const { chooseWeightedRandomEvent, clampNumber, debounceTimer } = window.homeUtil;
+  const {
+    chooseWeightedRandomEvent,
+    clampNumber,
+    debounceTimer,
+    readJsonStorage,
+    writeJsonStorage,
+  } = window.homeUtil;
   const {
     applyWindowDialogSemantics,
     bindWindowActivation,
@@ -39,8 +45,6 @@
 
   let activeRandomEventKey = "";
 
-  let generalRandomEventClickCount = 0;
-
   let randomEventIdleTimer = null;
 
   let activeAppDwellWindow = null;
@@ -68,6 +72,12 @@
   const RANDOM_EVENT_OBSTACLE_GAP = 10;
 
   const GENERAL_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL = 14;
+
+  // Sudoku and Snake keep their click pace here: their own scripts are part of
+  // the published game build, which a pacing change should not move.
+  const SUDOKU_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL = 22;
+
+  const SNAKE_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL = 22;
 
   const RANDOM_EVENT_IDLE_DELAY_MS = 4 * 60 * 1000;
 
@@ -708,7 +718,9 @@
     const probability = Number(value);
     if (Number.isNaN(probability)) return 0;
     const boostedProbability =
-      probability + (isNekoRandomEventBoostActive() ? NEKO_RANDOM_EVENT_PROBABILITY_BONUS : 0);
+      probability +
+      randomEventClickMissBonus(triggerName) +
+      (isNekoRandomEventBoostActive() ? NEKO_RANDOM_EVENT_PROBABILITY_BONUS : 0);
     const clampedProbability = clampNumber(boostedProbability, 0, 1);
     return isPromoRandomEventModeActive()
       ? promoRandomEventTriggerProbability(clampedProbability)
@@ -740,9 +752,6 @@
     randomEventCompactnessWeightProvider = typeof provider === "function" ? provider : () => 1;
   };
 
-  // Clicks inside a specific event or game window are accounted for by whoever
-  // owns that window. The matchers cover disjoint windows, so the order sources
-  // register in never decides which one claims a click.
   // Some events exist only as the answer when nothing else fires for a given
   // trigger. They are not scheduled, so they register separately and report the
   // slot they occupy while visible.
@@ -761,18 +770,63 @@
     randomEventFallbacks.filter((fallback) => fallback.kind === kind && fallback.isVisible())
       .length;
 
+  // Clicks inside a specific event or game window are accounted for by whoever
+  // owns that window. The matchers cover disjoint windows, so the order sources
+  // register in never decides which one claims a click.
   const randomEventClickSources = [];
 
   const registerRandomEventClickSource = (source) => {
     randomEventClickSources.push(source);
   };
 
-  let minesweeperRandomEventClickCount = 0;
-  let solitaireRandomEventClickCount = 0;
+  // A click trigger checks once its count reaches the interval, and every
+  // check starts the count again. A miss betters the odds of the next check.
+  // Outside Promo random mode they stop short of certain, so a roll can miss.
+  const RANDOM_EVENT_CLICK_MISS_BONUS = 0.2;
+
+  const RANDOM_EVENT_CLICK_MISS_BONUS_LIMIT = 2;
+
+  const randomEventClickMeters = new Map();
+
+  const registerRandomEventClickMeter = (triggerName, interval) => {
+    randomEventClickMeters.set(triggerName, { interval, clicks: 0, misses: 0 });
+  };
+
+  const resetRandomEventClickMeters = () => {
+    randomEventClickMeters.forEach((meter) => {
+      meter.clicks = 0;
+      meter.misses = 0;
+    });
+  };
+
+  const randomEventClickMissBonus = (triggerName) =>
+    Math.min(
+      randomEventClickMeters.get(triggerName)?.misses ?? 0,
+      RANDOM_EVENT_CLICK_MISS_BONUS_LIMIT,
+    ) * RANDOM_EVENT_CLICK_MISS_BONUS;
 
   const shouldPauseNaturalRandomEvents = () =>
     adminNaturalTriggerSuppressionDepth > 0 ||
     Boolean(window.rohinAdminControlsController?.shouldPauseNaturalEvents?.());
+
+  const canRollRandomEvents = () =>
+    isHomeActivationReady() &&
+    !shouldPauseNaturalRandomEvents() &&
+    !isRandomEventGameplayLockActive() &&
+    !isRandomEventTriggerOnCooldown();
+
+  // A check that comes due while events are held back waits for the next
+  // counted click: one check, however many clicks the wait collected.
+  const recordRandomEventClick = (triggerName, detail = {}) => {
+    const meter = randomEventClickMeters.get(triggerName);
+    meter.clicks += 1;
+    if (meter.clicks < meter.interval) return false;
+    if (!canRollRandomEvents()) return false;
+    const handled = triggerRandomEvents(triggerName, { clickCount: meter.clicks, ...detail });
+    meter.clicks = 0;
+    if (!handled) meter.misses += 1;
+    return handled;
+  };
 
   const isRandomEventTriggerOnCooldown = (now = Date.now()) => {
     if (
@@ -787,6 +841,7 @@
 
   const recordRandomEventTrigger = (now = Date.now()) => {
     randomEventTriggerCooldownUntil = now + RANDOM_EVENT_TRIGGER_COOLDOWN_MS;
+    resetRandomEventClickMeters();
   };
 
   const isRandomEventOnLockdown = (definition, now = Date.now()) => {
@@ -816,6 +871,68 @@
       candidates.splice(candidates.indexOf(selected), 1);
     }
     return null;
+  };
+
+  // Which events this browser has been shown, kept across visits. A natural
+  // draw comes from the events shown the fewest times, so each one appears once
+  // before any comes round again, and it avoids the last few shown while
+  // another choice exists.
+  const RANDOM_EVENT_DRAW_MEMORY_KEY = "personalSiteRandomEventDrawsV1";
+
+  const RANDOM_EVENT_RECENT_DRAW_LIMIT = 20;
+
+  let randomEventDrawMemory = null;
+
+  const normalizeRandomEventDrawMemory = (stored) => {
+    const draws = {};
+    Object.entries(stored?.draws ?? {}).forEach(([eventId, count]) => {
+      if (Number.isSafeInteger(count) && count > 0) draws[eventId] = count;
+    });
+    const recent = Array.isArray(stored?.recent)
+      ? stored.recent.filter((eventId) => typeof eventId === "string")
+      : [];
+    return { draws, recent: recent.slice(-RANDOM_EVENT_RECENT_DRAW_LIMIT) };
+  };
+
+  // Blocked or unreadable storage starts afresh and lasts for this page only.
+  const getRandomEventDrawMemory = () => {
+    if (!randomEventDrawMemory) {
+      randomEventDrawMemory = normalizeRandomEventDrawMemory(
+        readJsonStorage(() => localStorage, RANDOM_EVENT_DRAW_MEMORY_KEY),
+      );
+    }
+    return randomEventDrawMemory;
+  };
+
+  const randomEventDrawCount = (event) =>
+    getRandomEventDrawMemory().draws[event.definition.id] ?? 0;
+
+  const leastDrawnRandomEvents = (eligibleEvents, now = Date.now()) => {
+    const { recent } = getRandomEventDrawMemory();
+    const unlocked = eligibleEvents.filter(
+      (event) => !isRandomEventOnLockdown(event.definition, now),
+    );
+    const rested = unlocked.filter((event) => !recent.includes(event.definition.id));
+    const pool = rested.length ? rested : unlocked;
+    const fewest = Math.min(...pool.map((event) => randomEventDrawCount(event)));
+    return pool.filter((event) => randomEventDrawCount(event) === fewest);
+  };
+
+  // An event that sat out earlier rounds joins the current one when it is
+  // finally shown, instead of being owed every turn it missed.
+  const recordRandomEventDraw = (definition) => {
+    const eventId = definition?.id;
+    if (!eventId) return;
+    const memory = getRandomEventDrawMemory();
+    const currentRound = Object.values(memory.draws).reduce(
+      (round, count) => Math.max(round, count),
+      0,
+    );
+    memory.draws[eventId] = Math.max((memory.draws[eventId] ?? 0) + 1, currentRound);
+    memory.recent = [...memory.recent.filter((recentId) => recentId !== eventId), eventId].slice(
+      -RANDOM_EVENT_RECENT_DRAW_LIMIT,
+    );
+    writeJsonStorage(() => localStorage, RANDOM_EVENT_DRAW_MEMORY_KEY, memory);
   };
 
   const randomEventDelayMs = () => {
@@ -887,6 +1004,17 @@
     randomEventStyleOpenRequests.clear();
   });
 
+  // Start closes every open window as part of the one press. The press has its
+  // own roll, so the closes that follow it in the same task make none.
+  let startPressClosingWindows = false;
+
+  const holdWindowCloseRollsForStartPress = () => {
+    startPressClosingWindows = true;
+    queueMicrotask(() => {
+      startPressClosingWindows = false;
+    });
+  };
+
   // An event that has the visitor mid-fight blocks new ones. Each such event
   // reports its own state when it registers.
   const isRandomEventGameplayLockActive = () =>
@@ -927,6 +1055,7 @@
       ) {
         return;
       }
+      if (!bypassGlobalLimits) recordRandomEventDraw(definition);
       definition.run(context);
     });
     return true;
@@ -935,6 +1064,8 @@
   const triggerRandomEvents = (triggerName, detail = {}) => {
     if (isMotionNoticeAppId(detail.appId)) return false;
     if (triggerName === "gameLoss" && detail.explosion) return false;
+    if (triggerName === "startButton") holdWindowCloseRollsForStartPress();
+    if (triggerName === "windowClose" && startPressClosingWindows) return false;
     if (!isHomeActivationReady()) return false;
     if (shouldPauseNaturalRandomEvents()) return false;
     if (isRandomEventGameplayLockActive()) return false;
@@ -1015,7 +1146,10 @@
       return runRandomEventFallback(triggerName);
     }
 
-    const selected = chooseRandomEventOutsideLockdown(eligibleEvents);
+    // Promo random mode keeps its own weighting towards compact windows.
+    const selected = chooseRandomEventOutsideLockdown(
+      isPromoRandomEventModeActive() ? eligibleEvents : leastDrawnRandomEvents(eligibleEvents),
+    );
     if (!selected) {
       return runRandomEventFallback(triggerName);
     }
@@ -1036,14 +1170,7 @@
 
   const recordGeneralRandomEventClick = (detail = {}) => {
     if (isMotionNoticeAppId(detail.appId)) return false;
-    generalRandomEventClickCount += 1;
-    if (generalRandomEventClickCount % GENERAL_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL !== 0) {
-      return false;
-    }
-    return triggerRandomEvents("generalClicks", {
-      clickCount: generalRandomEventClickCount,
-      ...detail,
-    });
+    return recordRandomEventClick("generalClicks", detail);
   };
 
   const scheduleRandomEventIdleTrigger = () => {
@@ -1174,6 +1301,8 @@
     generalClicks: 0.5,
     minesweeperClicks: 0.5,
     solitaireClicks: 0.5,
+    sudokuClicks: 0.5,
+    snakeClicks: 0.5,
     failedAction: 0.1,
     appDwell: 0.6,
     windowDrag: 0.18,
@@ -1292,6 +1421,8 @@
         clickSource.claim({ target });
         return;
       }
+      // Answering or dismissing an event is not desktop activity.
+      if (target?.closest(".random-event-window")) return;
       recordGeneralRandomEventClick();
     },
     { capture: true },
@@ -1316,35 +1447,21 @@
     }
   });
 
-  registerRandomEventClickSource({
-    matches: (target) => Boolean(target?.closest('[data-app-window="minesweeper"]')),
-    claim: () => {
-      minesweeperRandomEventClickCount += 1;
-      if (
-        minesweeperRandomEventClickCount % MINESWEEPER_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL !==
-        0
-      ) {
-        return;
-      }
-      triggerRandomEvents("minesweeperClicks", {
-        clickCount: minesweeperRandomEventClickCount,
-        appId: "minesweeper",
-      });
-    },
-  });
+  registerRandomEventClickMeter("generalClicks", GENERAL_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL);
 
-  registerRandomEventClickSource({
-    matches: (target) => Boolean(target?.closest('[data-app-window="solitaire"]')),
-    claim: () => {
-      solitaireRandomEventClickCount += 1;
-      if (solitaireRandomEventClickCount % SOLITAIRE_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL !== 0) {
-        return;
-      }
-      triggerRandomEvents("solitaireClicks", {
-        clickCount: solitaireRandomEventClickCount,
-        appId: "solitaire",
-      });
-    },
+  // Each game paces its own clicks, so play never feeds the desktop's count.
+  [
+    ["minesweeper", MINESWEEPER_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL],
+    ["solitaire", SOLITAIRE_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL],
+    ["sudoku", SUDOKU_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL],
+    ["snake", SNAKE_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL],
+  ].forEach(([appId, interval]) => {
+    const triggerName = `${appId}Clicks`;
+    registerRandomEventClickMeter(triggerName, interval);
+    registerRandomEventClickSource({
+      matches: (target) => Boolean(target?.closest(`[data-app-window="${appId}"]`)),
+      claim: () => recordRandomEventClick(triggerName, { appId }),
+    });
   });
 
   // Features announce what the visitor did; this is the only listener.
