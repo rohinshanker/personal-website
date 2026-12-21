@@ -4,8 +4,8 @@
 - Status: active
 - Opened: 2026-12-21
 - Updated: 2026-12-21
-- Current State: Being built by a delegated agent on local branch `agent/site-settings-reduce-motion`, which starts from the unpushed bundle branch `land/bundle`. Nothing is on `main`. The owner has not seen it. This ticket text was written by an agent and has not been reviewed by the owner.
-- Verification: The feature's own Node tests and browser spec, the reduced-motion specs that already exist, the full gates in `docs/validation/site-quality-gates.md` including regenerated visual baselines (the Home desktop baselines show the renamed icon), then the owner's review of the rendered result.
+- Current State: Built, independently reviewed, fixed and gated on local branch `agent/site-settings-reduce-motion`, which starts from the unpushed bundle branch `land/bundle`. Nothing is on `main`. The owner has not yet reviewed the rendered result. This ticket text was written by an agent and has not been reviewed by the owner.
+- Verification: On 2026-12-21, on the branch's final tree: static gates pass; Node 1,398 of 1,398; full browser suite 874 of 874 at two workers; visual 9 of 9 after regenerating `home-desktop-desktop.png` and `home-desktop-mobile.png` (216 pixels each, the icon label). The coordinating agent rendered Home at 375, 768, 1280 and 1440 wide and checked the notice's gating, each way out of it, Yes and No taking effect at once, persistence across a reload, and Modeling, the Video Editor and the entry page following the stored choice. Still owed: the owner's review of the rendered result.
 - Cleanup: Resolve after the owner approves the rendered result and it ships. The contract goes to `docs/validation/site-settings.md`; delete this ticket and its queue row.
 
 ## What the owner asked for
@@ -19,7 +19,9 @@ None of these has been confirmed by the owner.
 - The notice opens only while the device's own setting is on, the site is reducing motion and the visitor has not dismissed the notice before. Dismiss is remembered, so it does not return on every visit. Its text speaks of the device, so it does not open for a visitor who turned the setting on in Site Settings on a device that has it off.
 - "Disable Now" stores the answer No and turns the site's animations on at once. "Dismiss", the title-bar Close and Escape leave the setting alone.
 - Until a visitor presses Yes or No, the setting follows the device, live. A press is remembered on that browser.
-- Keyboard focus starts on Dismiss, so a visitor who needs reduced motion cannot turn it off with one stray key press. The gold glow stays on Disable Now and pulses as the site's other gold buttons do.
+- Keyboard focus starts on Dismiss, so a visitor who needs reduced motion cannot turn it off with one stray key press. The gold glow stays on Disable Now and pulses as the site's other gold buttons do, including while motion is reduced.
+- When the notice closes, keyboard focus goes to the Site Settings desktop icon where it is in view (from 1280 wide) and to Start otherwise. The taskbar is never scrolled for it.
+- The notice is invisible to the random events: opening, closing or clicking it neither starts an event nor counts as the visitor's activity, and it does not hold an event back.
 - The setting is the site's: Home, the entry page, the Modeling route and the Video Editor all follow it, as they already share the cursor choice. The notice opens on Home only.
 - Internal names (`data-app="cursor"`, the `cursor-window` classes) stay; only what a visitor reads is renamed.
 
