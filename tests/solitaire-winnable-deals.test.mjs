@@ -7,6 +7,7 @@ import {
   buildDeal,
   generationNodeBudget,
   homeSource,
+  measureGeneration,
   nodeBudget,
   replaySolution,
   seededRandom,
@@ -32,15 +33,20 @@ test("Solitaire generation is deterministic", () => {
 });
 
 test("exhausted Solitaire generation returns a bounded standard fallback", () => {
-  const startedAt = performance.now();
-  const deal = buildDeal(() => 0);
-  const elapsed = performance.now() - startedAt;
+  const { deal, draws, samples } = measureGeneration(() => 0);
   assertStandardDeal(deal);
   assert.equal(deal.verified, false);
   assert.equal(deal.solution, null);
-  // Locally this takes about 330 ms; shared CI runners have measured over 500 ms,
-  // so the bound only guards against the attempt cap failing to bound the search.
-  assert.ok(elapsed < 2_000, `constant shuffle completed in ${elapsed.toFixed(2)} ms`);
+  assert.ok(draws > 0 && draws <= 12 * 51);
+  assert.ok(samples.length > 0);
+  for (const { nodes, total } of samples) {
+    assert.ok(nodes <= 12_000, "each solver search respects its node budget");
+    assert.ok(total <= 40_000, "generation respects its shared node budget");
+  }
+  // A solver that always rejects without spending nodes reaches the attempt cap.
+  const exhausted = measureGeneration(() => 0, { exhaustAttempts: true });
+  assert.equal(exhausted.draws, 12 * 51);
+  assert.equal(exhausted.deal.verified, false);
 });
 
 test("local fallback installs only the generated stock and tableau", () => {

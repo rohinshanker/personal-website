@@ -66,7 +66,8 @@ test("retry exhaustion, other errors and non-issuance conflicts preserve the act
   assert.equal(requests.length, 0);
 });
 
-test("canceling a controlled-release wait stops retries and releases its shared waiter", async () => {
+test("canceling a controlled-release wait stops retries and releases its shared waiter", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { context, requests } = load({ statuses: [409], delay: 10_000 });
   const controller = new AbortController();
   const pending = context.request("/sessions", {}, { signal: controller.signal });

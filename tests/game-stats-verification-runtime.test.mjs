@@ -130,6 +130,8 @@ test("workerd bounds and completes a near-limit replay with real D1", async (t) 
   requestWallTimes.push(performance.now() - requestStartedAt);
   assert.equal(finished.status, 202, await finished.clone().text());
   let continuationCount = 0;
+  let chargedWork = 0;
+  let operations = 0;
   while (finished.status === 202) {
     assert.ok(continuationCount < 8192, "continuation loop stayed within the signed job cap");
     const { progress } = await finished.json();
@@ -139,6 +141,14 @@ test("workerd bounds and completes a near-limit replay with real D1", async (t) 
       progress,
     });
     requestWallTimes.push(performance.now() - requestStartedAt);
+    const batchOperations = Number(finished.headers.get("X-Test-Replay-Operations"));
+    const batchWork = Number(finished.headers.get("X-Test-Replay-Work"));
+    assert.ok(
+      Number.isSafeInteger(batchOperations) && batchOperations >= 0 && batchOperations <= 32,
+    );
+    assert.ok(Number.isSafeInteger(batchWork) && batchWork >= 0 && batchWork <= 40_000);
+    operations += batchOperations;
+    chargedWork += batchWork;
     const samples = [
       [preparationWallTimes, "X-Test-Replay-Preparation-Wall-Ms"],
       [replayWallTimes, "X-Test-Replay-Wall-Ms"],
@@ -160,16 +170,13 @@ test("workerd bounds and completes a near-limit replay with real D1", async (t) 
   const result = await finished.json();
   assert.equal(result.completion.event.id, finishPayload.eventId);
   assert.equal(result.completion.event.metricKind, "seconds");
-  assert.ok(elapsedMs < 15_000, `near-limit replay took ${elapsedMs.toFixed(1)} ms`);
+  assert.equal(operations, inputs.length);
+  assert.equal(chargedWork, inputs.length * 200);
   assert.ok(synchronousWallTimes.length > 0);
   const sortedWallTimes = requestWallTimes.toSorted((a, b) => a - b);
   const p95WallMs = sortedWallTimes[Math.floor(sortedWallTimes.length * 0.95)];
   const maximumWallMs = sortedWallTimes.at(-1);
   const maximumSynchronousWallMs = Math.max(...synchronousWallTimes);
-  assert.ok(
-    maximumSynchronousWallMs < 10,
-    `bounded synchronous replay stages took ${maximumSynchronousWallMs.toFixed(1)} ms`,
-  );
   t.diagnostic(
     `verified ${inputs.length} inputs / 1,600,000 charged engine work / ` +
       `${encodedBytes} request bytes over ${continuationCount} bounded continuations ` +

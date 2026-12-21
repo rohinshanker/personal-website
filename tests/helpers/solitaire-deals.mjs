@@ -35,6 +35,34 @@ const {
   solGenerationNodeBudget: generationNodeBudget,
   solSolverNodeBudget: nodeBudget,
 } = dealFactory();
+// Observe the real search counters without changing the shipped game.
+const measureGeneration = (random, { exhaustAttempts = false } = {}) => {
+  const samples = [];
+  let draws = 0;
+  const source = sourceSection("const solBuildDeck =", "const solCloneCards =").replace(
+    "generationWork.nodes += 1;",
+    "generationWork.nodes += 1; observe(nodes, generationWork.nodes);",
+  );
+  assert.ok(source.includes("observe(nodes, generationWork.nodes)"));
+  const measuredSource = exhaustAttempts
+    ? source.replace("solSearchWinningMoves(deal, solSolverNodeBudget, generationWork)", "null")
+    : source;
+  const build = new Function(
+    "observe",
+    `
+    ${sourceSection("const solSuitOrder =", "const solRankNames =")}
+    ${measuredSource}
+    return solBuildWinnableDeal;
+  `,
+  )((nodes, total) => samples.push({ nodes, total }));
+  const deal = build(() => {
+    draws += 1;
+    assert.ok(draws <= 12 * 51, "generation exceeded twelve shuffles");
+    return random();
+  });
+  return { deal, draws, samples };
+};
+
 const suits = ["spades", "clubs", "diamonds", "hearts"];
 
 const seededRandom = (seed) => {
@@ -199,6 +227,7 @@ export {
   findWinningMoves,
   generationNodeBudget,
   homeSource,
+  measureGeneration,
   nodeBudget,
   replaySolution,
   seededRandom,

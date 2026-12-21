@@ -205,6 +205,8 @@ test("real Snake engine completes a long replay beyond 256 bounded requests", {
   assert.equal(Number(frozen.resume_count), 2);
   const stageSamples = [];
   let continuationCount = 0;
+  let operations = 0;
+  let chargedWork = 0;
   while (response.status === 202) {
     const { progress } = await response.json();
     requestStartedAt = performance.now();
@@ -213,6 +215,14 @@ test("real Snake engine completes a long replay beyond 256 bounded requests", {
       progress,
     });
     requestWallSamples.push(performance.now() - requestStartedAt);
+    const batchOperations = Number(response.headers.get("X-Test-Replay-Operations"));
+    const batchWork = Number(response.headers.get("X-Test-Replay-Work"));
+    assert.ok(
+      Number.isSafeInteger(batchOperations) && batchOperations >= 0 && batchOperations <= 32,
+    );
+    assert.ok(Number.isSafeInteger(batchWork) && batchWork >= 0 && batchWork <= 40_000);
+    operations += batchOperations;
+    chargedWork += batchWork;
     const stageHeaders = {
       preparation: "X-Test-Replay-Preparation-Wall-Ms",
       replay: "X-Test-Replay-Wall-Ms",
@@ -236,6 +246,8 @@ test("real Snake engine completes a long replay beyond 256 bounded requests", {
   }
   assert.equal(response.status, 200, await response.clone().text());
   assert.ok(continuationCount > 256);
+  assert.equal(operations, state.tick + inputs.length);
+  assert.ok(chargedWork > 0 && chargedWork <= maximumWork);
   const completion = (await response.json()).completion;
   assert.equal(
     completion.elapsedMs,
@@ -263,11 +275,6 @@ test("real Snake engine completes a long replay beyond 256 bounded requests", {
   const maximum = (key) => Math.max(...stageValues(key));
   const stageSummary = (key) =>
     `${percentile95(stageValues(key)).toFixed(1)}/${maximum(key).toFixed(1)}ms`;
-  const maximumSynchronousWallMs = maximum("synchronous");
-  assert.ok(
-    maximumSynchronousWallMs < 10,
-    `real Snake synchronous stages took ${maximumSynchronousWallMs.toFixed(1)}ms`,
-  );
   t.diagnostic(
     `real Snake ${state.tick} ticks / ${inputs.length} directions over ` +
       `${continuationCount} continuations; worst supported work ${maximumWork}; ` +

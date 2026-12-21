@@ -4,6 +4,7 @@ import vm from "node:vm";
 
 import { readHomeScript } from "./helpers/home-scripts.mjs";
 
+const NOW = Date.parse("2026-12-01T12:00:00Z");
 const RETRY_DELAY_MS = 5000;
 const RETRY_MAX_DELAY_MS = 60_000;
 const QUEUE_LIMIT = 100;
@@ -23,13 +24,13 @@ const jsonClone = (value) => JSON.parse(JSON.stringify(value));
 const futureSession = (id) => ({
   id,
   token: `${id}-token`,
-  expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  expiresAt: new Date(NOW + 60_000).toISOString(),
 });
 
 const expiredSession = (id) => ({
   id,
   token: `${id}-token`,
-  expiresAt: new Date(Date.now() - 60_000).toISOString(),
+  expiresAt: new Date(NOW - 60_000).toISOString(),
 });
 
 const createSubmission = (
@@ -74,6 +75,7 @@ const loadSyncHarness = async ({
     "const refreshGameStatsGlobalState =",
     "\n\nconst recordGameStatsEvent",
   );
+  let now = NOW;
   const timers = [];
   const window = {
     setTimeout(callback, delay) {
@@ -94,11 +96,12 @@ const loadSyncHarness = async ({
   let manualClears = 0;
   const context = vm.createContext({
     URLSearchParams,
+    __now: () => now,
     window,
     async __respondEvent(body) {
       eventRequests.push(body);
       const answer = eventAnswers.shift() ?? { status: 201 };
-      if (answer.delayMs) await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+      if (answer.advanceMs) now += answer.advanceMs;
       if (answer.status >= 400) throw apiError(answer.status, answer.extra);
       if (answer.status === 0) throw new Error("Failed to fetch");
       return { json: async () => ({ ok: true, eventId: body.event.id }) };
@@ -118,6 +121,7 @@ const loadSyncHarness = async ({
 
   vm.runInContext(
     [
+      "Date.now = () => __now();",
       `let gameStatsProfile = ${JSON.stringify(profile)};`,
       "let gameStatsGlobalState = null;",
       "let gameStatsGlobalPlayerTotalsAvailable = false;",
@@ -327,14 +331,12 @@ test("permanent rejections, missing credentials and expired proofs never schedul
       createSubmission("event-expiring", {
         session: {
           ...futureSession("expiring-session"),
-          // Far enough out that loading the harness on a busy machine cannot
-          // expire it first, and well inside the delayed 503 below.
-          expiresAt: new Date(Date.now() + 400).toISOString(),
+          expiresAt: new Date(NOW + 400).toISOString(),
         },
       }),
     ],
   });
-  expiring.answerEvents({ status: 503, delayMs: 1200 });
+  expiring.answerEvents({ status: 503, advanceMs: 1200 });
   await expiring.sync();
   state = expiring.read();
   assert.equal(expiring.eventRequests.length, 1);

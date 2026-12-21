@@ -41,6 +41,8 @@ export default {
       },
     });
     if (replayStages) {
+      response.headers.set("X-Test-Replay-Operations", String(replayStages.operations));
+      response.headers.set("X-Test-Replay-Work", String(replayStages.work));
       response.headers.set(
         "X-Test-Replay-Preparation-Wall-Ms",
         String(replayStages.preparationWallMs),
