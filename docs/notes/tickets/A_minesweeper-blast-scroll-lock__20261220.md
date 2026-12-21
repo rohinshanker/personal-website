@@ -4,9 +4,9 @@
 - Status: active
 - Opened: 2026-12-20
 - Updated: 2026-12-20
-- Current State: Built, reviewed and ready for the owner's review on local branch `agent/prod-ms-blast-scroll-lock` (`19deb9f` and its regenerated build `2af6894`, based on `5c8677f`). Nothing is on `main`. The owner has been given a rendered candidate to try and has not answered. This ticket text was written by an agent and has not been reviewed by the owner.
-- Verification: On the branch, `tests/ui/minesweeper-blast-scroll-lock.spec.mjs` (18 tests, with real scroll bars) and `tests/ui/minesweeper-explosion.spec.mjs` (26 tests) pass, with the Node suite and the static gates, by the writer's account; two deliberate breaks each failed a test. The coordinator scrolled an unlocked and a locked board with a real wheel, the scroll bar's end buttons, a dragged thumb and the scrolling keys at Expert 1280×800, Expert 375×812 and Intermediate 375×812: every input moved the unlocked board and none moved the locked one; the lock survived closing and reopening the window, and a new game released it. Not verified by anyone: a physical touch device, Firefox or WebKit, and the browser's own Find. Before `main`: rebase onto the current `main`, regenerate the game build once, and run the full gates in `docs/validation/site-quality-gates.md`.
-- Cleanup: Resolve after the owner approves the rendered behaviour and it ships. The contract is already written in `docs/validation/minesweeper-loss-explosion.md` on the branch; delete this ticket and its queue row.
+- Current State: The owner settled the open decision and asked for the push on 2026-12-20 (see "Owner's decision"). The lock is on `main` as `87a0734` and its regenerated build `e5937dd`, and reaches the live site when he approves that push's release run. He was given a rendered candidate to try and has not said whether he tried it. Stays open until he has seen it on the live site. This ticket text was written by an agent and has not been reviewed by the owner.
+- Verification: On the commits that ship, the static gates, the Node suite, the full browser suite and the visual baselines in the Linux container pass, run by the coordinating agent; `tests/ui/minesweeper-blast-scroll-lock.spec.mjs` (18 tests, with real scroll bars) and `tests/ui/minesweeper-explosion.spec.mjs` (26 tests) are part of that run, and by the writer's account two deliberate breaks each failed a test. On the branch build the coordinator scrolled an unlocked and a locked board with a real wheel, the scroll bar's end buttons, a dragged thumb and the scrolling keys at Expert 1280×800, Expert 375×812 and Intermediate 375×812: every input moved the unlocked board and none moved the locked one; the lock survived closing and reopening the window, and a new game released it. Not verified by anyone: a physical touch device, Firefox or WebKit, and the browser's own Find.
+- Cleanup: Resolve after the owner has seen the lock on the live site. The contract is in `docs/validation/minesweeper-loss-explosion.md`; delete this ticket and its queue row.
 
 ## Owner review gate
 
@@ -22,6 +22,6 @@ Owner's words (2026-12-20): "the production proposal should be 33% chance per ev
 - When the blast starts on a board that overflows, the board keeps its scroll position: wheel, touch, the scrolling keys, the scroll bar and scripted scrolling no longer move it. Cells stay clickable. A new game, or anything else that clears the damage, releases it.
 - A damaged board that fits when it blows up and starts to overflow later (the window or the screen is narrowed) is locked at that moment.
 
-## Decision for the owner
+## Owner's decision
 
-He named Expert. The lock follows whether the board scrolls, not the difficulty, so an Intermediate board in a narrow window is locked too and an Expert board that fits is not. This was the agents' choice; he has been asked and has not answered.
+The lock follows whether the board scrolls, not the difficulty, so an Intermediate board in a narrow window is locked too and an Expert board that fits is not. He named Expert in his request; asked about this, he answered (2026-12-20): "scroll lock can be for any board view that scrolls." Later the same day he asked for the push: "push the scroll lock to main".

@@ -4,9 +4,25 @@
 - Status: active
 - Opened: 2026-12-08
 - Updated: 2026-12-20
-- Current State: A fifth-round draft is ready for the owner's review (built 2026-12-20 to his fourth review; see "Draft round five"): the alert opens as the flash ends, Erwin gallops through without stopping, and the scouts cross on ten lettered movement patterns, with hooks that hold for about two seconds, flight that falls under gravity and gas that lingers. He is asked which patterns to keep and who flies which. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
+- Current State: A sixth-round draft is ready for the owner's review (built 2026-12-20 to his fifth review; see "Draft round six"): he approved the ten movement patterns, and now the alert opens centred and lower, the gas is drawn with the Soot Sprites event's smoke, and each scout flies 0.2× faster than the one before, from 1.2×. He is asked to choose the smoke's colour and whether the speed should stop climbing. It plays on the real Home page beside the unchanged live event, under `docs/prototypes/random-events/drafts/wall-breach/` on local branch `random-events/integration`. Nothing is on `main` and the event itself is not changed. This ticket text was drafted by an agent and has not been reviewed by the owner.
 - Verification: After the owner picks a direction: `node --test tests/gears-nest.test.mjs tests/random-event-cooldown.test.mjs tests/managed-random-event-windows.test.mjs`, a browser spec for the sequence at 375×812, 768×1024, 1280×800 and 1440×900 under both motion preferences, the Administrator preview and direct trigger, `node scripts/update-game-integrity.mjs --check`, the full gates in `docs/validation/site-quality-gates.md`, then the owner's review of the rendered event.
 - Cleanup: Resolve after the owner approves the rendered event and it ships. Move any reusable sequence or shake contract into `docs/validation/random-event-windows.md`, then delete this ticket and its queue row.
+
+## Draft round six (2026-12-20)
+
+Agent-written record of the owner's fifth review and what was built from it; he has not read this section.
+
+- Owner's review of round five (2026-12-20): "the animations A-J look good. have the smoke match the same smoke sprites that the soot sprites use. the wall breach window should appear lower and closer to the middle, so that armin can land on it. the for each of the scouts that starts, they should have an increased speed on the animation, with the first scout traveling at 1.2x, the next at 1.4x, the next at 1.6x, etc."
+- Where: `random-events/integration` at `d43df49` (the writer's commit is `55c8ee2`, merged as `fe1dc99`), same worktree, harness and version ids.
+- Patterns: A to J are approved and unchanged. Which scout flies which pattern is still the agents' choice.
+- The alert: it opens horizontally centred with its top edge half way down the space above the taskbar, and is never drawn at the old bottom-left place first. At 1280×800 its box is 470,374 to 810,495 (round five: 12,614 to 352,735); at 375×812 it is 18,380 to 358,501. Armin lands on its top edge and fires from there.
+- Smoke: the gas uses a copy of the Soot Sprites event's puff shapes (`scout-smoke.js`), in that event's black by default. A puff is 22 to 44 px and lives 2.2 to 3.4 s; the soot event's own puffs are 76 to 196 px and live 5.3 to 7.3 s. Armin's flare smoke stays red.
+- Speed: scout n flies at (1 + 0.2 n)×, so 1.2× for the first and 4.2× for the sixteenth, and the gaps between starts shrink to match. The scout phase takes about 8.9 s (round five: about 15 s). A phone flies twelve scouts, the last at 3.4×. Erwin keeps his round-five pace.
+- Two switches on the draft page, both for him to settle: the smoke in the same shapes in white, and a cap that stops the speed climbing at 2.4× (the phase then takes about 9.8 s).
+- Consequences of the speed-up: a hook's hold falls from about 1.7 s for the first scout to 0.4 s for the last; three late crossings changed characters because Armin's two crossings overlapped at the new speeds.
+- Agents' choices where his words left a gap: "the soot sprites" read as the live Soot Sprites event; the smoke's default colour; no cap by default; smaller, shorter-lived puffs than that event's so the desktop stays visible; fliers pass in front of the alert and gas behind it.
+- Checked by agents, not by the owner: `tests/wall-breach-scouts.test.mjs` (62 tests) and `tests/ui/random-event-draft-wall-breach.spec.mjs` (59 tests, run twice) pass on the writer's commit by its account; on the merged branch the coordinator recorded the alert's box on every frame, clicked "Copy that!" with a real mouse under crossing scouts, pressed Stop mid-flight and both switches, at 1280×800 and 375×812, and found no page error. Nobody has judged it by eye at real speed.
+- Left open by the round: black or white smoke; the cap; who flies which pattern.
 
 ## Draft round five (2026-12-20)
 
