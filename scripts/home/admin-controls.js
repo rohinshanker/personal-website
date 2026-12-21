@@ -48,8 +48,8 @@
   const GITHUB_TARGET_PATTERN = /^github:(\d{1,2})$/;
   const EVENT_PREVIEW_STYLESHEETS = Object.freeze([
     "style.css?v=html-semantics-20260927",
-    "styles/home/base.css?v=scouts-20261220",
-    "styles/home/random-events.css?v=wikipedia-20261211",
+    "styles/home/base.css?v=site-settings-20261221",
+    "styles/home/random-events.css?v=site-settings-20261221",
   ]);
   const EVENT_PREVIEW_STAGE_STYLES = `
   :host {
@@ -823,6 +823,7 @@
         stage.setAttribute("aria-hidden", "true");
         shadow.append(stageStyles, stage);
       }
+      syncPreviewMotion();
       stage.replaceChildren();
 
       const previewWindow =
@@ -1942,8 +1943,17 @@
       if (state.privacy) applyPrivacyFixtures();
     });
 
+    const previewMotionQuery = pageWindow.RohinMotionPreference?.query;
+    function syncPreviewMotion() {
+      controls.eventPreview.shadowRoot
+        ?.querySelector(".admin-event-preview-stage")
+        ?.setAttribute("data-reduce-motion", previewMotionQuery?.matches ? "yes" : "no");
+    }
+    previewMotionQuery?.addEventListener("change", syncPreviewMotion);
+
     pageWindow.addEventListener("pagehide", (event) => {
       if (event.persisted) return;
+      previewMotionQuery?.removeEventListener("change", syncPreviewMotion);
       cancelCountdown("");
       stopTake("");
       if (cueOverlayTimer) pageWindow.clearTimeout(cueOverlayTimer);

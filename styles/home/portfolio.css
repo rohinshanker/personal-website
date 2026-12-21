@@ -1087,10 +1087,8 @@
   outline-offset: -1px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .about-degree-field.is-overflowing {
-    overflow-x: auto;
-  }
+:where([data-reduce-motion="yes"]) .about-degree-field.is-overflowing {
+  overflow-x: auto;
 }
 
 .about-socials-section,

@@ -100,6 +100,7 @@ test("shared carousel inset keeps Modeling media and loaders clear of the frame"
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });
   await openApp(page, "modeling");

@@ -356,13 +356,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .game-stats-sync-ellipsis > span,
-  .game-stats-refresh-loading > span {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
+:where([data-reduce-motion="yes"]) .game-stats-sync-ellipsis > span,
+:where([data-reduce-motion="yes"]) .game-stats-refresh-loading > span {
+  animation: none;
+  opacity: 1;
+  transform: none;
 }
 
 .game-stats-content {
@@ -767,10 +765,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .game-stats-player-name.is-overflowing .game-stats-player-name-text {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"])
+  .game-stats-player-name.is-overflowing
+  .game-stats-player-name-text {
+  animation: none;
 }
 
 .game-stats-empty {
@@ -828,10 +826,8 @@
   animation: retro-window-open 260ms steps(7, end) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .game-profile-dialog.is-opening {
-    animation-duration: 1ms;
-  }
+:where([data-reduce-motion="yes"]) .game-profile-dialog.is-opening {
+  animation-duration: 1ms;
 }
 
 .game-profile-body {

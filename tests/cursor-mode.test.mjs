@@ -106,6 +106,7 @@ const createRuntime = ({ mode = "light", reducedMotion = false } = {}) => {
     },
   };
   const window = {
+    RohinMotionPreference: { query: motionQuery },
     addEventListener: windowEvents.addEventListener,
     clearInterval(id) {
       intervals.delete(id);

@@ -128,7 +128,7 @@
   are decorative inside controls with semantic names, load without a runtime
   dependency, and retain their adjacent MIT license and provenance note.
 - The editor reuses the Home custom-cursor stylesheet, selectable-text
-  behavior, and saved light/dark Cursor Settings value. An open editor follows
+  behavior, and saved light/dark Site Settings value. An open editor follows
   same-origin preference changes live. Timeline placement, scaling, dragging,
   trimming, splitters, help, text, disabled controls, and busy authentication,
   import, or analysis states retain distinct semantic cursors; reduced motion

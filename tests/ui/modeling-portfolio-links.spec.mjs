@@ -324,6 +324,7 @@ test("the Administrator preview draws the alert's Sure! as the same gold button"
       const initializedKey = "modeling-links-playwright-initialized";
       if (sessionStorage.getItem(initializedKey) !== "true") {
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         sessionStorage.clear();
         sessionStorage.setItem(initializedKey, "true");
         localStorage.setItem("personalSitePlayerProfileV1", JSON.stringify(profile));

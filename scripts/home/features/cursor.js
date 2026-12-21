@@ -38,6 +38,69 @@
 
   initCursorSettingsApp();
 
+  const motion = window.RohinMotionPreference;
+  const motionButtons = document.querySelectorAll("[data-motion-choice]");
+  const syncMotionButtons = () => {
+    motionButtons.forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        String((button.dataset.motionChoice === "yes") === motion.query.matches),
+      );
+    });
+  };
+  motion.query.addEventListener("change", syncMotionButtons);
+  motionButtons.forEach((button) => {
+    button.addEventListener("click", () => motion.setChoice(button.dataset.motionChoice));
+  });
+  syncMotionButtons();
+
+  const noticeKey = "rohin-os-motion-notice-dismissed";
+  const dismissNotice = () => {
+    try {
+      localStorage.setItem(noticeKey, "yes");
+    } catch {
+      /* Dismiss for this visit. */
+    }
+  };
+  window.homeWindows.registerWindowLifecycle("motion-notice", {
+    onClose: dismissNotice,
+    onOpened: (win) => win.classList.remove("is-opening"),
+  });
+  document.getElementById("site-settings-disable-motion").addEventListener("click", () => {
+    motion.setChoice("no");
+    window.homeWindows.closeAppWindow("motion-notice");
+  });
+  window.homeActivation.runAfterHomeReady(() => {
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(noticeKey) === "yes";
+    } catch {
+      /* Show once this visit. */
+    }
+    if (!dismissed && motion.deviceReducesMotion() && motion.query.matches) {
+      const launchers = Array.from(document.querySelectorAll('[data-app="cursor"]'));
+      const isVisibleLauncher = (launcher) => {
+        const rect = launcher.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          x >= 0 &&
+          y >= 0 &&
+          x < window.innerWidth &&
+          y < window.innerHeight &&
+          launcher.contains(document.elementFromPoint(x, y))
+        );
+      };
+      // Where no launcher is in view, Start takes focus: the taskbar is never scrolled for it.
+      window.homeWindows.openFocusReturnDialog(
+        "motion-notice",
+        launchers.find(isVisibleLauncher) || document.querySelector(".start-button"),
+      );
+    }
+  });
+
   const hasCustomCursorLoadingIndicator = () =>
     Boolean(
       document.body?.classList.contains("is-admin-resources-loading") ||

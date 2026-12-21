@@ -491,6 +491,7 @@ test("a verified Solitaire win publishes and refreshes the global leaderboard", 
     ({ profileKey, queueKey, savedProfile, statsKey }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       localStorage.removeItem(queueKey);
@@ -673,6 +674,7 @@ test("an active Administrator win stays advanced through stale stats and exact-e
     ({ profileKey, proof, proofKey, queueKey, savedProfile, statsKey }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       localStorage.removeItem(queueKey);
@@ -852,6 +854,7 @@ for (const viewport of victoryViewports) {
       ({ profileKey, queueKey, savedProfile, statsKey }) => {
         Math.random = () => 0.999999;
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         sessionStorage.clear();
         localStorage.setItem(profileKey, JSON.stringify(savedProfile));
         localStorage.removeItem(queueKey);
@@ -985,6 +988,7 @@ for (const viewport of viewports) {
       ({ expiredProof, profileKey, proofKey, queueKey, savedProfile, statsKey }) => {
         Math.random = () => 0.999999;
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         sessionStorage.clear();
         localStorage.setItem(profileKey, JSON.stringify(savedProfile));
         localStorage.removeItem(queueKey);
@@ -1201,6 +1205,7 @@ const prepareSignedInAdministrator = async (page, viewport) => {
     ({ activeProof, profileKey, proofKey, queueKey, savedProfile, statsKey }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       localStorage.removeItem(queueKey);

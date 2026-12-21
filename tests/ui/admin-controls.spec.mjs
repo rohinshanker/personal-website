@@ -65,6 +65,7 @@ const preparePage = async (
       const firstInitialization = sessionStorage.getItem(initializedKey) !== "true";
       if (firstInitialization) {
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         sessionStorage.clear();
         sessionStorage.setItem(initializedKey, "true");
         if (access === "valid" || access === "expired") {
@@ -899,6 +900,27 @@ test("event previews preserve an initialized first-window state", async ({ page 
   await expect(eventPreview.locator("#infinity-armory-gems [data-armory-gem]")).toHaveCount(12);
   await expect(eventPreview.locator("#infinity-armory-level")).toHaveText("Infinity Blade Lvl 1");
   await expect(eventPreview.locator("#infinity-armory-gold")).toHaveText("12000");
+
+  const previewStage = eventPreview.locator(".admin-event-preview-stage");
+  await page.evaluate(() => window.RohinMotionPreference.setChoice("yes"));
+  await expect(previewStage).toHaveAttribute("data-reduce-motion", "yes");
+  await previewStage.evaluate((stage) => {
+    const sample = document.createElement("div");
+    sample.id = "motion-preview-sample";
+    sample.className = "soot-sprite-body";
+    sample.style.setProperty("--soot-wobble-delay", "0ms");
+    stage.append(sample);
+  });
+  const previewAnimation = () =>
+    eventPreview
+      .locator("#motion-preview-sample")
+      .evaluate((el) => getComputedStyle(el).animationName);
+  await expect.poll(previewAnimation).toBe("none");
+  await page.evaluate(() => window.RohinMotionPreference.setChoice("no"));
+  await expect(previewStage).toHaveAttribute("data-reduce-motion", "no");
+  await expect.poll(previewAnimation).toBe("soot-sprite-stare");
+  await page.evaluate(() => window.RohinMotionPreference.setChoice("yes"));
+  await expect.poll(previewAnimation).toBe("none");
 
   await eventList.selectOption("distress-signal");
   const previewDistressCanvasIsPainted = await eventPreview

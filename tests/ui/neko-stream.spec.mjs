@@ -186,6 +186,7 @@ const preparePage = async (
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
   });
   await installNekoStreamBridge(page);

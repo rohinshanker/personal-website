@@ -197,6 +197,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
     await page.setViewportSize(viewport);
     await page.addInitScript(() => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       Math.random = () => 0.999999;
     });
     await installGameStatsBackend(page, { apiBaseUrl: API_BASE_URL, buildVersion: BUILD_VERSION });
@@ -286,6 +287,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.addInitScript(() => {
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         Math.random = () => 0.999999;
       });
       await installGameStatsBackend(page, {

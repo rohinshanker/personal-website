@@ -150,7 +150,11 @@ test("run cancellation and background failures carry the event's label", async (
   for (const car of [false, true]) {
     const errors = [];
     const target = { addEventListener() {}, removeEventListener() {} };
-    const window = { ...target, homeEventPrompts: {} };
+    const window = {
+      ...target,
+      homeEventPrompts: {},
+      RohinMotionPreference: { query: { matches: false } },
+    };
     vm.runInNewContext(await readFaulted("events/event-run"), {
       window,
       document: {
@@ -162,7 +166,6 @@ test("run cancellation and background failures carry the event's label", async (
           remove() {},
         }),
       },
-      matchMedia: () => ({ matches: false }),
       performance: { now: () => 0 },
       requestAnimationFrame: () => 1,
       cancelAnimationFrame() {},

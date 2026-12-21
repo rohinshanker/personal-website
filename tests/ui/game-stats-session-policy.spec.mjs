@@ -147,6 +147,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
     await page.addInitScript(() => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     });
     await installGameStatsBackend(page, {
       apiBaseUrl: API_BASE_URL,

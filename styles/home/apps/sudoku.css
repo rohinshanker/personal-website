@@ -828,10 +828,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #sudoku-check.is-board-full {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"]) #sudoku-check.is-board-full {
+  animation: none;
 }
 
 .sudoku-burst-effect {

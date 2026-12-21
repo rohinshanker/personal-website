@@ -21,6 +21,7 @@ const EXPLICIT_ALERT_DIALOGS = Object.freeze([
   "debug-system-alert-window",
   "image-tools-coming-soon-window",
   "neko-stream-alert-window",
+  "site-settings-notice",
   "video-editor-launch-window",
 ]);
 

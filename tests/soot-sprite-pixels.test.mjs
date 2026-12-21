@@ -88,7 +88,7 @@ return {
 })()`;
   const helpers = vm.runInNewContext(script, {
     document,
-    window: { matchMedia: () => ({ matches: false }) },
+    window: { RohinMotionPreference: { query: { matches: false } } },
     Math,
     Number,
   });

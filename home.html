@@ -6,6 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
+    <script src="scripts/home/core/motion-preference.js?v=site-settings-20261221"></script>
     <title>Rohin OS</title>
     <meta
       name="description"
@@ -107,24 +108,24 @@
       }
     </script>
     <link rel="stylesheet" href="style.css?v=html-semantics-20260927" />
-    <link rel="stylesheet" href="styles/home/base.css?v=scouts-20261220" />
+    <link rel="stylesheet" href="styles/home/base.css?v=site-settings-20261221" />
     <link rel="stylesheet" href="styles/home/apps/minesweeper.css?v=minesweeper-grid-rows-20260909" />
     <link rel="stylesheet" href="styles/home/apps/solitaire.css?v=home-intro-release-1" />
     <link rel="stylesheet" href="styles/home/apps/snake.css?v=html-semantics-20260927" />
-    <link rel="stylesheet" href="styles/home/apps/sudoku.css?v=sudoku-mobile-actions-20260928" />
+    <link rel="stylesheet" href="styles/home/apps/sudoku.css?v=site-settings-20261221" />
     <!-- The Sudoku generator runs in a worker; main.js reads its versioned URL from here. -->
-    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" as="worker" />
-    <link rel="stylesheet" href="styles/home/apps/game-stats.css?v=pane-frame-20261220" />
+    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" as="worker" />
+    <link rel="stylesheet" href="styles/home/apps/game-stats.css?v=site-settings-20261221" />
     <link rel="stylesheet" href="styles/home/apps/life-counter.css?v=html-semantics-20260927" />
-    <link rel="stylesheet" href="styles/home/portfolio.css?v=pane-frame-20261220" />
+    <link rel="stylesheet" href="styles/home/portfolio.css?v=site-settings-20261221" />
     <link rel="stylesheet" href="styles/home/study-resources.css?v=home-intro-release-1" />
-    <link rel="stylesheet" href="styles/home/cursors.css?v=game-loading-cursor-20261211" />
+    <link rel="stylesheet" href="styles/home/cursors.css?v=site-settings-20261221" />
     <script
       src="scripts/home/text-selection-cursor.js?v=generic-cursor-guards-20260930"
       defer
     ></script>
     <script
-      src="scripts/home/core/resources.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7"
+      src="scripts/home/core/resources.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03"
       defer
     ></script>
   </head>
@@ -206,9 +207,9 @@
         <img src="assets/app-icons/ico/search_laptop_1.ico" alt="" data-credits-icon />
         <span class="desktop-icon-label">Credits</span>
       </button>
-      <button class="desktop-icon" data-app="cursor" aria-label="Cursor Settings">
+      <button class="desktop-icon" data-app="cursor" aria-label="Site Settings">
         <img src="assets/app-icons/ico/mouse_ms.ico" alt="" />
-        <span class="desktop-icon-label">Cursor Settings</span>
+        <span class="desktop-icon-label">Site Settings</span>
       </button>
       <button
         class="desktop-icon"
@@ -3289,7 +3290,7 @@
 
       <div class="window app-window is-hidden cursor-window" data-app-window="cursor">
         <div class="title-bar">
-          <div class="title-bar-text">Cursor Settings</div>
+          <div class="title-bar-text">Site Settings</div>
           <div class="title-bar-controls">
             <button
               type="button"
@@ -3309,6 +3310,33 @@
               <button type="button" id="cursor-settings-light" data-cursor-mode="light" aria-pressed="true">Light</button>
               <button type="button" id="cursor-settings-dark" data-cursor-mode="dark" aria-pressed="false">Dark</button>
             </div>
+          </div>
+          <div class="cursor-window-option">
+            <span id="site-settings-motion-label">Reduce motion?</span>
+            <div class="cursor-mode-buttons" role="group" aria-labelledby="site-settings-motion-label">
+              <button type="button" data-motion-choice="yes" aria-pressed="false">Yes</button>
+              <button type="button" data-motion-choice="no" aria-pressed="false">No</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="window home-window app-window app-window--center random-alert-window site-settings-notice is-hidden"
+        data-app-window="motion-notice" data-focus-return-window
+        id="site-settings-notice" role="alertdialog" aria-modal="false" aria-hidden="true"
+        aria-labelledby="site-settings-notice-title" aria-describedby="site-settings-notice-message">
+        <div class="title-bar">
+          <div class="title-bar-text" id="site-settings-notice-title">Site Settings</div>
+          <div class="title-bar-controls"><button type="button" aria-label="Close" data-close="motion-notice"></button></div>
+        </div>
+        <div class="window-body">
+          <div class="random-alert-message">
+            <img data-src="assets/app-icons/ico/mouse_ms.ico" width="48" height="48" alt="" />
+            <p id="site-settings-notice-message">The settings on your device have reduce motion/animations enabled, which limits some of the interactive elements and animations on this website. This can be changed at any time in the Site Settings application.</p>
+          </div>
+          <div class="random-alert-actions">
+            <button type="button" id="site-settings-disable-motion" class="button-link--gold-glow">Disable Now</button>
+            <button type="button" data-close="motion-notice" data-dialog-initial-focus>Dismiss</button>
           </div>
         </div>
       </div>
@@ -4366,8 +4394,8 @@
         <button class="taskbar-icon" data-app="credits" aria-label="Credits">
           <img src="assets/app-icons/ico/search_laptop_1.ico" alt="Credits" data-credits-icon />
         </button>
-        <button class="taskbar-icon" data-app="cursor" aria-label="Cursor Settings">
-          <img src="assets/app-icons/ico/mouse_ms.ico" alt="Cursor Settings" />
+        <button class="taskbar-icon" data-app="cursor" aria-label="Site Settings">
+          <img src="assets/app-icons/ico/mouse_ms.ico" alt="Site Settings" />
         </button>
         <button
           class="taskbar-icon"
@@ -7589,40 +7617,40 @@
         </div>
       </div>
     </div>
-    <script src="scripts/home/game-stats-backend.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
+    <script src="scripts/home/game-stats-backend.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
     <script src="scripts/home/app-icon-manifest.js?v=game-stats-cloudflare-20260721" defer></script>
     <script src="scripts/home/system-alerts.js?v=repo-hygiene-20260927" defer></script>
-    <script src="scripts/home/core/dom.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/media.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/administrator-session.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/cursor-mode.js?v=game-loading-cursor-20261211" defer></script>
-    <script src="scripts/home/core/util.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/pointer-cursor.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/static-noise.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/activity.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/activation.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/core/windows.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
+    <script src="scripts/home/core/dom.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/media.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/administrator-session.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/cursor-mode.js?v=site-settings-20261221" defer></script>
+    <script src="scripts/home/core/util.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/pointer-cursor.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/static-noise.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/activity.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/activation.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/core/windows.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
     <script src="scripts/home/modeling-portfolio.js?v=nhfw-shoots-20261220" defer></script>
     <script src="scripts/home/features/about.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/desktop.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/gallery.js?v=content-items-20261018" defer></script>
     <script src="scripts/home/features/study.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/games/rules.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/games/minesweeper.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/games/snake.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/games/solitaire.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/games/sudoku.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/games/session.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/features/game-stats.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/features/snake.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/features/minesweeper.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/features/solitaire.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
-    <script src="scripts/home/features/sudoku.js?v=game-build-35acfc248d3f81c4869ddf01cdf2998eec2ac04f955907a72b6093abc73341f7" defer></script>
+    <script src="scripts/home/games/rules.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/games/minesweeper.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/games/snake.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/games/solitaire.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/games/sudoku.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/games/session.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/features/game-stats.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/features/snake.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/features/minesweeper.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/features/solitaire.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
+    <script src="scripts/home/features/sudoku.js?v=game-build-761bfbd1f83626fafe46f3bc6239d5742119ec321d1c4dccb8f5625cb0b98b03" defer></script>
     <script src="scripts/home/features/life-counter.js?v=home-feature-modules-20261003" defer></script>
-    <script src="scripts/home/features/neko.js?v=home-intro-release-1" defer></script>
+    <script src="scripts/home/features/neko.js?v=site-settings-20261221" defer></script>
     <script src="scripts/home/events/lightning.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/events/dialogue.js?v=home-feature-modules-20261003" defer></script>
-    <script src="scripts/home/events/runtime.js?v=home-intro-release-1" defer></script>
+    <script src="scripts/home/events/runtime.js?v=site-settings-20261221" defer></script>
     <script src="scripts/home/events/notes.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/skill-check.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/events/creatures.js?v=asset-paths-20261018" defer></script>
@@ -7633,7 +7661,7 @@
     <script src="scripts/home/events/distress-signal.js?v=distress-semantics-20261012" defer></script>
     <script src="scripts/home/events/gears-nest.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/fate.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/events/soot-sprites.js?v=scouts-20261220" defer></script>
+    <script src="scripts/home/events/soot-sprites.js?v=site-settings-20261221" defer></script>
     <script src="scripts/home/events/pokemon-starter.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/events/toxic-jungle.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/lancer-battle.js?v=asset-paths-20261018" defer></script>
@@ -7644,8 +7672,8 @@
     <script src="scripts/home/events/virus.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/calendar.js?v=asset-paths-20261018" defer></script>
     <script src="scripts/home/events/prompts.js?v=scouts-20261220" defer></script>
-    <script src="scripts/home/features/cursor.js?v=game-loading-cursor-20261211" defer></script>
-    <script src="scripts/home/intro-events/registry.js?v=home-intro-release-1" defer></script>
+    <script src="scripts/home/features/cursor.js?v=site-settings-20261221" defer></script>
+    <script src="scripts/home/intro-events/registry.js?v=site-settings-20261221" defer></script>
     <script src="scripts/home/main.js?v=home-loading-repair-20261007" defer></script>
     <script type="module" src="scripts/home/clash-royale.js?v=clash-match-hints-20261002"></script>
   </body>

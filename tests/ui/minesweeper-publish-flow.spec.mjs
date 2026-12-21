@@ -147,6 +147,7 @@ const preparePage = async (page, viewport) => {
   await page.addInitScript(
     ({ profileKey, queueKey, statsKey, savedProfile }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       Math.random = () => 0.999999;
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
@@ -451,6 +452,7 @@ test("Minesweeper falls back locally when verified issuance is unavailable", asy
   await page.addInitScript(
     ({ profileKey, queueKey, statsKey, savedProfile }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       Math.random = () => 0.999999;
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));

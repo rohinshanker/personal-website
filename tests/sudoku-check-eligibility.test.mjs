@@ -1110,7 +1110,7 @@ test("the Check button prompts while the board is full and unsolved", async () =
   );
   assert.match(
     styles,
-    /@media \(prefers-reduced-motion: reduce\) \{\n {2}#sudoku-check\.is-board-full \{\n {4}animation: none;/,
+    /:where\(\[data-reduce-motion="yes"\]\) #sudoku-check\.is-board-full \{\n {2}animation: none;/,
     "Reduced motion keeps the glow and drops only the press.",
   );
 });

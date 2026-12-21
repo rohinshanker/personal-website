@@ -83,6 +83,6 @@ test("Game Stats refresh rows stay bounded and expose disabled and loading state
   assert.match(cssSource, /@keyframes game-stats-refresh-dot/);
   assert.match(
     cssSource,
-    /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.game-stats-refresh-loading > span\s*\{[\s\S]*?animation:\s*none;/,
+    /:where\(\[data-reduce-motion="yes"\]\)[\s\S]*?\.game-stats-refresh-loading > span\s*\{[\s\S]*?animation:\s*none;/,
   );
 });

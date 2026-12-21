@@ -11,6 +11,7 @@ test("the shared UI fixture isolates the production forced-Start event", async (
   await page.clock.install({ time: FROZEN_INSTANT });
   await page.addInitScript((draw) => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => draw;
   }, DETERMINISTIC_RANDOM_DRAW);

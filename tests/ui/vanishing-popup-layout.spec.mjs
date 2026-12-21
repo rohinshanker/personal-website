@@ -169,6 +169,7 @@ for (const scenario of cases) {
   test(`vanishing popup keeps its geometry at ${scenario.name}`, async ({ page }) => {
     await page.addInitScript((randomDraw) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       Math.random = () => randomDraw;
     }, DETERMINISTIC_RANDOM_DRAW);

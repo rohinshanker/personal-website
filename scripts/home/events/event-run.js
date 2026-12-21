@@ -13,7 +13,7 @@
     const kit = {
       home: { neko: window.homeNeko, windows: window.homeWindows },
       speed: 1,
-      reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      reducedMotion: window.RohinMotionPreference.query.matches,
       random: () => Math.random(),
       between: (low, high) => low + Math.random() * (high - low),
       pick: (values) => values[Math.floor(Math.random() * values.length)],

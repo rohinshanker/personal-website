@@ -150,6 +150,7 @@ const openClashRoyale = async (page, viewport) => {
   await page.setViewportSize(viewport);
   await page.addInitScript((draw) => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => draw;
   }, DETERMINISTIC_RANDOM_DRAW);

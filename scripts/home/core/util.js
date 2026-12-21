@@ -204,10 +204,7 @@
     return window.requestAnimationFrame(() => afterFrames(frameCount - 1, callback));
   };
 
-  const reducedMotionQuery =
-    typeof window.matchMedia === "function"
-      ? window.matchMedia("(prefers-reduced-motion: reduce)")
-      : null;
+  const reducedMotionQuery = window.RohinMotionPreference.query;
 
   const prefersReducedMotion = () => Boolean(reducedMotionQuery?.matches);
 

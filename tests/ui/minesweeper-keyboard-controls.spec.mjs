@@ -9,6 +9,7 @@ const prepareMinesweeper = async (page, viewport = VIEWPORTS[2]) => {
   await page.addInitScript(() => {
     Math.random = () => 0.5;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
   });
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });

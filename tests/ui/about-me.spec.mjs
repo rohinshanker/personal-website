@@ -83,6 +83,7 @@ const prepareAboutPage = async (page, { reducedMotion = "reduce" } = {}) => {
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
   });
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });

@@ -243,7 +243,7 @@ export function createWorld({ reduced = false, width = 1280, height = 800, scrip
     innerWidth: width,
     innerHeight: height,
     homeNeko,
-    matchMedia: () => ({ matches: reduced }),
+    RohinMotionPreference: { query: { matches: reduced } },
     getComputedStyle: (node) => ({ ...node.style }),
     requestAnimationFrame(callback) {
       const handle = nextHandle++;

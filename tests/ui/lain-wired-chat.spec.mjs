@@ -87,6 +87,7 @@ test("The Wired message is read-only, focused, and contained across viewports", 
   await page.setViewportSize(viewports[0]);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => 0.999999;
   });
@@ -227,6 +228,7 @@ test("Lain and Red Tool stay normal through a live cooldown and remain explicitl
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => 0;
   });

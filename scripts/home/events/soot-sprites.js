@@ -173,10 +173,7 @@
 
   const sootSpriteBehaviourAnimations = new WeakMap();
 
-  const sootReducedMotionQuery =
-    typeof window.matchMedia === "function"
-      ? window.matchMedia("(prefers-reduced-motion: reduce)")
-      : null;
+  const sootReducedMotionQuery = window.RohinMotionPreference.query;
 
   const prefersSootReducedMotion = () => Boolean(sootReducedMotionQuery?.matches);
 

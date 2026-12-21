@@ -173,6 +173,7 @@ const preparePage = async (page) => {
       Math.random = () => 0.999999;
       if (!sessionStorage.getItem("gameStatsBuildMismatchTestReady")) {
         localStorage.clear();
+        localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
         localStorage.setItem(profileKey, JSON.stringify(savedProfile));
         sessionStorage.setItem("gameStatsBuildMismatchTestReady", "true");
       }

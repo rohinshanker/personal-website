@@ -14,6 +14,7 @@ const loadHome = async (page) => {
   await page.addInitScript(() => {
     Math.random = () => 0.61;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
   });
   await page.emulateMedia({ reducedMotion: "reduce" });

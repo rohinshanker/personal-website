@@ -398,7 +398,7 @@ body.is-holding-pointer-item * {
 }
 
 .cursor-window {
-  width: 244px;
+  width: min(330px, calc(100vw - 48px));
 }
 
 .cursor-window-body {
@@ -410,6 +410,11 @@ body.is-holding-pointer-item * {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+#site-settings-motion-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .cursor-window-icon {

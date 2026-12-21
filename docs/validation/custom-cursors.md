@@ -12,7 +12,7 @@
 - `tabindex` alone indicates focusability, not clickability. Interactive elements must use their native element or an appropriate role/class rather than relying on a focusable ancestor to force pointer cursors on its text.
 - Base and text-state cursor rules remain zero-specificity and ordered before semantic rules. Help targets remap select/pressed tokens to help; unavailable and loading rules remain authoritative. Admin pickable targets remap interactive tokens to precision only while picker mode is active.
 - The Video Editor loads the shared cursor stylesheet and text-selection
-  behavior rather than copying cursor assets. It reads the Home Cursor Settings
+  behavior rather than copying cursor assets. It reads the Home Site Settings
   value from `localStorage["rohin-os-cursor-mode"]`; only `dark` enables the dark
   pack, while missing, invalid, inaccessible, or `light` values use the light
   pack. The editor reapplies this mode on `pageshow` and responds to same-origin

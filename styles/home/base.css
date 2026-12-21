@@ -1150,9 +1150,25 @@ body {
     background-position-x: -38px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-app-window="credits"]:not(.is-hidden) .credits-scout {
-    animation: none;
-    background-position: 0 0;
-  }
+:where([data-reduce-motion="yes"]) [data-app-window="credits"]:not(.is-hidden) .credits-scout {
+  animation: none;
+  background-position: 0 0;
+}
+
+.cursor-window-option + .cursor-window-option {
+  margin-top: 14px;
+}
+.home-window.site-settings-notice {
+  width: min(440px, calc(100vw - 24px));
+  top: calc((100% - 48px) / 2);
+}
+.site-settings-notice.is-opening {
+  animation: none;
+}
+.site-settings-notice.is-closing {
+  animation-duration: 1ms;
+}
+
+.site-settings-notice .window-body {
+  min-height: 0;
 }

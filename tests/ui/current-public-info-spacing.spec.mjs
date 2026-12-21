@@ -93,6 +93,7 @@ test("Current Public Information uses the Saul advertisement image inset and kee
   await page.addInitScript(() => {
     Math.random = () => 0;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await installCurrentPublicInfoTestBridge(page);
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });

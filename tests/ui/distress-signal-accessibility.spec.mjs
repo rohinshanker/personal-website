@@ -51,6 +51,7 @@ for (const viewport of REVIEW_VIEWPORTS) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(() => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       Math.random = () => 0.999999;
     });

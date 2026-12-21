@@ -121,6 +121,7 @@ const preparePage = async (page) => {
   await page.addInitScript(
     ({ profile, profileKey, proof, proofKey }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(profile));
       sessionStorage.setItem(

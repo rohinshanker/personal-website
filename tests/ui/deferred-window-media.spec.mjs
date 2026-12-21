@@ -120,6 +120,7 @@ const preparePage = async (page, viewport, { administratorAccess = false } = {})
   await page.addInitScript(
     ({ administratorAccess, administratorProof }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       if (administratorAccess) {
         sessionStorage.setItem(

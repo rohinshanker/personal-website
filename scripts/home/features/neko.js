@@ -1907,7 +1907,10 @@
 
   runAfterHomeActivation(startNekoSleepBreathing);
 
-  runAfterHomeActivation(startRohinNekoAvatarAnimation);
+  runAfterHomeActivation(() => {
+    startRohinNekoAvatarAnimation();
+    window.homeUtil.reducedMotionQuery.addEventListener("change", startRohinNekoAvatarAnimation);
+  });
 
   // Neko has no window of its own: the taskbar entry toggles the cat instead.
   registerWindowLifecycle("neko", {

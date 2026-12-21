@@ -173,7 +173,7 @@ test("the forced-Start registry exposes one guarded animated Neko stream alert",
   );
   assert.match(
     randomEventStyles,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.neko-stream-alert-window\.is-opening,[\s\S]*?\.neko-stream-alert-window\.is-closing \{\n    animation: none;/,
+    /:where\(\[data-reduce-motion="yes"\]\)[\s\S]*?\.neko-stream-alert-window\.is-opening,[\s\S]*?\.neko-stream-alert-window\.is-closing \{\n  animation: none;/,
   );
   assert.match(resources, /styles\/home\/random-events\.css\?v=[^"]+/);
   assert.doesNotMatch(home, /styles\/home\/random-events\.css\?v=/);

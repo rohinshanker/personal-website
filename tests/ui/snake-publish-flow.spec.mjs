@@ -283,6 +283,7 @@ const preparePage = async (
     ({ profileKey, queueKey, savedProfile, snakeHighScoreKey, statsKey }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       localStorage.removeItem(queueKey);

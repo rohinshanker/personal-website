@@ -203,6 +203,7 @@ test("all production system alerts schedule and render through the shared shell"
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await installDebugAlertTestBridge(page);
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });
@@ -335,6 +336,7 @@ test("normalized alert configurations render every alignment and content stress 
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await installDebugAlertTestBridge(page);
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });
@@ -479,6 +481,7 @@ test("reminder alerts respect cooldown and remain directly Admin-triggerable", a
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await installDebugAlertTestBridge(page);
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });

@@ -1130,7 +1130,7 @@ The administrator check must return the generic `401` response without
 revealing whether either field was wrong. Do not paste a real administrator
 credential into `curl`, browser devtools, a screenshot, a test, or a shell
 command. Verify the successful flow only through the deployed site: open
-Cursor Settings, click the title-bar `?` immediately before Close, enter the
+Site Settings, click the title-bar `?` immediately before Close, enter the
 credentials from the password manager, and confirm that the Administrator
 window closes and the System Alert:
 

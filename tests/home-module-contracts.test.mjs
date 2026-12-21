@@ -90,7 +90,9 @@ test("every Home script is loaded by home.html exactly once", async () => {
 test("Home classic scripts defer in dependency order and Admin stays ordered on demand", async () => {
   const { home } = await loadHomeGraph();
   const classicTags = [
-    ...home.matchAll(/<script\b([^>]*)\bsrc="scripts\/home\/[^"]+"([^>]*)><\/script>/g),
+    ...home
+      .replace(/<script src="scripts\/home\/core\/motion-preference\.js[^"]*"><\/script>/, "")
+      .matchAll(/<script\b([^>]*)\bsrc="scripts\/home\/[^"]+"([^>]*)><\/script>/g),
   ]
     .map((match) => match.slice(1).join(" "))
     .filter((attributes) => !/\btype="module"/.test(attributes));

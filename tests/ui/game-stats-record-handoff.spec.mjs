@@ -49,6 +49,7 @@ test("personal records open only the matching non-Solitaire leaderboard", async 
   await page.addInitScript((savedProfile) => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     localStorage.setItem("personalSitePlayerProfileV1", JSON.stringify(savedProfile));
   }, profile);
   await installRecordTestBridge(page);

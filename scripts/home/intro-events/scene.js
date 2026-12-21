@@ -32,7 +32,7 @@
     const animations = new Set();
     const prints = new Set();
     const subscribers = new Set();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.RohinMotionPreference.query.matches;
     const sprites = window.homeNeko.NEKO_SPRITES;
     let raf = 0;
     let resident = null;

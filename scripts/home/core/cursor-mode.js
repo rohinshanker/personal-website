@@ -184,7 +184,7 @@
     const scopedLoadingSources = new Set();
     const bodyMutationListeners = new Set();
     const immediateTargets = new WeakSet();
-    const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reducedMotionQuery = window.RohinMotionPreference.query;
     const observer = new MutationObserver((records) => {
       if (records.some((record) => immediateTargets.has(record.target))) {
         syncLoadingState();

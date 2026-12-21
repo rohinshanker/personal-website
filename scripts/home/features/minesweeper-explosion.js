@@ -136,7 +136,7 @@
   };
   const kit = {
     get reducedMotion() {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
+      return window.RohinMotionPreference.query.matches;
     },
     home: { minesweeper: window.homeMinesweeper },
     random: () => Math.random(),

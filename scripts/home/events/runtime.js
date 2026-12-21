@@ -26,6 +26,10 @@
   const { observeActivity } = window.homeActivity;
   const { loadRandomEventStyles, resourceState } = window.homeResources;
 
+  const isMotionNoticeAppId = (appId) => appId === "motion-notice";
+  const isMotionNoticeTarget = (target) =>
+    isMotionNoticeAppId(target?.closest?.("[data-app-window]")?.getAttribute("data-app-window"));
+
   const windowStack = document.querySelector(".window-stack");
   const randomEventWindow = byId("random-event-window");
   const randomEventTitle = byId("random-event-title");
@@ -929,6 +933,7 @@
   };
 
   const triggerRandomEvents = (triggerName, detail = {}) => {
+    if (isMotionNoticeAppId(detail.appId)) return false;
     if (triggerName === "gameLoss" && detail.explosion) return false;
     if (!isHomeActivationReady()) return false;
     if (shouldPauseNaturalRandomEvents()) return false;
@@ -1030,6 +1035,7 @@
   };
 
   const recordGeneralRandomEventClick = (detail = {}) => {
+    if (isMotionNoticeAppId(detail.appId)) return false;
     generalRandomEventClickCount += 1;
     if (generalRandomEventClickCount % GENERAL_RANDOM_EVENT_CLICK_TRIGGER_INTERVAL !== 0) {
       return false;
@@ -1094,6 +1100,7 @@
   };
 
   const trackActiveAppDwell = (win) => {
+    if (isMotionNoticeAppId(win?.getAttribute("data-app-window"))) return;
     if (
       !win ||
       !win.matches("[data-app-window]") ||
@@ -1242,6 +1249,7 @@
     (event) => {
       if (!event.isTrusted) return;
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      if (isMotionNoticeTarget(target)) return;
       if (target?.closest("#admin-controls-window, #admin-controls-stand-in-window")) return;
       markRandomEventUserActivity();
       handleFailedActionTrigger(event);
@@ -1252,7 +1260,7 @@
   document.addEventListener(
     "keydown",
     (event) => {
-      if (event.isTrusted) markRandomEventUserActivity();
+      if (event.isTrusted && !isMotionNoticeTarget(event.target)) markRandomEventUserActivity();
     },
     { capture: true },
   );
@@ -1260,7 +1268,7 @@
   document.addEventListener(
     "wheel",
     (event) => {
-      if (event.isTrusted) markRandomEventUserActivity();
+      if (event.isTrusted && !isMotionNoticeTarget(event.target)) markRandomEventUserActivity();
     },
     { capture: true, passive: true },
   );
@@ -1270,6 +1278,7 @@
     (event) => {
       if (!event.isTrusted) return;
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      if (isMotionNoticeTarget(target)) return;
       const adminInteraction =
         window.rohinAdminControlsController?.handleDocumentClick?.(event) || null;
       if (
@@ -1290,6 +1299,7 @@
 
   document.addEventListener("click", (event) => {
     if (!event.isTrusted) return;
+    if (isMotionNoticeTarget(event.target)) return;
     const link = event.target.closest("a[href]");
     if (!link || !document.documentElement.contains(link)) return;
     if (link.hasAttribute("download")) {

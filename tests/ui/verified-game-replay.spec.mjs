@@ -104,6 +104,7 @@ const openVerifiedPage = async (page, viewport, options, { controlTimers = false
       Math.random = () => draw;
       if (sessionStorage.getItem(marker) === "1") return;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       sessionStorage.setItem(marker, "1");
       if (savedProfile) localStorage.setItem(profileKey, JSON.stringify(savedProfile));

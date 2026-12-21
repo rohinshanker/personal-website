@@ -77,6 +77,7 @@ const openModeling = async (page, viewport, { cursorMode, settle = true, prepare
   await page.addInitScript(
     ({ draw, key, mode }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       if (mode) localStorage.setItem(key, mode);
       Math.random = () => draw;
@@ -156,7 +157,7 @@ test("the route resolves the shared cursor tokens at every review viewport", asy
   }
 });
 
-test("the stored Cursor Settings preference picks the pack, including from an open Home tab", async ({
+test("the stored Site Settings preference picks the pack, including from an open Home tab", async ({
   context,
   page,
 }) => {

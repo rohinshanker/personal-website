@@ -10,7 +10,7 @@ const loadUtil = async () => {
     performance: { now: () => 0 },
     window: {
       clearTimeout: () => {},
-      matchMedia: () => ({ matches: false }),
+      RohinMotionPreference: { query: { matches: false } },
       requestAnimationFrame: (callback) => callback(),
       setTimeout: () => 1,
     },

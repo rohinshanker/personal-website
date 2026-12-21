@@ -241,3 +241,5 @@ Its lazy resources, game protection and shared Neko recovery follow
 [onett-car-event.md](onett-car-event.md).
 
 Wall Breach geometry, input, lazy loading and callback cleanup are covered by `tests/ui/wall-breach.spec.mjs`; see [wall-breach-event.md](wall-breach-event.md).
+
+The shared fixture suppresses the one-time Site Settings motion notice. After any init script clears localStorage, restore `rohin-os-motion-notice-dismissed` to `yes`; only `site-settings.spec.mjs` opts out with `motionNoticeDismissed: false`. See [site-settings.md](site-settings.md).

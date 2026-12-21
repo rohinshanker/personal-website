@@ -77,6 +77,7 @@ test("Red Tool chat remains scrollable and contained across viewports", async ({
   await page.setViewportSize(viewports[0]);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => 0.999999;
   });

@@ -181,7 +181,7 @@ test("Video Editor reuses the shared custom cursor theme and pointer semantics",
   assert.match(cursor, /getAttribute\("aria-busy"\)\s*===\s*"true"/);
   assert.match(cursor, /getAttribute\("data-state"\)\s*===\s*"analyzing"/);
   assert.match(sharedCursorRuntime, /LOADING_FRAME_COUNT\s*=\s*9/);
-  assert.match(sharedCursorRuntime, /prefers-reduced-motion:\s*reduce/);
+  assert.match(sharedCursorRuntime, /RohinMotionPreference\.query/);
   assert.match(sharedCursorRuntime, /observeLoading/);
   assert.match(cursor, /MutationObserver/);
   assert.match(cursor, /cursorRuntime\.observeLoading/);
@@ -738,7 +738,7 @@ test("Video Editor uses semantic 98.css effect tabs with restrained close and ov
   assert.match(css, /--effect-tab-title-scroll-distance/);
   assert.match(
     css,
-    /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.effect-tab__title-track[\s\S]*?animation\s*:\s*none/is,
+    /:where\(\[data-reduce-motion="yes"\]\)[\s\S]*?\.effect-tab__title-track[\s\S]*?animation\s*:\s*none/is,
   );
   assert.match(script, /scrollWidth\s*-\s*[\w.]+clientWidth/);
   assert.match(script, /is-title-overflowing/);

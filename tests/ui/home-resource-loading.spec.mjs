@@ -13,6 +13,7 @@ const prepareHome = async (
   await page.addInitScript(
     ({ authorized, prerendered, proof, proofKey, storedAdminState }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       if (storedAdminState) {
         localStorage.setItem("personalSiteAdminControlsV1", JSON.stringify(storedAdminState));
@@ -228,6 +229,7 @@ test("authorized restore waits for the eager Home runtime before loading Admin r
   await page.addInitScript(
     ({ proof, proofKey }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(
         "personalSiteAdminControlsV1",

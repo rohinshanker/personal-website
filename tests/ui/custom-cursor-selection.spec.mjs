@@ -28,6 +28,7 @@ const preparePage = async (page, { administratorAccess = false } = {}) => {
   await page.addInitScript(
     ({ access, profile, profileKey, proof, proofKey }) => {
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       if (access) {
         localStorage.setItem(profileKey, JSON.stringify(profile));

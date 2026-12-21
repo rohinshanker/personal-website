@@ -319,7 +319,7 @@ test("About Me layout is bounded, responsive, and visibly interactive", async ()
   const warmupPortfolioToken = indexHtml.match(
     /\["styles\/home\/portfolio\.css\?v=([^"]+)", "style"\]/,
   )?.[1];
-  assert.equal(homePortfolioToken, "pane-frame-20261220");
+  assert.equal(homePortfolioToken, "site-settings-20261221");
   assert.equal(warmupPortfolioToken, homePortfolioToken);
 
   assert.match(
@@ -407,7 +407,7 @@ test("About Me layout is bounded, responsive, and visibly interactive", async ()
   assert.match(css, /\.about-degree-field-track \{[\s\S]*?width: max-content;/);
   assert.match(
     css,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.about-degree-field\.is-overflowing \{[\s\S]*?overflow-x: auto;/,
+    /:where\(\[data-reduce-motion="yes"\]\)[\s\S]*?\.about-degree-field\.is-overflowing \{[\s\S]*?overflow-x: auto;/,
   );
   assert.match(
     css,

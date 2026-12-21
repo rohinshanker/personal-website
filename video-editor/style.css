@@ -2289,17 +2289,14 @@ body.video-editor-page.is-video-editor-resizing-ns
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto;
-  }
-
-  .effect-tab__title-track {
-    animation: none !important;
-    transform: none !important;
-  }
+:where([data-reduce-motion="yes"]) *,
+:where([data-reduce-motion="yes"]) *::before,
+:where([data-reduce-motion="yes"]) *::after {
+  scroll-behavior: auto;
+}
+:where([data-reduce-motion="yes"]) .effect-tab__title-track {
+  animation: none !important;
+  transform: none !important;
 }
 
 body [hidden] {

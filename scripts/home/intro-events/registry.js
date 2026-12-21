@@ -55,7 +55,8 @@
     if (scriptLoads.has(name)) return scriptLoads.get(name);
     const request = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = `scripts/home/intro-events/${name}.js?v=home-intro-release-1`;
+      const version = "site-settings-20261221";
+      script.src = `scripts/home/intro-events/${name}.js?v=${version}`;
       script.onload = resolve;
       script.onerror = () => {
         script.remove();

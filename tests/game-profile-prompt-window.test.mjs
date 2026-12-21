@@ -42,7 +42,7 @@ test("Leaderboard profile prompt opens as a draggable window with a shared skip 
   );
   assert.match(
     styles,
-    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.game-profile-dialog\.is-opening \{[\s\S]*?animation-duration: 1ms;/,
+    /:where\(\[data-reduce-motion="yes"\]\)[\s\S]*?\.game-profile-dialog\.is-opening \{[\s\S]*?animation-duration: 1ms;/,
   );
 
   assert.match(

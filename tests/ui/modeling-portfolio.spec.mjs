@@ -48,6 +48,7 @@ const openPortfolio = async (
   await page.setViewportSize(viewport);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
   });
   await page.goto(path, { waitUntil });

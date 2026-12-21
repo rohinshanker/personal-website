@@ -31,7 +31,14 @@ export { expect };
  * with `consumeDiagnostics`.
  */
 export const test = base.extend({
-  context: async ({ context }, use) => {
+  motionNoticeDismissed: [true, { option: true }],
+  context: async ({ context, motionNoticeDismissed }, use) => {
+    if (motionNoticeDismissed)
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
+        } catch {}
+      });
     // First, so every route registered after it — fixture or spec, context or
     // page — answers ahead of the block.
     await installHermeticNetwork(context);

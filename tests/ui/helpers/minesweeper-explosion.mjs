@@ -14,6 +14,7 @@ export async function open(
   await page.addInitScript((administrator) => {
     Math.random = () => 0.5;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     if (administrator) {
       localStorage.setItem(

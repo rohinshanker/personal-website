@@ -215,6 +215,7 @@ test("Conflicts survives a reload with the rest of the saved puzzle", async ({ p
     Math.random = () => 0.999999;
     if (sessionStorage.getItem(marker) === "1") return;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     sessionStorage.setItem(marker, "1");
   }, RELOAD_MARKER);

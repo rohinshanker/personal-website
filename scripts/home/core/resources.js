@@ -1,9 +1,9 @@
 (() => {
   const HOME_RESOURCE_URLS = Object.freeze({
-    randomEventStyles: "styles/home/random-events.css?v=wikipedia-20261211",
-    adminStyles: "styles/home/admin-controls.css?v=admin-seed-counts-20261018",
+    randomEventStyles: "styles/home/random-events.css?v=site-settings-20261221",
+    adminStyles: "styles/home/admin-controls.css?v=site-settings-20261221",
     adminOrchestrator: "scripts/home/admin/orchestrator.js?v=dialog-semantics-20261012",
-    adminControls: "scripts/home/admin-controls.js?v=scouts-20261220",
+    adminControls: "scripts/home/admin-controls.js?v=site-settings-20261221",
   });
 
   const resourceStates = new Map();
@@ -90,7 +90,7 @@
       ),
       loadClassicScript(
         "minesweeper-explosion",
-        "scripts/home/features/minesweeper-explosion.js?v=ms-blast-lock-resize-20261220",
+        "scripts/home/features/minesweeper-explosion.js?v=site-settings-20261221",
         () => Boolean(window.homeMinesweeperExplosion),
       ),
     ])
@@ -165,7 +165,7 @@
     return animate(document.body, frames, { duration, composite: "add" });
   };
 
-  const EVENT_RUN_URL = "scripts/home/events/event-run.js?v=scouts-20261220";
+  const EVENT_RUN_URL = "scripts/home/events/event-run.js?v=site-settings-20261221";
   const loadEventScript = (name, namespace, version) =>
     loadClassicScript(
       name,

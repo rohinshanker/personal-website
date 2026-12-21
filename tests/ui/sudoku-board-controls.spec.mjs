@@ -385,6 +385,7 @@ const openHomeDesktopWithProfile = async (page, viewport) => {
   await page.setViewportSize(viewport);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => 0.999999;
     localStorage.setItem(

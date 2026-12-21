@@ -17,7 +17,7 @@
   const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), video[controls], [tabindex]:not([tabindex="-1"])';
 
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = window.RohinMotionPreference.query;
   const scrollBehavior = () => (reducedMotion.matches ? "auto" : "smooth");
   const assetUrl = (path) => `${ASSET_ROOT}${path}`;
   const counterText = (index, total) => `${index + 1} of ${total}`;

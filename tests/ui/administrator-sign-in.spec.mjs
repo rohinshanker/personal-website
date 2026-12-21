@@ -159,7 +159,7 @@ const finishWindowAnimation = async (win, animationName) => {
 const openAdministratorWindow = async (page) => {
   const cursorSettingsButton = page
     .getByRole("toolbar", { name: "Taskbar" })
-    .getByRole("button", { name: "Cursor Settings" });
+    .getByRole("button", { name: "Site Settings" });
   await cursorSettingsButton.scrollIntoViewIfNeeded();
   await cursorSettingsButton.click();
   const cursorWindow = page.locator('[data-app-window="cursor"]');

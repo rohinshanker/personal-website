@@ -25,7 +25,8 @@ function fixture() {
     createElement: () => ({ remove() {} }),
     head: {
       append(script) {
-        const name = script.src.match(/intro-events\/([\w-]+)\.js\?v=home-intro-release-1$/)[1];
+        const [, name, version] = script.src.match(/intro-events\/([\w-]+)\.js\?v=([\w-]+)$/);
+        assert.equal(version, "site-settings-20261221");
         loads.push(name);
         const finish = () => {
           if (missing.has(name)) return script.onerror();

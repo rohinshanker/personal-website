@@ -1176,6 +1176,16 @@
       });
     }
   };
+  const openFocusReturnDialog = (appId, fallbackTarget) => {
+    const win = getAppWindow(appId);
+    if (!win) return;
+    const focusTarget =
+      document.activeElement !== document.body ? document.activeElement : fallbackTarget;
+    comingSoonFocusReturns.set(win, focusTarget);
+    setWindowOpen(appId, true);
+    win.querySelector(DIALOG_INITIAL_FOCUS_SELECTOR)?.focus({ preventScroll: true });
+  };
+
   const holdLaunch = (button, launchAppId, win) => {
     if (!button.classList.contains("desktop-icon") || !isClosed(win)) return false;
     let pending = true;
@@ -1448,6 +1458,7 @@
     bringWindowToFront,
     ADMIN_CONTROLS_APP_ID,
     ADMIN_CONTROLS_STAND_IN_APP_ID,
+    openFocusReturnDialog,
     DIALOG_INITIAL_FOCUS_SELECTOR,
     activateVisibleContent,
     applyWindowDialogSemantics,

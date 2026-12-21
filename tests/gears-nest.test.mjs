@@ -901,7 +901,7 @@ test("soot sprites event is probability-gated GPU alert with animated swarm", as
   assert.match(cursorLoadingWatcher, /isLoading:\s*hasCustomCursorLoadingIndicator/);
   assert.doesNotMatch(cursorLoadingWatcher, /pointermove|mousemove|createElement/);
   assert.match(cursorModeSource, /is-custom-cursor-loading-frame-/);
-  assert.match(cursorModeSource, /prefers-reduced-motion:\s*reduce/);
+  assert.match(cursorModeSource, /RohinMotionPreference\.query/);
   assert.match(
     cursorStyles,
     /--cursor-working:\s*url\("\.\.\/\.\.\/assets\/cursor-assets\/jeelh-cursor-light\/working-in-background-frames\/working-in-background-light-1\.png"\)\s*2 1,[\s\S]*?working-in-background-light-1\.cur"\),[\s\S]*?progress;/,
@@ -971,7 +971,7 @@ test("soot sprites event is probability-gated GPU alert with animated swarm", as
   assert.doesNotMatch(eventStyles, /\.soot-puff--large \{/);
   assert.match(
     eventStyles,
-    /@media \(prefers-reduced-motion: reduce\) \{\s*\.soot-sprite-body \{\s*animation: none;/,
+    /:where\(\[data-reduce-motion="yes"\]\)\s*\.soot-sprite-body \{\s*animation: none;/,
   );
   assert.match(eventSources, /const SOOT_SWARM_SPRITE_BATCH = 2;/);
   assert.match(eventSources, /const SOOT_SWARM_EFFECT_BATCH = 5;/);

@@ -88,6 +88,7 @@ const setupPage = async (page, viewport) => {
   await page.addInitScript(() => {
     Math.random = () => 0.999999;
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
   });
   await installRelicRecoveryTestBridge(page);
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });

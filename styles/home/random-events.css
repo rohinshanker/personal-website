@@ -56,13 +56,11 @@
   object-fit: contain;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .debug-system-alert-window.is-opening,
-  .debug-system-alert-window.is-closing,
-  .neko-stream-alert-window.is-opening,
-  .neko-stream-alert-window.is-closing {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"]) .debug-system-alert-window.is-opening,
+:where([data-reduce-motion="yes"]) .debug-system-alert-window.is-closing,
+:where([data-reduce-motion="yes"]) .neko-stream-alert-window.is-opening,
+:where([data-reduce-motion="yes"]) .neko-stream-alert-window.is-closing {
+  animation: none;
 }
 
 .random-alert-remember {
@@ -2756,18 +2754,16 @@ button.gears-nest-enemy:not(:disabled) {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gears-nest-window.is-firing .gears-nest-battlefield,
-  .gears-nest-window.is-firing .gears-nest-enemy.is-targeted,
-  .gears-nest-enemy img,
-  .gears-nest-enemy.is-firing::after,
-  .gears-nest-player.is-firing img,
-  .gears-nest-player.is-firing::before,
-  .gears-nest-projectile-body,
-  .gears-nest-hazard,
-  .gears-nest-reload-cursor {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"]) .gears-nest-window.is-firing .gears-nest-battlefield,
+:where([data-reduce-motion="yes"]) .gears-nest-window.is-firing .gears-nest-enemy.is-targeted,
+:where([data-reduce-motion="yes"]) .gears-nest-enemy img,
+:where([data-reduce-motion="yes"]) .gears-nest-enemy.is-firing::after,
+:where([data-reduce-motion="yes"]) .gears-nest-player.is-firing img,
+:where([data-reduce-motion="yes"]) .gears-nest-player.is-firing::before,
+:where([data-reduce-motion="yes"]) .gears-nest-projectile-body,
+:where([data-reduce-motion="yes"]) .gears-nest-hazard,
+:where([data-reduce-motion="yes"]) .gears-nest-reload-cursor {
+  animation: none;
 }
 
 .instrumentality-window,
@@ -3628,10 +3624,8 @@ html.is-wall-breach-shaking body {
   mix-blend-mode: multiply;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .soot-sprite-body {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"]) .soot-sprite-body {
+  animation: none;
 }
 
 @keyframes soot-sprite-stare {
@@ -4123,10 +4117,8 @@ html.is-wall-breach-shaking body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lancer-battle-window.is-striking {
-    animation: none;
-  }
+:where([data-reduce-motion="yes"]) .lancer-battle-window.is-striking {
+  animation: none;
 }
 
 .brand-burns-window {

@@ -33,6 +33,7 @@ const preparePage = async (page) => {
   await installLancerBattleBridge(page);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     Math.random = () => 0.999999;
   });

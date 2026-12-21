@@ -202,6 +202,7 @@ const preparePage = async (page, viewport = viewports[2], { reducedMotion = "red
     ({ profileKey, savedProfile }) => {
       Math.random = () => 0.999999;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
     },

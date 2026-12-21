@@ -511,6 +511,7 @@ export const openDeterministicRoute = async (page, path, viewport) => {
   await page.setViewportSize(viewport);
   await page.addInitScript((draw) => {
     localStorage.clear();
+    localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
     sessionStorage.clear();
     // Weighted random events all draw below this value, so none fire.
     Math.random = () => draw;

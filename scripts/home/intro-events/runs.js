@@ -124,9 +124,8 @@
   -webkit-font-smoothing: none;
   text-shadow: 3px 3px 0 #000080, 0 0 28px rgba(255, 200, 120, 0.55);
 }
-@media (prefers-reduced-motion: reduce) {
-  .intro-runs-gem.is-resting img { animation: none; }
-}`;
+:where([data-reduce-motion="yes"]) .intro-runs-gem.is-resting img { animation: none; }
+`;
 
   // --- Shared -----------------------------------------------------------------
 

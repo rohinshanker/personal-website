@@ -982,12 +982,10 @@ body.is-admin-privacy-mode .admin-privacy-fixture {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .admin-countdown-overlay,
-  .admin-cue-overlay,
-  .admin-seed-badge {
-    animation-duration: 1ms;
-    animation-iteration-count: 1;
-    transition-duration: 1ms;
-  }
+:where([data-reduce-motion="yes"]) .admin-countdown-overlay,
+:where([data-reduce-motion="yes"]) .admin-cue-overlay,
+:where([data-reduce-motion="yes"]) .admin-seed-badge {
+  animation-duration: 1ms;
+  animation-iteration-count: 1;
+  transition-duration: 1ms;
 }

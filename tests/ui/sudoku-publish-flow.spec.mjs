@@ -475,6 +475,7 @@ const bootHome = async (page, viewport, scenario, { afterRoutes } = {}) => {
       Math.random = () => 0.999999;
       if (sessionStorage.getItem(initializationKey) === "1") return;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       sessionStorage.setItem(initializationKey, "1");
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
@@ -834,6 +835,7 @@ const prepareRestorableSudokuPause = async (page, scenario, viewport = viewports
       Math.random = () => 0.999999;
       if (sessionStorage.getItem(initializationKey) === "1") return;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       sessionStorage.setItem(initializationKey, "1");
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
@@ -1026,6 +1028,7 @@ test("one restored puzzle open in two tabs publishes once", async ({ context }) 
       if (location.origin === "null") return;
       if (localStorage.getItem(marker) === "1") return;
       localStorage.clear();
+      localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
       sessionStorage.clear();
       localStorage.setItem(marker, "1");
       localStorage.setItem(profileKey, JSON.stringify(savedProfile));
