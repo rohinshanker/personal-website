@@ -17,11 +17,17 @@ export { expect };
  *
  * It owns the hermetic boundary so no spec has to rebuild it: the browser
  * context can reach nothing but the configured test server, Game Stats is
- * offline, production forced-Start events are isolated, natural events are paused
- * unless a spec opts in with `test.use({ naturalRandomEvents: true })`, and
- * the Sudoku generator worker draws the same number every run. Each local mock answers only for the
- * test server's own file, and everything is installed on the context rather
- * than the page, so a popup the page opens is held to the same rules.
+ * offline, production forced-Start events are isolated, natural events are
+ * paused unless a spec opts in with `test.use({ naturalRandomEvents: true })`,
+ * and the Sudoku generator worker draws the same number every run. Each local
+ * mock answers only for the test server's own file, and everything is
+ * installed on the context rather than the page, so a popup the page opens is
+ * held to the same rules.
+ *
+ * The pause also stops forced and debug events that arrive through a trigger,
+ * and it makes any assertion that no event appeared pass by itself. A test
+ * that asserts the scheduler stayed quiet for a reason of the site's own (a
+ * gameplay lock, a cooldown, a reset reload, an Admin suppression) must opt in.
  *
  * It also enforces the result: the context is watched from before any page
  * navigates, and the test fails afterwards if any page in it — a popup's first

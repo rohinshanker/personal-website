@@ -321,98 +321,103 @@ test("authorized restore resumes after prerender activation without opening Admi
   await expect(page.locator("body")).toHaveClass(/is-admin-vfx-off/);
 });
 
-test("reset reload suppression survives failed Admin restore and expired access", async ({
-  diagnostics,
-  page,
-}) => {
-  let adminStyleAttempts = 0;
-  await page.route("**/styles/home/admin-controls.css?*", async (route) => {
-    adminStyleAttempts += 1;
-    await route.abort("failed");
-  });
-  await page.addInitScript(() => {
-    Math.random = () => 0;
-  });
-  await page.clock.install();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/home.html", { waitUntil: "domcontentloaded" });
+test.describe("event scheduler enabled", () => {
+  // The no-event assertions here must be able to fail, so the scheduler runs.
+  test.use({ naturalRandomEvents: true });
 
-  await page.evaluate(
-    ({ proof, proofKey }) => {
-      localStorage.setItem(
-        "personalSiteAdminControlsV1",
-        JSON.stringify({
-          version: 1,
-          audio: false,
-        }),
-      );
-      sessionStorage.setItem(
-        proofKey,
-        JSON.stringify({
-          proof,
-          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-        }),
-      );
-      sessionStorage.setItem("personalSiteAdminControlsResetPendingV1", "1");
-    },
-    { proof, proofKey },
-  );
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect.poll(() => adminStyleAttempts).toBe(1);
-  await page.waitForLoadState("load");
-  await page.clock.fastForward(450);
-  expect(
-    await page.evaluate(() => ({
-      controller: typeof window.rohinAdminControlsController?.getState === "function",
-      marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
-      resetReload: window.homeWindows.wasAdminControlsResetReload(),
-      visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
-        (element) => getComputedStyle(element).display !== "none",
-      ).length,
-    })),
-  ).toEqual({
-    controller: false,
-    marker: null,
-    resetReload: true,
-    visibleEvents: 0,
-  });
-  consumeDiagnostics(diagnostics, {
-    consoleErrors: ["Failed to load resource: net::ERR_FAILED"],
-    requestFailures: [/styles\/home\/admin-controls\.css.*\(net::ERR_FAILED\)/],
-  });
+  test("reset reload suppression survives failed Admin restore and expired access", async ({
+    diagnostics,
+    page,
+  }) => {
+    let adminStyleAttempts = 0;
+    await page.route("**/styles/home/admin-controls.css?*", async (route) => {
+      adminStyleAttempts += 1;
+      await route.abort("failed");
+    });
+    await page.addInitScript(() => {
+      Math.random = () => 0;
+    });
+    await page.clock.install();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/home.html", { waitUntil: "domcontentloaded" });
 
-  await page.evaluate(
-    ({ proof, proofKey }) => {
-      localStorage.removeItem("personalSiteAdminControlsV1");
-      sessionStorage.setItem(
-        proofKey,
-        JSON.stringify({
-          proof,
-          expiresAt: new Date(Date.now() - 1000).toISOString(),
-        }),
-      );
-      sessionStorage.setItem("personalSiteAdminControlsResetPendingV1", "1");
-    },
-    { proof, proofKey },
-  );
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("load");
-  await page.clock.fastForward(450);
-  expect(adminStyleAttempts).toBe(1);
-  expect(
-    await page.evaluate(() => ({
-      controller: typeof window.rohinAdminControlsController?.getState === "function",
-      marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
-      resetReload: window.homeWindows.wasAdminControlsResetReload(),
-      visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
-        (element) => getComputedStyle(element).display !== "none",
-      ).length,
-    })),
-  ).toEqual({
-    controller: false,
-    marker: null,
-    resetReload: true,
-    visibleEvents: 0,
+    await page.evaluate(
+      ({ proof, proofKey }) => {
+        localStorage.setItem(
+          "personalSiteAdminControlsV1",
+          JSON.stringify({
+            version: 1,
+            audio: false,
+          }),
+        );
+        sessionStorage.setItem(
+          proofKey,
+          JSON.stringify({
+            proof,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          }),
+        );
+        sessionStorage.setItem("personalSiteAdminControlsResetPendingV1", "1");
+      },
+      { proof, proofKey },
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect.poll(() => adminStyleAttempts).toBe(1);
+    await page.waitForLoadState("load");
+    await page.clock.fastForward(450);
+    expect(
+      await page.evaluate(() => ({
+        controller: typeof window.rohinAdminControlsController?.getState === "function",
+        marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
+        resetReload: window.homeWindows.wasAdminControlsResetReload(),
+        visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
+          (element) => getComputedStyle(element).display !== "none",
+        ).length,
+      })),
+    ).toEqual({
+      controller: false,
+      marker: null,
+      resetReload: true,
+      visibleEvents: 0,
+    });
+    consumeDiagnostics(diagnostics, {
+      consoleErrors: ["Failed to load resource: net::ERR_FAILED"],
+      requestFailures: [/styles\/home\/admin-controls\.css.*\(net::ERR_FAILED\)/],
+    });
+
+    await page.evaluate(
+      ({ proof, proofKey }) => {
+        localStorage.removeItem("personalSiteAdminControlsV1");
+        sessionStorage.setItem(
+          proofKey,
+          JSON.stringify({
+            proof,
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+          }),
+        );
+        sessionStorage.setItem("personalSiteAdminControlsResetPendingV1", "1");
+      },
+      { proof, proofKey },
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForLoadState("load");
+    await page.clock.fastForward(450);
+    expect(adminStyleAttempts).toBe(1);
+    expect(
+      await page.evaluate(() => ({
+        controller: typeof window.rohinAdminControlsController?.getState === "function",
+        marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
+        resetReload: window.homeWindows.wasAdminControlsResetReload(),
+        visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
+          (element) => getComputedStyle(element).display !== "none",
+        ).length,
+      })),
+    ).toEqual({
+      controller: false,
+      marker: null,
+      resetReload: true,
+      visibleEvents: 0,
+    });
   });
 });
 

@@ -177,108 +177,115 @@ const closeManagedWindow = async (win, button) => {
   await expect(win).toBeHidden();
 };
 
-test("Admin launchers show only the stand-in without an active Administrator session", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const { mutatingRequests } = await preparePage(page, { administratorAccess: "none" });
-  await page.locator("#about-window").evaluate((element) => {
-    element.classList.remove("is-opening", "is-closing");
-    element.classList.add("is-hidden");
-    element.setAttribute("aria-hidden", "true");
-  });
+test.describe("event scheduler enabled", () => {
+  // The no-event assertions here must be able to fail, so the scheduler runs.
+  test.use({ naturalRandomEvents: true });
 
-  const fullAdmin = page.locator("#admin-controls-window");
-  const standIn = page.locator("#admin-controls-stand-in-window");
-  const standInIcon = standIn.locator('img[src="assets/app-icons/ico/program_manager.ico"]');
-  const ok = page.locator("#admin-controls-stand-in-ok");
-  const launchers = {
-    desktop: page.locator('.desktop-icon[data-app="admin-controls"]'),
-    dock: page.locator('.taskbar-icon[data-app="admin-controls"]'),
-  };
-
-  for (const [index, viewport] of viewports.entries()) {
-    await test.step(viewport.name, async () => {
-      await page.setViewportSize(viewport);
-      const launcher = index % 2 === 0 ? launchers.desktop : launchers.dock;
-      await launcher.scrollIntoViewIfNeeded();
-      await launcher.focus();
-      await launcher.press(index % 2 === 0 ? "Enter" : "Space");
-
-      await expect(standIn).toBeVisible();
-      await finishWindowAnimation(standIn, "retro-window-open");
-      await expect(standIn).toHaveAttribute("role", "alertdialog");
-      await expect(standIn).toHaveAccessibleName("Admin Controls");
-      await expect(standIn).toHaveAccessibleDescription("nothing to see here...");
-      await expect(fullAdmin).toBeHidden();
-      await expect(fullAdmin).toHaveAttribute("aria-hidden", "true");
-      await expect(page.locator("body")).not.toHaveClass(/is-admin-controls-open/);
-      await expect(ok).toBeFocused();
-      await expect(standInIcon).toBeVisible();
-      await expect(standInIcon).toHaveCSS("width", "48px");
-      await expect(standInIcon).toHaveCSS("height", "48px");
-      expect(await standInIcon.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(
-        true,
-      );
-      await expect(standIn.locator(".random-alert-actions")).toHaveCSS(
-        "justify-content",
-        "flex-end",
-      );
-
-      const metrics = await standIn.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        const icon = element.querySelector("img").getBoundingClientRect();
-        const action = element.querySelector("#admin-controls-stand-in-ok").getBoundingClientRect();
-        const taskbarTop = document.querySelector(".taskbar").getBoundingClientRect().top;
-        return {
-          actionBottom: action.bottom,
-          actionRight: action.right,
-          bottom: rect.bottom,
-          documentOverflow: document.documentElement.scrollWidth > window.innerWidth,
-          iconHeight: icon.height,
-          iconWidth: icon.width,
-          left: rect.left,
-          right: rect.right,
-          taskbarTop,
-          top: rect.top,
-          viewportWidth: window.innerWidth,
-        };
-      });
-      expect(metrics.left).toBeGreaterThanOrEqual(0);
-      expect(metrics.top).toBeGreaterThanOrEqual(0);
-      expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth + 0.6);
-      expect(metrics.bottom).toBeLessThanOrEqual(metrics.taskbarTop + 0.6);
-      expect(metrics.actionRight).toBeLessThanOrEqual(metrics.right);
-      expect(metrics.actionBottom).toBeLessThanOrEqual(metrics.bottom);
-      expect(metrics.iconWidth).toBeGreaterThanOrEqual(46);
-      expect(metrics.iconWidth).toBeLessThanOrEqual(51);
-      expect(metrics.iconHeight).toBeGreaterThanOrEqual(46);
-      expect(metrics.iconHeight).toBeLessThanOrEqual(51);
-      expect(metrics.documentOverflow).toBe(false);
-      await expect(page.locator("#debug-system-alert-window")).toBeHidden();
-      await expect(page.locator("#neko-stream-alert-window")).toBeHidden();
-
-      if (index % 2 === 0) {
-        await ok.click();
-      } else {
-        await page.keyboard.press("Escape");
-      }
-      await expect(standIn).toHaveAttribute("aria-hidden", "true");
-      await finishWindowAnimation(standIn, "retro-window-close");
-      await expect(standIn).toBeHidden();
-      await expect(launcher).toBeFocused();
+  test("Admin launchers show only the stand-in without an active Administrator session", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { mutatingRequests } = await preparePage(page, { administratorAccess: "none" });
+    await page.locator("#about-window").evaluate((element) => {
+      element.classList.remove("is-opening", "is-closing");
+      element.classList.add("is-hidden");
+      element.setAttribute("aria-hidden", "true");
     });
-  }
 
-  expect(mutatingRequests).toEqual([]);
-  expect(
-    await page.evaluate(() =>
-      performance
-        .getEntriesByType("resource")
-        .map((entry) => new URL(entry.name).pathname)
-        .filter((path) => path.includes("admin-controls") || path.includes("admin/orchestrator")),
-    ),
-  ).toEqual([]);
+    const fullAdmin = page.locator("#admin-controls-window");
+    const standIn = page.locator("#admin-controls-stand-in-window");
+    const standInIcon = standIn.locator('img[src="assets/app-icons/ico/program_manager.ico"]');
+    const ok = page.locator("#admin-controls-stand-in-ok");
+    const launchers = {
+      desktop: page.locator('.desktop-icon[data-app="admin-controls"]'),
+      dock: page.locator('.taskbar-icon[data-app="admin-controls"]'),
+    };
+
+    for (const [index, viewport] of viewports.entries()) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize(viewport);
+        const launcher = index % 2 === 0 ? launchers.desktop : launchers.dock;
+        await launcher.scrollIntoViewIfNeeded();
+        await launcher.focus();
+        await launcher.press(index % 2 === 0 ? "Enter" : "Space");
+
+        await expect(standIn).toBeVisible();
+        await finishWindowAnimation(standIn, "retro-window-open");
+        await expect(standIn).toHaveAttribute("role", "alertdialog");
+        await expect(standIn).toHaveAccessibleName("Admin Controls");
+        await expect(standIn).toHaveAccessibleDescription("nothing to see here...");
+        await expect(fullAdmin).toBeHidden();
+        await expect(fullAdmin).toHaveAttribute("aria-hidden", "true");
+        await expect(page.locator("body")).not.toHaveClass(/is-admin-controls-open/);
+        await expect(ok).toBeFocused();
+        await expect(standInIcon).toBeVisible();
+        await expect(standInIcon).toHaveCSS("width", "48px");
+        await expect(standInIcon).toHaveCSS("height", "48px");
+        expect(
+          await standInIcon.evaluate((image) => image.complete && image.naturalWidth > 0),
+        ).toBe(true);
+        await expect(standIn.locator(".random-alert-actions")).toHaveCSS(
+          "justify-content",
+          "flex-end",
+        );
+
+        const metrics = await standIn.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          const icon = element.querySelector("img").getBoundingClientRect();
+          const action = element
+            .querySelector("#admin-controls-stand-in-ok")
+            .getBoundingClientRect();
+          const taskbarTop = document.querySelector(".taskbar").getBoundingClientRect().top;
+          return {
+            actionBottom: action.bottom,
+            actionRight: action.right,
+            bottom: rect.bottom,
+            documentOverflow: document.documentElement.scrollWidth > window.innerWidth,
+            iconHeight: icon.height,
+            iconWidth: icon.width,
+            left: rect.left,
+            right: rect.right,
+            taskbarTop,
+            top: rect.top,
+            viewportWidth: window.innerWidth,
+          };
+        });
+        expect(metrics.left).toBeGreaterThanOrEqual(0);
+        expect(metrics.top).toBeGreaterThanOrEqual(0);
+        expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth + 0.6);
+        expect(metrics.bottom).toBeLessThanOrEqual(metrics.taskbarTop + 0.6);
+        expect(metrics.actionRight).toBeLessThanOrEqual(metrics.right);
+        expect(metrics.actionBottom).toBeLessThanOrEqual(metrics.bottom);
+        expect(metrics.iconWidth).toBeGreaterThanOrEqual(46);
+        expect(metrics.iconWidth).toBeLessThanOrEqual(51);
+        expect(metrics.iconHeight).toBeGreaterThanOrEqual(46);
+        expect(metrics.iconHeight).toBeLessThanOrEqual(51);
+        expect(metrics.documentOverflow).toBe(false);
+        await expect(page.locator("#debug-system-alert-window")).toBeHidden();
+        await expect(page.locator("#neko-stream-alert-window")).toBeHidden();
+
+        if (index % 2 === 0) {
+          await ok.click();
+        } else {
+          await page.keyboard.press("Escape");
+        }
+        await expect(standIn).toHaveAttribute("aria-hidden", "true");
+        await finishWindowAnimation(standIn, "retro-window-close");
+        await expect(standIn).toBeHidden();
+        await expect(launcher).toBeFocused();
+      });
+    }
+
+    expect(mutatingRequests).toEqual([]);
+    expect(
+      await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .map((entry) => new URL(entry.name).pathname)
+          .filter((path) => path.includes("admin-controls") || path.includes("admin/orchestrator")),
+      ),
+    ).toEqual([]);
+  });
 });
 
 test("an expired Administrator proof is purged and cannot expose Admin Controls", async ({
@@ -586,305 +593,315 @@ test("Admin Controls stays contained, scrollable, and keyboard accessible", asyn
   expect(mutatingRequests).toEqual([]);
 });
 
-test("direct events and fixed seeded controls run locally without duplicate natural events", async ({
-  page,
-}) => {
-  const { mutatingRequests } = await preparePage(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  expect(
-    await page.locator("#admin-event-preview").evaluate((preview) => preview.shadowRoot === null),
-  ).toBe(true);
-  await openAdmin(page);
+test.describe("event scheduler enabled", () => {
+  // The no-event assertions here must be able to fail, so the scheduler runs.
+  test.use({ naturalRandomEvents: true });
 
-  await selectAdminTab(page, "events");
-  const eventList = page.locator("#admin-event-list");
-  const eventPreview = page.locator("#admin-event-preview");
-  await expect(eventPreview).toHaveRole("img");
-  const withoutWindowPreview = await page.evaluate(() =>
-    window.rohinAdminOrchestrator
-      .listEvents()
-      .filter(
-        (event) => !(window.rohinAdminOrchestrator.createEventPreview(event.id) instanceof Element),
-      )
-      .map((event) => event.id),
-  );
-  // Whole-page events and the desktop intro scenes have a trigger, without a window preview.
-  const introScenes = withoutWindowPreview.filter((id) => id.startsWith("intro-c"));
-  expect(introScenes).toHaveLength(28);
-  expect(withoutWindowPreview.filter((id) => !introScenes.includes(id))).toEqual([
-    "earthquake",
-    "onett-car",
-  ]);
-  for (const eventId of ["intro-c08-pawprints", "earthquake"]) {
-    await eventList.selectOption(eventId);
-    await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
-      "This event does not have a window preview.",
+  test("direct events and fixed seeded controls run locally without duplicate natural events", async ({
+    page,
+  }) => {
+    const { mutatingRequests } = await preparePage(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect(
+      await page.locator("#admin-event-preview").evaluate((preview) => preview.shadowRoot === null),
+    ).toBe(true);
+    await openAdmin(page);
+
+    await selectAdminTab(page, "events");
+    const eventList = page.locator("#admin-event-list");
+    const eventPreview = page.locator("#admin-event-preview");
+    await expect(eventPreview).toHaveRole("img");
+    const withoutWindowPreview = await page.evaluate(() =>
+      window.rohinAdminOrchestrator
+        .listEvents()
+        .filter(
+          (event) =>
+            !(window.rohinAdminOrchestrator.createEventPreview(event.id) instanceof Element),
+        )
+        .map((event) => event.id),
     );
-  }
-  const eventLabels = await eventList.locator("option").allTextContents();
-  expect(eventLabels[0]).toBe("Random");
-  await expect(eventList.locator('option[value="__random__"]')).toHaveCount(1);
-  const bulkSystemAlertCounts = await page.evaluate(
-    (eventIds) =>
-      Object.fromEntries(
-        eventIds.map((eventId) => [
-          eventId,
-          window.rohinAdminOrchestrator
-            .listEvents()
-            .filter((eventDefinition) => eventDefinition.id === eventId).length,
-        ]),
-      ),
-    bulkSystemAlertEventIds,
-  );
-  expect(bulkSystemAlertCounts).toEqual(
-    Object.fromEntries(bulkSystemAlertEventIds.map((eventId) => [eventId, 1])),
-  );
-  for (const eventId of bulkSystemAlertEventIds) {
-    await expect(eventList.locator(`option[value="${eventId}"]`)).toHaveCount(1);
-  }
-  const annoyingLabels = eventLabels.filter((label) => label.startsWith("Annoying "));
-  expect(annoyingLabels).toEqual([
-    "Annoying Dodging Popup Alert",
-    "Annoying System Alert",
-    "Annoying Vanishing Popup Alert",
-  ]);
-  expect(eventLabels.indexOf(annoyingLabels.at(-1)) - eventLabels.indexOf(annoyingLabels[0])).toBe(
-    2,
-  );
+    // Whole-page events and the desktop intro scenes have a trigger, without a window preview.
+    const introScenes = withoutWindowPreview.filter((id) => id.startsWith("intro-c"));
+    expect(introScenes).toHaveLength(28);
+    expect(withoutWindowPreview.filter((id) => !introScenes.includes(id))).toEqual([
+      "earthquake",
+      "onett-car",
+    ]);
+    for (const eventId of ["intro-c08-pawprints", "earthquake"]) {
+      await eventList.selectOption(eventId);
+      await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
+        "This event does not have a window preview.",
+      );
+    }
+    const eventLabels = await eventList.locator("option").allTextContents();
+    expect(eventLabels[0]).toBe("Random");
+    await expect(eventList.locator('option[value="__random__"]')).toHaveCount(1);
+    const bulkSystemAlertCounts = await page.evaluate(
+      (eventIds) =>
+        Object.fromEntries(
+          eventIds.map((eventId) => [
+            eventId,
+            window.rohinAdminOrchestrator
+              .listEvents()
+              .filter((eventDefinition) => eventDefinition.id === eventId).length,
+          ]),
+        ),
+      bulkSystemAlertEventIds,
+    );
+    expect(bulkSystemAlertCounts).toEqual(
+      Object.fromEntries(bulkSystemAlertEventIds.map((eventId) => [eventId, 1])),
+    );
+    for (const eventId of bulkSystemAlertEventIds) {
+      await expect(eventList.locator(`option[value="${eventId}"]`)).toHaveCount(1);
+    }
+    const annoyingLabels = eventLabels.filter((label) => label.startsWith("Annoying "));
+    expect(annoyingLabels).toEqual([
+      "Annoying Dodging Popup Alert",
+      "Annoying System Alert",
+      "Annoying Vanishing Popup Alert",
+    ]);
+    expect(
+      eventLabels.indexOf(annoyingLabels.at(-1)) - eventLabels.indexOf(annoyingLabels[0]),
+    ).toBe(2);
 
-  await eventList.selectOption("__random__");
-  await expect(eventPreview).toHaveAttribute("aria-label", "First window preview: Random");
-  await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
-    "An eligible event is chosen when Random is triggered.",
-  );
-  await page.locator("#admin-add-cue").click();
-  await selectAdminTab(page, "capture");
-  await expect(page.locator("#admin-shot-list")).toContainText("Random");
-  await selectAdminTab(page, "events");
+    await eventList.selectOption("__random__");
+    await expect(eventPreview).toHaveAttribute("aria-label", "First window preview: Random");
+    await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
+      "An eligible event is chosen when Random is triggered.",
+    );
+    await page.locator("#admin-add-cue").click();
+    await selectAdminTab(page, "capture");
+    await expect(page.locator("#admin-shot-list")).toContainText("Random");
+    await selectAdminTab(page, "events");
 
-  await eventList.selectOption("dodging-popup-alert");
-  await expect(eventPreview).toHaveAttribute(
-    "aria-label",
-    "First window preview: Annoying Dodging Popup Alert",
-  );
-  await expect(
-    eventPreview.locator('[data-admin-event-preview-window="dodging-popup-alert"]'),
-  ).toBeVisible();
-  await expect(eventPreview.locator("#dodging-popup-window")).toContainText(
-    "Is this popup annoying?",
-  );
-  await expect(eventPreview.locator("#dodging-popup-window")).toHaveAttribute("inert", "");
-  await expect(eventPreview.locator("#dodging-popup-window")).toHaveAttribute(
-    "aria-hidden",
-    "true",
-  );
-  await expect(eventPreview.locator(".admin-event-preview-stage")).toHaveAttribute(
-    "aria-hidden",
-    "true",
-  );
-  await expect(eventPreview.getByRole("button")).toHaveCount(0);
-  expect(await eventPreview.ariaSnapshot()).not.toContain("button");
-  // The live window is a named dialog; its decorative copy carries none of that.
-  await expect(
-    page.locator("#dodging-popup-window:not([data-admin-event-preview-window])"),
-  ).toHaveAttribute("role", "dialog");
-  for (const attribute of ["role", "aria-labelledby", "aria-modal"]) {
-    await expect(eventPreview.locator("#dodging-popup-window")).not.toHaveAttribute(
-      attribute,
+    await eventList.selectOption("dodging-popup-alert");
+    await expect(eventPreview).toHaveAttribute(
+      "aria-label",
+      "First window preview: Annoying Dodging Popup Alert",
+    );
+    await expect(
+      eventPreview.locator('[data-admin-event-preview-window="dodging-popup-alert"]'),
+    ).toBeVisible();
+    await expect(eventPreview.locator("#dodging-popup-window")).toContainText(
+      "Is this popup annoying?",
+    );
+    await expect(eventPreview.locator("#dodging-popup-window")).toHaveAttribute("inert", "");
+    await expect(eventPreview.locator("#dodging-popup-window")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    await expect(eventPreview.locator(".admin-event-preview-stage")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    await expect(eventPreview.getByRole("button")).toHaveCount(0);
+    expect(await eventPreview.ariaSnapshot()).not.toContain("button");
+    // The live window is a named dialog; its decorative copy carries none of that.
+    await expect(
+      page.locator("#dodging-popup-window:not([data-admin-event-preview-window])"),
+    ).toHaveAttribute("role", "dialog");
+    for (const attribute of ["role", "aria-labelledby", "aria-modal"]) {
+      await expect(eventPreview.locator("#dodging-popup-window")).not.toHaveAttribute(
+        attribute,
+        /.*/,
+      );
+    }
+    await expect(eventPreview.getByRole("dialog", { includeHidden: true })).toHaveCount(0);
+
+    await eventList.selectOption("mcafee-antivirus-update");
+    await expect(eventPreview.locator("#mcafee-prompt-window")).toBeVisible();
+    await expect(eventPreview.locator("#mcafee-download-window")).toHaveCount(0);
+
+    await eventList.selectOption("debug-system-alert-seneca-announcement");
+    await expect(eventPreview.locator("#debug-system-alert-title")).toHaveText(
+      "System Announcement",
+    );
+    await expect(eventPreview.locator("#debug-system-alert-window")).not.toHaveAttribute(
+      "role",
       /.*/,
     );
-  }
-  await expect(eventPreview.getByRole("dialog", { includeHidden: true })).toHaveCount(0);
+    await expect(eventPreview.locator("#debug-system-alert-window")).not.toHaveAttribute(
+      "aria-labelledby",
+      /.*/,
+    );
+    await expect(eventPreview.locator("#debug-system-alert-message")).toContainText(
+      "someone else could be handed your days",
+    );
 
-  await eventList.selectOption("mcafee-antivirus-update");
-  await expect(eventPreview.locator("#mcafee-prompt-window")).toBeVisible();
-  await expect(eventPreview.locator("#mcafee-download-window")).toHaveCount(0);
+    await eventList.selectOption("debug-system-alert-power-cycle-reminder");
+    const systemAlertPreviewActions = eventPreview.locator("#debug-system-alert-actions");
+    await expect(systemAlertPreviewActions).toHaveAttribute("data-button-alignment", "right");
+    await expect(systemAlertPreviewActions).toHaveCSS("justify-content", "flex-end");
+    const systemAlertPreviewOk = systemAlertPreviewActions.locator(
+      '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
+    );
+    await expect(systemAlertPreviewOk).toHaveCount(1);
+    await expect(systemAlertPreviewOk).toHaveText("OK");
+    const systemAlertPreviewAlignment = {
+      actionsRight: await systemAlertPreviewActions.evaluate(
+        (actions) => actions.getBoundingClientRect().right,
+      ),
+      okRight: await systemAlertPreviewOk.evaluate((ok) => ok.getBoundingClientRect().right),
+    };
+    expect(
+      Math.abs(systemAlertPreviewAlignment.okRight - systemAlertPreviewAlignment.actionsRight),
+    ).toBeLessThan(1);
 
-  await eventList.selectOption("debug-system-alert-seneca-announcement");
-  await expect(eventPreview.locator("#debug-system-alert-title")).toHaveText("System Announcement");
-  await expect(eventPreview.locator("#debug-system-alert-window")).not.toHaveAttribute(
-    "role",
-    /.*/,
-  );
-  await expect(eventPreview.locator("#debug-system-alert-window")).not.toHaveAttribute(
-    "aria-labelledby",
-    /.*/,
-  );
-  await expect(eventPreview.locator("#debug-system-alert-message")).toContainText(
-    "someone else could be handed your days",
-  );
+    await eventList.selectOption("feliz-jueves");
+    await expect(eventPreview.locator("#feliz-jueves-window")).toBeVisible();
 
-  await eventList.selectOption("debug-system-alert-power-cycle-reminder");
-  const systemAlertPreviewActions = eventPreview.locator("#debug-system-alert-actions");
-  await expect(systemAlertPreviewActions).toHaveAttribute("data-button-alignment", "right");
-  await expect(systemAlertPreviewActions).toHaveCSS("justify-content", "flex-end");
-  const systemAlertPreviewOk = systemAlertPreviewActions.locator(
-    '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
-  );
-  await expect(systemAlertPreviewOk).toHaveCount(1);
-  await expect(systemAlertPreviewOk).toHaveText("OK");
-  const systemAlertPreviewAlignment = {
-    actionsRight: await systemAlertPreviewActions.evaluate(
-      (actions) => actions.getBoundingClientRect().right,
-    ),
-    okRight: await systemAlertPreviewOk.evaluate((ok) => ok.getBoundingClientRect().right),
-  };
-  expect(
-    Math.abs(systemAlertPreviewAlignment.okRight - systemAlertPreviewAlignment.actionsRight),
-  ).toBeLessThan(1);
+    await page.locator("#admin-event-search").fill("vanishing popup");
+    await expect(eventList).toHaveValue("vanishing-popup-alert");
+    await expect(eventPreview.locator("#vanishing-popup-window")).toBeVisible();
+    await page.locator("#admin-event-search").fill("no matching event exists");
+    await expect(eventList.locator("option")).toHaveCount(0);
+    await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
+      "Choose an event to preview its first window.",
+    );
+    await expect(page.locator("#admin-trigger-now")).toBeDisabled();
+    await expect(page.locator("#admin-add-cue")).toBeDisabled();
+    await page.locator("#admin-event-search").fill("");
 
-  await eventList.selectOption("feliz-jueves");
-  await expect(eventPreview.locator("#feliz-jueves-window")).toBeVisible();
+    await expect(eventList.locator('option[value="behelit-found"]')).toHaveCount(1);
+    const senecaOption = eventList.locator(
+      'option[value="debug-system-alert-seneca-announcement"]',
+    );
+    await expect(senecaOption).toHaveCount(1);
+    await expect(senecaOption).toHaveText("System Announcement — Seneca");
 
-  await page.locator("#admin-event-search").fill("vanishing popup");
-  await expect(eventList).toHaveValue("vanishing-popup-alert");
-  await expect(eventPreview.locator("#vanishing-popup-window")).toBeVisible();
-  await page.locator("#admin-event-search").fill("no matching event exists");
-  await expect(eventList.locator("option")).toHaveCount(0);
-  await expect(eventPreview.locator(".admin-event-preview-empty")).toHaveText(
-    "Choose an event to preview its first window.",
-  );
-  await expect(page.locator("#admin-trigger-now")).toBeDisabled();
-  await expect(page.locator("#admin-add-cue")).toBeDisabled();
-  await page.locator("#admin-event-search").fill("");
+    await eventList.selectOption("debug-system-alert-substack-reminder");
+    await expect(eventPreview).toHaveAttribute(
+      "aria-label",
+      "First window preview: System Alert — Substack Reminder",
+    );
+    await expect(eventPreview.locator("#debug-system-alert-title")).toHaveText("System Alert");
+    await expect(eventPreview.locator("#debug-system-alert-message")).toHaveText(
+      "Don't forget to check out my substack!",
+    );
+    await expect(eventPreview.locator("#debug-system-alert-icon")).toHaveAttribute(
+      "src",
+      "assets/app-icons/ico/help_book_computer.ico",
+    );
+    const substackPreviewActions = eventPreview.locator("#debug-system-alert-actions");
+    await expect(substackPreviewActions).toHaveAttribute("data-button-alignment", "right");
+    const substackPreviewOk = substackPreviewActions.locator(
+      '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
+    );
+    await expect(substackPreviewOk).toHaveCount(1);
+    await expect(substackPreviewOk).toHaveText("OK");
 
-  await expect(eventList.locator('option[value="behelit-found"]')).toHaveCount(1);
-  const senecaOption = eventList.locator('option[value="debug-system-alert-seneca-announcement"]');
-  await expect(senecaOption).toHaveCount(1);
-  await expect(senecaOption).toHaveText("System Announcement — Seneca");
+    const triggerNow = page.locator("#admin-trigger-now");
+    await triggerNow.click();
+    const systemAlert = page.locator(
+      "#debug-system-alert-window:not([data-admin-event-preview-window])",
+    );
+    await expect(systemAlert).toBeVisible();
+    await expect(systemAlert).toHaveAttribute("data-alert-id", "substack-reminder");
+    await expect(systemAlert.locator("#debug-system-alert-title")).toHaveText("System Alert");
+    await expect(systemAlert.locator("#debug-system-alert-message")).toHaveText(
+      "Don't forget to check out my substack!",
+    );
+    await expect(systemAlert.locator("#debug-system-alert-icon")).toHaveAttribute(
+      "src",
+      "assets/app-icons/ico/help_book_computer.ico",
+    );
+    const substackLiveActions = systemAlert.locator("#debug-system-alert-actions");
+    await expect(substackLiveActions).toHaveAttribute("data-button-alignment", "right");
+    const substackLiveOk = substackLiveActions.locator(
+      '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
+    );
+    await expect(substackLiveOk).toHaveCount(1);
+    await expect(substackLiveOk).toHaveText("OK");
+    await expect(substackLiveOk).toBeFocused();
+    await closeManagedWindow(systemAlert, substackLiveOk);
+    await expect(triggerNow).toBeFocused();
 
-  await eventList.selectOption("debug-system-alert-substack-reminder");
-  await expect(eventPreview).toHaveAttribute(
-    "aria-label",
-    "First window preview: System Alert — Substack Reminder",
-  );
-  await expect(eventPreview.locator("#debug-system-alert-title")).toHaveText("System Alert");
-  await expect(eventPreview.locator("#debug-system-alert-message")).toHaveText(
-    "Don't forget to check out my substack!",
-  );
-  await expect(eventPreview.locator("#debug-system-alert-icon")).toHaveAttribute(
-    "src",
-    "assets/app-icons/ico/help_book_computer.ico",
-  );
-  const substackPreviewActions = eventPreview.locator("#debug-system-alert-actions");
-  await expect(substackPreviewActions).toHaveAttribute("data-button-alignment", "right");
-  const substackPreviewOk = substackPreviewActions.locator(
-    '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
-  );
-  await expect(substackPreviewOk).toHaveCount(1);
-  await expect(substackPreviewOk).toHaveText("OK");
+    await eventList.selectOption("debug-system-alert-seneca-announcement");
+    await page.locator("#admin-trigger-now").click();
+    await expect(systemAlert).toBeVisible();
+    await expect(systemAlert).toHaveAttribute("data-alert-id", "seneca-announcement");
+    await closeManagedWindow(
+      systemAlert,
+      systemAlert.locator('[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]'),
+    );
 
-  const triggerNow = page.locator("#admin-trigger-now");
-  await triggerNow.click();
-  const systemAlert = page.locator(
-    "#debug-system-alert-window:not([data-admin-event-preview-window])",
-  );
-  await expect(systemAlert).toBeVisible();
-  await expect(systemAlert).toHaveAttribute("data-alert-id", "substack-reminder");
-  await expect(systemAlert.locator("#debug-system-alert-title")).toHaveText("System Alert");
-  await expect(systemAlert.locator("#debug-system-alert-message")).toHaveText(
-    "Don't forget to check out my substack!",
-  );
-  await expect(systemAlert.locator("#debug-system-alert-icon")).toHaveAttribute(
-    "src",
-    "assets/app-icons/ico/help_book_computer.ico",
-  );
-  const substackLiveActions = systemAlert.locator("#debug-system-alert-actions");
-  await expect(substackLiveActions).toHaveAttribute("data-button-alignment", "right");
-  const substackLiveOk = substackLiveActions.locator(
-    '[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]',
-  );
-  await expect(substackLiveOk).toHaveCount(1);
-  await expect(substackLiveOk).toHaveText("OK");
-  await expect(substackLiveOk).toBeFocused();
-  await closeManagedWindow(systemAlert, substackLiveOk);
-  await expect(triggerNow).toBeFocused();
+    await eventList.selectOption("behelit-found");
+    await page.locator("#admin-trigger-now").click();
+    const behelit = page.locator("#behelit-window:not([data-admin-event-preview-window])");
+    await expect(behelit).toBeVisible();
+    await closeManagedWindow(behelit, behelit.locator("#behelit-ok"));
 
-  await eventList.selectOption("debug-system-alert-seneca-announcement");
-  await page.locator("#admin-trigger-now").click();
-  await expect(systemAlert).toBeVisible();
-  await expect(systemAlert).toHaveAttribute("data-alert-id", "seneca-announcement");
-  await closeManagedWindow(
-    systemAlert,
-    systemAlert.locator('[data-system-alert-button-id="ok"][data-system-alert-action="dismiss"]'),
-  );
+    await eventList.selectOption("neko-stream-system-alert");
+    await page.locator("#admin-trigger-now").click();
+    const nekoStreamAlert = page.locator(
+      "#neko-stream-alert-window:not([data-admin-event-preview-window])",
+    );
+    await expect(nekoStreamAlert).toBeVisible();
+    await expect(nekoStreamAlert).toHaveAccessibleDescription("Trigger /nekostream?");
+    await closeManagedWindow(nekoStreamAlert, nekoStreamAlert.locator("#neko-stream-alert-no"));
 
-  await eventList.selectOption("behelit-found");
-  await page.locator("#admin-trigger-now").click();
-  const behelit = page.locator("#behelit-window:not([data-admin-event-preview-window])");
-  await expect(behelit).toBeVisible();
-  await closeManagedWindow(behelit, behelit.locator("#behelit-ok"));
+    await selectAdminTab(page, "bindings");
+    await page.locator("#admin-binding-target").selectOption("app:video-editor:taskbar");
+    await page.locator("#admin-binding-event").selectOption("behelit-found");
+    // The defaults are the former "next click only": every click, once.
+    await expect(page.locator("#admin-binding-interval")).toHaveValue("1");
+    await expect(page.locator("#admin-binding-limit")).toHaveValue("1");
+    await expect(page.locator("#admin-binding-unlimited")).not.toBeChecked();
+    await page.locator("#admin-save-binding").click();
+    await expect(page.locator("#admin-seed-count")).toHaveText("1");
+    await expect(page.locator("#admin-binding-list")).toContainText("Video Editor");
 
-  await eventList.selectOption("neko-stream-system-alert");
-  await page.locator("#admin-trigger-now").click();
-  const nekoStreamAlert = page.locator(
-    "#neko-stream-alert-window:not([data-admin-event-preview-window])",
-  );
-  await expect(nekoStreamAlert).toBeVisible();
-  await expect(nekoStreamAlert).toHaveAccessibleDescription("Trigger /nekostream?");
-  await closeManagedWindow(nekoStreamAlert, nekoStreamAlert.locator("#neko-stream-alert-no"));
+    const target = page.locator('.taskbar-icon[data-app="video-editor"]');
+    await expect(target).toHaveAttribute("data-admin-seeded", /.+/);
+    await expect(target.locator(".admin-seed-badge")).toBeVisible();
+    await closeAdmin(page);
+    await expect(target.locator(".admin-seed-badge")).toBeHidden();
 
-  await selectAdminTab(page, "bindings");
-  await page.locator("#admin-binding-target").selectOption("app:video-editor:taskbar");
-  await page.locator("#admin-binding-event").selectOption("behelit-found");
-  // The defaults are the former "next click only": every click, once.
-  await expect(page.locator("#admin-binding-interval")).toHaveValue("1");
-  await expect(page.locator("#admin-binding-limit")).toHaveValue("1");
-  await expect(page.locator("#admin-binding-unlimited")).not.toBeChecked();
-  await page.locator("#admin-save-binding").click();
-  await expect(page.locator("#admin-seed-count")).toHaveText("1");
-  await expect(page.locator("#admin-binding-list")).toContainText("Video Editor");
+    await page.evaluate(() => {
+      Math.random = () => 0;
+    });
+    await target.click();
+    const videoDialog = page.locator('[data-app-window="video-editor"]');
+    await expect(videoDialog).toBeVisible();
+    await expect(behelit).toBeVisible();
+    // The persisted fire is the observable the binding owes; waiting on it is
+    // what proves the natural-event runtime has finished reacting. The forced
+    // control-triggered popups are isolated at the source, which
+    // debug-fixture.spec.mjs proves against a running clock.
+    await expect
+      .poll(() =>
+        page.evaluate((key) => JSON.parse(localStorage.getItem(key)).bindings[0].fires, storageKey),
+      )
+      .toBe(1);
+    await expect(
+      page.locator("#neko-stream-alert-window:not([data-admin-event-preview-window])"),
+    ).toBeHidden();
+    await expect(page.locator("#debug-system-alert-window")).toBeHidden();
 
-  const target = page.locator('.taskbar-icon[data-app="video-editor"]');
-  await expect(target).toHaveAttribute("data-admin-seeded", /.+/);
-  await expect(target.locator(".admin-seed-badge")).toBeVisible();
-  await closeAdmin(page);
-  await expect(target.locator(".admin-seed-badge")).toBeHidden();
+    await closeManagedWindow(behelit, behelit.locator("#behelit-ok"));
+    await closeManagedWindow(videoDialog, videoDialog.locator("#video-editor-launch-no"));
+    await openAdmin(page);
+    await selectAdminTab(page, "bindings");
+    // A spent one-shot stays listed, greyed out, until it is re-armed or removed.
+    await expect(page.locator("#admin-seed-count")).toHaveText("1");
+    await expect(
+      page.locator('#admin-binding-list [data-admin-binding-state="spent"]'),
+    ).toContainText("every click, spent (0 of 1 left)");
+    await expect(target).toHaveAttribute("data-admin-seed-state", "spent");
 
-  await page.evaluate(() => {
-    Math.random = () => 0;
+    const storage = await page.evaluate(
+      (key) => ({
+        local: localStorage.getItem(key),
+        session: sessionStorage.getItem(key),
+      }),
+      storageKey,
+    );
+    expect(storage.local).not.toBeNull();
+    expect(() => JSON.parse(storage.local)).not.toThrow();
+    expect(storage.session).toBeNull();
+
+    expect(mutatingRequests).toEqual([]);
   });
-  await target.click();
-  const videoDialog = page.locator('[data-app-window="video-editor"]');
-  await expect(videoDialog).toBeVisible();
-  await expect(behelit).toBeVisible();
-  // The persisted fire is the observable the binding owes; waiting on it is
-  // what proves the natural-event runtime has finished reacting. The forced
-  // control-triggered popups are isolated at the source, which
-  // debug-fixture.spec.mjs proves against a running clock.
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)).bindings[0].fires, storageKey),
-    )
-    .toBe(1);
-  await expect(
-    page.locator("#neko-stream-alert-window:not([data-admin-event-preview-window])"),
-  ).toBeHidden();
-  await expect(page.locator("#debug-system-alert-window")).toBeHidden();
-
-  await closeManagedWindow(behelit, behelit.locator("#behelit-ok"));
-  await closeManagedWindow(videoDialog, videoDialog.locator("#video-editor-launch-no"));
-  await openAdmin(page);
-  await selectAdminTab(page, "bindings");
-  // A spent one-shot stays listed, greyed out, until it is re-armed or removed.
-  await expect(page.locator("#admin-seed-count")).toHaveText("1");
-  await expect(
-    page.locator('#admin-binding-list [data-admin-binding-state="spent"]'),
-  ).toContainText("every click, spent (0 of 1 left)");
-  await expect(target).toHaveAttribute("data-admin-seed-state", "spent");
-
-  const storage = await page.evaluate(
-    (key) => ({
-      local: localStorage.getItem(key),
-      session: sessionStorage.getItem(key),
-    }),
-    storageKey,
-  );
-  expect(storage.local).not.toBeNull();
-  expect(() => JSON.parse(storage.local)).not.toThrow();
-  expect(storage.session).toBeNull();
-
-  expect(mutatingRequests).toEqual([]);
 });
 
 test("event previews preserve an initialized first-window state", async ({ page }) => {

@@ -100,55 +100,62 @@ for (const viewport of [
     });
   }
 }
-test("effects, audio and page exit guards; presentation preview preserves game", async ({
-  page,
-}, info) => {
-  const app = await open(page, { width: 768, height: 1024 });
-  expect(
+test.describe("event scheduler enabled", () => {
+  // The no-event assertions here must be able to fail, so the scheduler runs.
+  test.use({ naturalRandomEvents: true });
+
+  test("effects, audio and page exit guards; presentation preview preserves game", async ({
+    page,
+  }, info) => {
+    const app = await open(page, { width: 768, height: 1024 });
+    expect(
+      await page.evaluate(() => {
+        window.homeEventRuntime.suppressAdminNaturalTriggersForCurrentTask();
+        const random = Math.random;
+        Math.random = () => 0;
+        const exploded = window.homeMinesweeperExplosion.tryLoss();
+        Math.random = random;
+        return exploded;
+      }),
+    ).toBe(false);
+    const sound = page.locator("audio[data-minesweeper-explosion-sound]");
+    await expect(sound).toHaveCount(1);
+    const soundSource = await sound.getAttribute("src");
+    expect((await page.request.get(soundSource)).status()).toBe(200);
+    const before = await page.evaluate(() => window.__msState());
+    await page.evaluate(() =>
+      window.homeEventRuntime.showManagedRandomEventWindow(
+        document.getElementById("random-event-window"),
+        { isVisible: () => false },
+      ),
+    );
+    await expect(page.locator("#random-event-window")).toBeVisible();
     await page.evaluate(() => {
-      window.homeEventRuntime.suppressAdminNaturalTriggersForCurrentTask();
-      const random = Math.random;
-      Math.random = () => 0;
-      const exploded = window.homeMinesweeperExplosion.tryLoss();
-      Math.random = random;
-      return exploded;
-    }),
-  ).toBe(false);
-  const sound = page.locator("audio[data-minesweeper-explosion-sound]");
-  await expect(sound).toHaveCount(1);
-  const soundSource = await sound.getAttribute("src");
-  expect((await page.request.get(soundSource)).status()).toBe(200);
-  const before = await page.evaluate(() => window.__msState());
-  await page.evaluate(() =>
-    window.homeEventRuntime.showManagedRandomEventWindow(
-      document.getElementById("random-event-window"),
-      { isVisible: () => false },
-    ),
-  );
-  await expect(page.locator("#random-event-window")).toBeVisible();
-  await page.evaluate(() => {
-    document.body.classList.add("is-admin-audio-off");
-    window.homeMinesweeperExplosion.preview();
+      document.body.classList.add("is-admin-audio-off");
+      window.homeMinesweeperExplosion.preview();
+    });
+    await expect(app).toHaveAttribute("data-ms-blast-state", "settled");
+    expect(await page.evaluate(() => window.__msState())).toEqual(before);
+    await page.screenshot({ path: info.outputPath("tablet-static-damage.png") });
+    await expect(page.locator("#random-event-window")).toBeVisible();
+    await page.evaluate(() => window.homeEventRuntime.closeRandomEventWindow());
+    await expect(page.locator("#random-event-window")).toBeHidden();
+    expect(
+      await page.evaluate(
+        () => window.__plays.filter((s) => s.includes("rocket-explosion")).length,
+      ),
+    ).toBe(0);
+    await page.evaluate(() => {
+      document.body.classList.add("is-admin-vfx-off");
+    });
+    await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.homeMinesweeperExplosion.preview())).toBe(false);
+    await page.evaluate(() => document.body.classList.remove("is-admin-vfx-off"));
+    await lose(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
+    await expect(page.locator(".ms-blast-debris")).toHaveCount(0);
   });
-  await expect(app).toHaveAttribute("data-ms-blast-state", "settled");
-  expect(await page.evaluate(() => window.__msState())).toEqual(before);
-  await page.screenshot({ path: info.outputPath("tablet-static-damage.png") });
-  await expect(page.locator("#random-event-window")).toBeVisible();
-  await page.evaluate(() => window.homeEventRuntime.closeRandomEventWindow());
-  await expect(page.locator("#random-event-window")).toBeHidden();
-  expect(
-    await page.evaluate(() => window.__plays.filter((s) => s.includes("rocket-explosion")).length),
-  ).toBe(0);
-  await page.evaluate(() => {
-    document.body.classList.add("is-admin-vfx-off");
-  });
-  await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
-  expect(await page.evaluate(() => window.homeMinesweeperExplosion.preview())).toBe(false);
-  await page.evaluate(() => document.body.classList.remove("is-admin-vfx-off"));
-  await lose(page);
-  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-  await expect(page.locator("[data-ms-blast-missing]")).toHaveCount(0);
-  await expect(page.locator(".ms-blast-debris")).toHaveCount(0);
 });
 
 test("dragging keeps holes local; resize, second preview, and hidden loss", async ({

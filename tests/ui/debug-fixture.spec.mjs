@@ -7,6 +7,9 @@ import { DETERMINISTIC_RANDOM_DRAW, FROZEN_INSTANT } from "./helpers/rendered-si
  */
 const FORCED_START_WINDOW_MS = 3_000;
 
+// The Start press must reach the scheduler for the hidden prompts to prove anything.
+test.use({ naturalRandomEvents: true });
+
 test("the shared UI fixture isolates the production forced-Start event", async ({ page }) => {
   await page.clock.install({ time: FROZEN_INSTANT });
   await page.addInitScript((draw) => {
