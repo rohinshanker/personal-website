@@ -734,6 +734,9 @@ test("keeps semantic cursors through text selection, resizing, and native draggi
   page,
 }) => {
   await loadEditor(page, { width: 1280, height: 800 });
+  // The page's first pageshow drops the pointer's cursor state, and this test
+  // moves the pointer once and holds it, so the load must finish first.
+  await page.waitForLoadState("load");
   await expectAuthenticated(page);
 
   const selectableCopy = page.locator("#media-empty-state small");
