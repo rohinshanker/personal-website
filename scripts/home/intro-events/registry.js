@@ -182,25 +182,16 @@
     });
   }
 
-  // C26 now and then takes a desktop launch: soot spills out of the icon and
-  // the app opens after it. The runtime's own gates and probability still apply.
-  const LAUNCH_EVENT = "intro-c26-soot-in-the-window";
+  // C26 stands apart from the scheduled events. Opening an app from its desktop
+  // icon has its own chance of spilling soot out of the icon first, and the app
+  // opens after it. Like the Minesweeper explosion it takes no part in the
+  // scheduler's cooldown, lockdown, memory, counters or limits, and only the
+  // pause on natural events holds it.
+  const LAUNCH_CHANCE = 0.05;
   function launchSelected() {
-    const runtime = window.homeEventRuntime;
-    const definition = runtime.randomEventDefinitions.find((item) => item.id === LAUNCH_EVENT);
-    if (!definition || current || document.hidden) return false;
-    if (runtime.isRandomEventGameplayLockActive() || runtime.isRandomEventTriggerOnCooldown())
-      return false;
-    if (window.rohinAdminControlsController?.shouldPauseNaturalEvents?.()) return false;
-    if (!runtime.randomEventDeveloperModeAllows(definition)) return false;
-    if (!runtime.randomEventDefinitionCanSchedule(definition)) return false;
-    if (runtime.isRandomEventOnLockdown(definition)) return false;
-    if (Math.random() >= definition.probability) return false;
-    runtime.recordRandomEventSelection(definition);
-    runtime.recordRandomEventTrigger();
-    // The scene is played next, the point at which a scheduled run is recorded.
-    runtime.recordRandomEventDraw(definition);
-    return true;
+    if (current || document.hidden) return false;
+    if (window.homeEventRuntime.shouldPauseNaturalRandomEvents()) return false;
+    return Math.random() < LAUNCH_CHANCE;
   }
   function holdLaunch(launch) {
     // A second press on the same icon while its soot is out is already answered.

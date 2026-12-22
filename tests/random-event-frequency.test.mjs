@@ -378,24 +378,6 @@ test("a forced Start run and an event without an id stay out of the memory", asy
   assert.equal(desktop.storage.read(DRAW_MEMORY_KEY), null);
 });
 
-test("an event shown outside a scheduled run is remembered through the runtime", async () => {
-  const desktop = createDesktop();
-  const [first] = addEvents(desktop, "a", "b");
-  desktop.runtime.recordRandomEventDraw(first);
-  assert.deepEqual(desktop.storage.read(DRAW_MEMORY_KEY), { draws: { a: 1 }, recent: ["a"] });
-  assert.equal(await desktop.draw(0), "b", "the event already shown waits its turn");
-});
-
-test("the runtime reports an event's two-minute lockdown to a caller outside it", async () => {
-  const desktop = createDesktop();
-  const [first, second] = addEvents(desktop, "a", "b");
-  desktop.runtime.recordRandomEventSelection(first);
-  assert.equal(desktop.runtime.isRandomEventOnLockdown(first), true);
-  assert.equal(desktop.runtime.isRandomEventOnLockdown(second), false);
-  await desktop.advance(LOCKDOWN_MS);
-  assert.equal(desktop.runtime.isRandomEventOnLockdown(first), false);
-});
-
 test("an event dropped during its delay is not remembered", async () => {
   const desktop = createDesktop();
   let available = true;

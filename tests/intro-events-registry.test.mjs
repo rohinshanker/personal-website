@@ -48,12 +48,11 @@ function fixture() {
       randomEventDefinitions: definitions,
       isRandomEventGameplayLockActive: () => Boolean(window.gameLock),
       isRandomEventTriggerOnCooldown: () => Boolean(window.cooldown),
-      isRandomEventOnLockdown: () => Boolean(window.lockdown),
       randomEventDeveloperModeAllows: () => !window.developerMode,
       randomEventDefinitionCanSchedule: () => !window.full,
       recordRandomEventSelection: (value) => dispatches.push(`selected ${value.id}`),
       recordRandomEventTrigger: () => dispatches.push("trigger"),
-      recordRandomEventDraw: (value) => dispatches.push(`drawn ${value.id}`),
+      shouldPauseNaturalRandomEvents: () => Boolean(window.paused),
     },
     homeWindows: {
       holdDesktopLaunches: (hold) => {
@@ -80,6 +79,8 @@ function fixture() {
     CustomEvent,
     console,
     clearTimeout: (id) => timers.delete(id),
+    // A test sets `window.roll` to decide the script's next draws.
+    Math: Object.assign(Object.create(Math), { random: () => window.roll ?? Math.random() }),
   });
   const fire = () => {
     const [[key, timer]] = timers;
@@ -380,10 +381,8 @@ test("an interrupted Lava Hound repair cleans up as a stopped event", async () =
   assert.equal(api.activeId, null);
 });
 
-test("C26 takes a desktop launch only when the runtime's gates and its chance allow", async () => {
-  const { window, document, definitions, dispatches, scripts } = fixture();
-  const c26 = definitions.find((entry) => entry.label.startsWith("C26"));
-  c26.probability = 1;
+test("C26 takes one desktop launch in twenty and stays out of the scheduler", async () => {
+  const { window, document, dispatches, scripts } = fixture();
   let release;
   scripts.soot = () =>
     window.IntroEvents.define(
@@ -396,30 +395,20 @@ test("C26 takes a desktop launch only when the runtime's gates and its chance al
     );
   const opens = [];
   const launch = (appId) => ({ appId, icon: {}, open: () => opens.push(appId) });
-  for (const [flag, value] of [
-    ["gameLock", true],
-    ["cooldown", true],
-    ["developerMode", true],
-    ["full", true],
-    ["lockdown", true],
-  ]) {
-    window[flag] = value;
-    assert.equal(window.launchHold(launch("about")), false, flag);
-    window[flag] = false;
-  }
+  window.roll = 0;
+  window.paused = true;
+  assert.equal(window.launchHold(launch("about")), false, "the pause on natural events holds it");
+  window.paused = false;
   document.hidden = true;
-  assert.equal(window.launchHold(launch("about")), false);
+  assert.equal(window.launchHold(launch("about")), false, "a hidden tab holds it");
   document.hidden = false;
-  c26.probability = 0;
-  assert.equal(window.launchHold(launch("about")), false);
-  assert.deepEqual(dispatches, []);
-  c26.probability = 1;
+  window.roll = 0.05;
+  assert.equal(window.launchHold(launch("about")), false, "a draw at the chance misses");
+  // Nothing the scheduler would refuse for stops it, and it leaves no mark there.
+  for (const flag of ["gameLock", "cooldown", "developerMode", "full"]) window[flag] = true;
+  window.roll = 0.049;
   assert.equal(window.launchHold(launch("about")), true);
-  assert.deepEqual(dispatches, [
-    "selected intro-c26-soot-in-the-window",
-    "trigger",
-    "drawn intro-c26-soot-in-the-window",
-  ]);
+  assert.deepEqual(dispatches, []);
   // A second press on the same icon is answered; another icon opens normally.
   assert.equal(window.launchHold(launch("about")), true);
   assert.equal(window.launchHold(launch("games")), false);
@@ -432,8 +421,8 @@ test("C26 takes a desktop launch only when the runtime's gates and its chance al
 
 test("C26's held app opens even when its scene fails or never loads", async () => {
   for (const failure of ["throws", "missing"]) {
-    const { window, definitions, scripts, missing } = fixture();
-    definitions.find((entry) => entry.label.startsWith("C26")).probability = 1;
+    const { window, scripts, missing } = fixture();
+    window.roll = 0;
     if (failure === "missing") {
       missing.add("soot");
     } else

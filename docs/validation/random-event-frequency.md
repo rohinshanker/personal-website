@@ -52,12 +52,9 @@ Neko awake adds 7.5 points to every roll. Outside Promo random mode no click che
 - Promo random mode picks by its own compact-window weights among every eligible event outside its lockdown; the memory does not steer it. What it shows is still recorded.
 - Stored data is read once per page. Malformed data is dropped, and blocked storage keeps the memory for the page only.
 
-## Intro-event triggers
+## Intro-event clock
 
-Both live in `scripts/home/intro-events/registry.js`.
-
-- While Neko is awake, a clock makes the Neko-awake check every 38–67 s. It goes through the scheduler like any trigger, and only the intro events that use the resident Neko answer it.
-- A desktop icon launch rolls C26's own 1.2% when the gameplay lock, the cooldown, the Administrator pause, the kind limit and C26's two-minute lockdown allow. A hit starts the cooldown and the lockdown, restarts the counters and is recorded as shown.
+While Neko is awake, a clock in `scripts/home/intro-events/registry.js` makes the Neko-awake check every 38–67 s. It goes through the scheduler like any trigger, and only the intro events that use the resident Neko answer it.
 
 ## Exemptions
 
@@ -65,6 +62,7 @@ Both live in `scripts/home/intro-events/registry.js`.
 - The Neko Stream prompt is forced on Start. It skips the roll, the cooldown and the kind limits, is not recorded, and does not restart the counters.
 - Feliz Jueves is a fallback, not a scheduled event: once each Thursday, a calendar open or game win that draws nothing shows it. It starts the cooldown and restarts the counters.
 - The Minesweeper loss explosion has its own 33% draw and never reaches the scheduler.
+- The intro event C26 (soot out of a desktop icon) has its own 5% draw each time a closed app is opened from its desktop icon, and never reaches the scheduler. The cooldown, the lockdown, the memory, the counters and the kind limits neither hold it nor are started by it. Only the pause on natural events, a hidden tab and another intro scene already playing hold it.
 - Administrator runs call an event directly, and Administrator Random picks uniformly outside the lockdown. Neither is recorded.
 
 ## Changing the rules

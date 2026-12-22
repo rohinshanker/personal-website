@@ -162,7 +162,7 @@ Its lazy resources, game protection and shared Neko recovery follow
 ## Intro events
 
 Home loads the registry eagerly and the selected scene on demand. The registry covers
-28 events. C26 intercepts eligible closed-app launches. The other 27 participate in
+28 events. C26 stands apart and takes closed-app launches. The other 27 participate in
 the idle, click and Start-button pool. The 18 resident-Neko events also qualify for
 a separate opportunity every 38–67 seconds while Neko is awake. C11 and C21 require
 a roaming cat. A resident scene waits for an active Earthquake or Onett repair crew to finish,
@@ -179,7 +179,9 @@ and those crews yield while the intro scene has a claim on Neko. Starting a Bran
 The ordinary selection weight is 0.012. On the separate awake-Neko clock the
 registry supplies 0.24. The shared runtime applies its probability modifiers,
 chooses among eligible events, and respects its cooldown and capacity rules.
-C26 instead makes a direct 1.2% roll after the launch passes those checks.
+C26 takes no part in that: each closed app opened from its desktop icon has a 5%
+chance of playing it first, held only by the pause on natural events
+([random-event-frequency.md](random-event-frequency.md), Exemptions).
 A selected C06 needs room to place an app clear of visible windows. C15 can
 join an existing fight and helps on five-second turns while the resident is awake.
 
