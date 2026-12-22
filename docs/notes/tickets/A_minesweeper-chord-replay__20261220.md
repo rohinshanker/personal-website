@@ -3,8 +3,8 @@
 - Scope: Minesweeper wins that saved locally but never reached the global leaderboard, and an audit of the result-verification path for other failures of the same hidden kind.
 - Status: active
 - Opened: 2026-12-20
-- Updated: 2026-12-20
-- Current State: The cause is fixed on `main` (`a9037611`, build `62e64d64`) and not pushed, so the live site still has it until the owner releases. The audit is done: nine more ways an honest result is lost or delayed are listed below, none fixed, each waiting for the owner's decision.
+- Updated: 2026-12-21
+- Current State: The cause is fixed by `70ede32a` (build `79396da5`) on branch `agent/site-settings-reduce-motion`, which goes to `main` as one bundled push on the owner's word; the live site keeps the bug until he approves that release. The audit is done: nine more ways an honest result is lost or delayed are listed below, none fixed. On 2026-12-21 the owner accepted all nine for fixing in a later push ("m1-9 yes", to an agent's numbered list in chat). For item 8 he asked what repeated publication attempts could cause before choosing between retrying, a higher limit and no change; an agent's answer is recorded under the list and his choice is open.
 - Verification: Each new test fails without the change it covers. Gates on the final tree: 971 of 971 Node tests, 4 of 4 slow Node tests, the secret scan, syntax, Biome and the integrity check, and 87 of 87 tests in nine Minesweeper, verified-replay and module-boot browser specs. A chord game played on the working tree against the Worker's own code and a private SQLite database published as `verified`.
 - Cleanup: After the release deploys and a live chord win reaches the leaderboard, open a ticket for each audit finding the owner accepts, then resolve and delete this ticket and its queue row. The reusable contract and the diagnosis recipe are already in `docs/validation/leaderboard-result-verification.md`.
 
@@ -45,14 +45,15 @@ chords, and the server keeps no unverified result.
 
 ## Release
 
-The build is `sha256-b087d935…`, generated once on the fix. The live build
-`sha256-6720fcd9…` stays in the Worker's accepted list. Pushing `main` starts the
+The build that carries the fix is `sha256-615ac828…`, regenerated when the fix
+joined the bundled branch. The live build `sha256-e5f6c433…` stays in the
+Worker's accepted list. Pushing `main` starts the
 release workflow, which deploys after the owner approves its `approve-release`
 job. A browser holding the old page keeps the bug until it reloads.
 
 ## Audit findings (2026-12-20)
 
-Each was reproduced by the coordinating agent on `62e64d64`, in headless
+Each was reproduced by the coordinating agent on the tree of the fix, in headless
 Chromium against the Worker's own code and a private SQLite database, unless
 marked otherwise. Two Codex agents audited the Worker and the other three games;
 their reports were checked the same way, and one claim did not hold (last item).
@@ -93,6 +94,8 @@ whole-or-nothing contract with no violation.
    generator cannot be reached, the dialog saves "API Error" or a name built
    from the icon file, and every result from that profile is then rejected with
    400 and dropped from the queue. The generator answered normally today.
+
+Item 8, what a retry has to respect (an agent's reading of the code on 2026-12-21, for the owner's choice): the Worker counts every publication attempt from an address, refused ones too, in a one-hour window that starts at the first attempt and is shared by all four games; a refusal does not say when the window ends. Publishing the same result twice stores it once. The page sends its whole queue on each pass. So a blind loop sends one request per queued result per pass, all refused until the hour ends, and when it ends the oldest queued results take the new allowance ahead of any win played since. A retry made once, at a time the Worker gives, avoids the waste; no retry helps a visitor who keeps playing more than 24 games an hour, whose results still expire after six hours.
 
 Reported by the Worker auditor and not rerun here: a six-hour session also ends
 a paused puzzle, a verification in progress and an unpublished receipt

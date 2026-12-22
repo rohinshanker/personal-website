@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-20
 - Updated: 2026-12-21
-- Current State: On local branch `agent/prod-event-frequency` in the worktree `/Users/Rohin/.paseo/worktrees/1mxrcfli/prod-event-frequency`, based on `origin/main` `b0edd27`. The first four changes are committed as `1264845` at the owner's request; the app-dwell change is built and tested there and not committed. Nothing is pushed and nothing is on `main`, which has moved ten commits on. The owner has read an agent's summaries and has not tried the behaviour. This ticket was written by an agent and has not been reviewed by the owner.
+- Current State: Merged on 2026-12-21 into the bundled branch `agent/site-settings-reduce-motion`, after the owner's words "the random event frequencies can be merged into this push": the four changes, the app-dwell change, and the fit to Site Settings and the intro events, which both landed after this work was cut. It goes to `main` with that branch, on the owner's word. The owner has read agents' summaries and has not tried the behaviour. On 2026-12-21 the ten choices below were put to him as a numbered list (F1 to F10) and he answered "f1-f10 yes", asking whether the climbing click odds reset after a success; they do, and he was told so. The choice added at the merge (the last in the list) was put to him afterwards and waits for his answer. This ticket was written by agents and has not been reviewed by the owner.
 - Verification: See below.
 - Cleanup: Resolve after the owner approves the behaviour and it ships. The contract is already in `docs/validation/random-event-frequency.md`; delete this ticket and its queue row.
 
@@ -26,10 +26,12 @@ Suggestion 6 (app dwell) was explained to him with two meanings to choose from. 
 - Any trusted press, key or scroll starts an app window's two-minute wait again. Before, only a press inside the window did, so keyboard play and reading got a check every two minutes and mouse play never got one.
 - The desktop's four-minute check is not made while an app's check is running. Both now restart on the same input, so they would otherwise roll together every four minutes.
 
-## Choices the agent made for him to confirm
+## Choices the agent made
+
+Confirmed by the owner on 2026-12-21 ("f1-f10 yes"), except the last, which was added later.
 
 - Sudoku and Snake check every 22 clicks, the same as Solitaire. Snake is played on the keyboard, so its count rarely moves.
-- Click odds run 50%, 70%, then 90% over successive checks instead of a flat 50%. A desktop event now takes about 23 clicks on average instead of 28.
+- Click odds run 50%, 70%, then 90% over successive checks instead of a flat 50%. A desktop event now takes about 23 clicks on average instead of 28. Any event that starts the cooldown, from a click check or any other trigger, returns every counter to a full count at 50%.
 - A check held back by the cooldown, a fight or the Administrator pause is made once on the next click. After a long Lancer or Brand Burns fight that is one 50% check, where the old code made none.
 - The forced Neko Stream prompt and the Minesweeper explosion do not restart the click counters.
 - Administrator Random still picks uniformly, and Administrator runs are not recorded in the memory.
@@ -38,18 +40,19 @@ Suggestion 6 (app dwell) was explained to him with two meanings to choose from. 
 - App dwell: the desktop's check stands down beside an app's, as above. He chose the meaning; this consequence was the agent's.
 - App dwell: a keyboard game such as Snake no longer gets a check mid-play, because every key is input.
 - App dwell: both quiet checks still repeat for a visitor who has walked away. The agent suggested stopping after one; he has not asked for it.
+- Added at the merge, not yet confirmed: a desktop launch that the intro event C26 takes is recorded in the memory and held to C26's own two-minute lockdown. Before, the memory did not see it and a second launch could show it again inside the two minutes.
 
 ## Independent review
 
 GPT-6 Astra, through Yale Clarity, reviewed the patch from its text on 2026-12-20 and raised six points. The coordinating agent checked each against the source. Accepted and fixed: overdue checks ran on consecutive clicks after a long wait; the round's highest count was found by spreading every stored count into one call; one test could pass when no event was drawn. Kept as intended, with the contract reworded: `recent` lists each event once, and an event's own click source decides what its presses count for. Not a defect: the highest click odds are 97.5% with Neko awake. The fix also covers a case the reviewer did not list: a debug event that answered a click check turned every later click into a check.
 
+The same reviewer, by the same route, read the app-dwell change and the merge fixes on 2026-12-21 and raised four points. Accepted and fixed: a desktop launch could show C26 inside the two-minute lockdown its own selection had started. Checked against the source and not defects: C26 is recorded at the point a scheduled run is recorded; the window manager ends an app's wait when the page loses focus and starts it afresh when focus returns, which the contract now says and a unit test covers; the intro events' own clock restarts when the tab is shown again.
+
 ## Verification
 
-- `tests/random-event-frequency.test.mjs` (50 tests) and the updated `tests/random-event-cooldown.test.mjs` pass in the full Node suite (962 tests). Fifty-four single-rule breaks of `runtime.js` each failed a test: 33 for the first four changes and 21 for the quiet checks.
-- `tests/ui/random-event-frequency.spec.mjs` (12 tests, 1280×800) passes: real clicks and a real reload for the first four changes, and real keys, scrolling and presses on an installed clock for the quiet checks. Sixteen of seventeen single-rule breaks failed a browser test; the other, reachable only by a debug event, is caught by the Node file.
-- Full browser suite on the app-dwell change: 776 passed, 1 failed. The failure, `tests/ui/neko-stream.spec.mjs` "Yes closes the prompt and starts exactly one complete forty-cat stream" (`toBeFocused` after a fixed `runFor(34)`), is intermittent and older than this branch: over thirty repeats on three workers it failed 6 times with the scheduler from `b0edd27`, 7 with the first four changes and 3 with the dwell change. `origin/main` (`4322d10`) carries the same test unchanged. Not fixed here.
+- `tests/random-event-frequency.test.mjs` (53 tests), `tests/random-event-cooldown.test.mjs` and `tests/intro-events-registry.test.mjs` pass in the full Node suite. Fifty-four single-rule breaks of `runtime.js` each failed a test before the merge: 33 for the first four changes and 21 for the quiet checks. Four more were made at the merge and each failed a test: the idle check not standing down, the wheel listener removed, C26's launch ignoring its lockdown, and a deactivated window keeping its wait.
+- `tests/ui/random-event-frequency.spec.mjs` (12 tests, 1280×800) passes: real clicks and a real reload for the first four changes, and real keys, scrolling and presses on an installed clock for the quiet checks. Two of its tests were repaired at the merge: one jumped the clock before the page had received a scroll, and one counted a random draw made by the intro events' clock.
+- `tests/ui/neko-stream.spec.mjs` "Yes closes the prompt and starts exactly one complete forty-cat stream" failed intermittently before and beside this work. It was a test race, fixed in the same push: the test now waits for the prompt before running its clock (9 of 30 repeats failed at three workers before, 60 of 60 passed after).
+- Gates on 2026-12-21 at `f61865e6`, the merged branch's last code commit: static gates pass; Node 1,453 of 1,453; full browser suite 893 of 893 at two workers; visual 9 of 9 with no reference change.
 - The published game build is unchanged (`node scripts/update-game-integrity.mjs --check`).
-- The independent review covers the first four changes only. The app-dwell change has had no outside review.
 - Not verified: a touch device, Firefox or WebKit.
-
-Before `main`: rebase onto the current `main` (a trial merge on 2026-12-20 conflicted only on the `runtime.js` cache token in `home.html` and `index.html`), then run the full gates in `docs/validation/site-quality-gates.md`.
