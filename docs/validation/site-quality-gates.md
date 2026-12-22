@@ -59,6 +59,15 @@ the real event registry whenever a scheduling policy changes.
 The shared fixture pauses natural events by default through the Administrator
 pause switch. Specs exercising event triggers or the pause control opt in with
 `test.use({ naturalRandomEvents: true })` at the narrowest applicable scope.
+A test asserting that no event appeared opts in too; under the pause that
+assertion passes by itself.
+
+Keep tests independent of machine load:
+
+- A Node test bounds counted work (operations, search nodes, draws) and injects
+  its clock. A wall-clock limit is safe only on a median over many samples.
+- A browser spec reading pointer cursor state waits for the `load` state before
+  its first pointer move; the page's first `pageshow` clears that state.
 
 For a deterministic natural-event test, isolate its registered candidate instead
 of relying on family registration order. Drive the real activity notification or
