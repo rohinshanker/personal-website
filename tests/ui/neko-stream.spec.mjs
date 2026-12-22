@@ -557,6 +557,8 @@ test("Yes closes the prompt and starts exactly one complete forty-cat stream", a
   await sentinel.focus();
   const before = await readSnapshot(page);
   expect(await page.evaluate(() => window.__nekoStreamPromptTest.openAlert())).toBe(true);
+  // A cold open waits for event styles before scheduling the focus frame.
+  await expect(alert).toBeVisible();
   await page.clock.runFor(34);
   await expect(yes).toBeFocused();
 
