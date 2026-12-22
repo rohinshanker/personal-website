@@ -24,6 +24,7 @@ A trigger reaches `triggerRandomEvents`. It stops when Home is not activated, th
 | Click check (desktop and each game) | 50%, 70%, then 90% |
 | Two quiet minutes with an app window active | 60% |
 | Four quiet minutes with no app window active | 40% |
+| Neko-awake clock (intro events that use the resident Neko) | 24% |
 
 Neko awake adds 7.5 points to every roll. Outside Promo random mode no click check reaches 100%: the browser suite pins `Math.random` to 0.999999 to keep events out of unrelated specs.
 
@@ -50,6 +51,13 @@ Neko awake adds 7.5 points to every roll. Outside Promo random mode no click che
 - An event is recorded at the moment it runs, never when it is only scheduled. Its count rises to at least the highest count, so a new or long-ineligible event joins the current round instead of owing the earlier ones.
 - Promo random mode picks by its own compact-window weights among every eligible event outside its lockdown; the memory does not steer it. What it shows is still recorded.
 - Stored data is read once per page. Malformed data is dropped, and blocked storage keeps the memory for the page only.
+
+## Intro-event triggers
+
+Both live in `scripts/home/intro-events/registry.js`.
+
+- While Neko is awake, a clock makes the Neko-awake check every 38–67 s. It goes through the scheduler like any trigger, and only the intro events that use the resident Neko answer it.
+- A desktop icon launch rolls C26's own 1.2% when the gameplay lock, the cooldown, the Administrator pause and the kind limit allow. A hit starts the cooldown, restarts the counters and is recorded as shown.
 
 ## Exemptions
 

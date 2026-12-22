@@ -52,6 +52,7 @@ function fixture() {
       randomEventDefinitionCanSchedule: () => !window.full,
       recordRandomEventSelection: (value) => dispatches.push(`selected ${value.id}`),
       recordRandomEventTrigger: () => dispatches.push("trigger"),
+      recordRandomEventDraw: (value) => dispatches.push(`drawn ${value.id}`),
     },
     homeWindows: {
       holdDesktopLaunches: (hold) => {
@@ -412,7 +413,11 @@ test("C26 takes a desktop launch only when the runtime's gates and its chance al
   assert.deepEqual(dispatches, []);
   c26.probability = 1;
   assert.equal(window.launchHold(launch("about")), true);
-  assert.deepEqual(dispatches, ["selected intro-c26-soot-in-the-window", "trigger"]);
+  assert.deepEqual(dispatches, [
+    "selected intro-c26-soot-in-the-window",
+    "trigger",
+    "drawn intro-c26-soot-in-the-window",
+  ]);
   // A second press on the same icon is answered; another icon opens normally.
   assert.equal(window.launchHold(launch("about")), true);
   assert.equal(window.launchHold(launch("games")), false);

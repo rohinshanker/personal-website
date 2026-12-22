@@ -94,6 +94,7 @@ const createDesktop = ({ storage = createStorage(), blockStorage = false } = {})
     },
     clearTimeout: (id) => timers.delete(id),
     addEventListener: noop,
+    RohinMotionPreference: { query: { matches: false } },
     homeDom: { byId: () => null, startButton: null },
     homeWindows: {
       applyWindowDialogSemantics: noop,
@@ -375,6 +376,14 @@ test("a forced Start run and an event without an id stay out of the memory", asy
   await desktop.advance(0);
   assert.equal(desktop.shown.length, 2);
   assert.equal(desktop.storage.read(DRAW_MEMORY_KEY), null);
+});
+
+test("an event shown outside a scheduled run is remembered through the runtime", async () => {
+  const desktop = createDesktop();
+  const [first] = addEvents(desktop, "a", "b");
+  desktop.runtime.recordRandomEventDraw(first);
+  assert.deepEqual(desktop.storage.read(DRAW_MEMORY_KEY), { draws: { a: 1 }, recent: ["a"] });
+  assert.equal(await desktop.draw(0), "b", "the event already shown waits its turn");
 });
 
 test("an event dropped during its delay is not remembered", async () => {

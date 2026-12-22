@@ -10,6 +10,9 @@ import {
 // run here in the real page with real input. Their arithmetic is covered in
 // tests/random-event-frequency.test.mjs.
 
+// Every test here is about the scheduler, so it runs.
+test.use({ naturalRandomEvents: true });
+
 const VIEWPORT = { width: 1280, height: 800 };
 const DRAW_MEMORY_KEY = "personalSiteRandomEventDrawsV1";
 const FIRST_LOAD_MARKER = "random-event-frequency-initialized";
@@ -100,6 +103,26 @@ const scheduler = (page) =>
     pending: window.homeEventRuntime.randomEventPendingDefinitions.size,
   }));
 const QUIET = { onCooldown: false, pending: 0 };
+
+/**
+ * Sets the scheduler's rolls, the last one repeating, and counts them in
+ * `window.__rolls`. Other page scripts draw from `Math.random` too (the intro
+ * events' bonus clock jitters its own delay), so only a draw made by the
+ * scheduler's file is set and counted.
+ */
+const countSchedulerRolls = (page, rolls) =>
+  page.evaluate(
+    ([draws, otherDraw]) => {
+      window.__rolls = 0;
+      Math.random = () => {
+        if (!new Error().stack.includes("/events/runtime.js")) return otherDraw;
+        window.__rolls += 1;
+        return draws[Math.min(window.__rolls, draws.length) - 1];
+      };
+    },
+    [rolls, DETERMINISTIC_RANDOM_DRAW],
+  );
+const schedulerRolls = (page) => page.evaluate(() => window.__rolls);
 
 const drawMemory = (page) =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key)), DRAW_MEMORY_KEY);
@@ -281,18 +304,12 @@ test("a Start press rolls once, however many windows it closes", async ({ page }
   for (const app of apps) await openApp(page, app);
   await prepare(page, advance);
   // Start's own roll misses; any roll after it would hit.
-  await page.evaluate(() => {
-    window.__rolls = 0;
-    Math.random = () => {
-      window.__rolls += 1;
-      return window.__rolls === 1 ? 0.99 : 0;
-    };
-  });
+  await countSchedulerRolls(page, [0.99, 0]);
 
   await clickInside(page, page.locator(".start-button"), 1);
   for (const app of apps) await expect(page.locator(`[data-app-window="${app}"]`)).toBeHidden();
   expect(await scheduler(page)).toEqual(QUIET);
-  expect(await page.evaluate(() => window.__rolls)).toBe(1);
+  expect(await schedulerRolls(page)).toBe(1);
 
   // Closing a window on its own still rolls.
   await page.evaluate((draw) => {
@@ -309,12 +326,27 @@ test("a Start press rolls once, however many windows it closes", async ({ page }
 // Quiet checks: timers matter here, so these run on an installed clock.
 
 const REAL_INPUTS = [
-  ["a key press", (page) => page.keyboard.press("Shift")],
-  ["a scroll", (page) => page.mouse.wheel(0, 120)],
-  ["a press", (page) => page.mouse.down().then(() => page.mouse.up())],
+  ["a key press", "keydown", (page) => page.keyboard.press("Shift")],
+  ["a scroll", "wheel", (page) => page.mouse.wheel(0, 120)],
+  ["a press", "pointerdown", (page) => page.mouse.down().then(() => page.mouse.up())],
 ];
 
-for (const [name, give] of REAL_INPUTS) {
+/**
+ * Gives one real input and returns once the page has handled it. `mouse.wheel`
+ * returns before its event arrives, and a clock jump made in that gap would
+ * count the input from the wrong moment.
+ */
+const giveInput = async (page, type, give) => {
+  await page.evaluate((eventType) => {
+    window.__inputSeen = new Promise((resolve) => {
+      document.addEventListener(eventType, () => resolve(), { once: true, capture: true });
+    });
+  }, type);
+  await give(page);
+  await page.evaluate(() => window.__inputSeen);
+};
+
+for (const [name, type, give] of REAL_INPUTS) {
   test(`${name} starts an app window's two-minute quiet wait again`, async ({ page }) => {
     await openDesktop(page, { handClock: true });
     const advance = createHandClock(page);
@@ -323,9 +355,9 @@ for (const [name, give] of REAL_INPUTS) {
     const box = await credits.locator(".title-bar-text").first().boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
-    await give(page);
+    await giveInput(page, type, give);
     await advance(APP_QUIET_MS - 10_000);
-    await give(page);
+    await giveInput(page, type, give);
     // Two minutes after the first input, ten seconds after the second.
     await advance(20_000);
     expect(await scheduler(page)).toEqual(QUIET);
@@ -352,18 +384,12 @@ test("an active app window's check stands in for the desktop's", async ({ page }
   const advance = createHandClock(page);
   await openApp(page, "credits");
   await prepare(page, advance);
-  await page.evaluate(() => {
-    window.__rolls = 0;
-    Math.random = () => {
-      window.__rolls += 1;
-      return 0.99;
-    };
-  });
+  await countSchedulerRolls(page, [0.99]);
 
   await page.keyboard.press("Shift");
   await advance(APP_QUIET_MS + 5_000);
-  expect(await page.evaluate(() => window.__rolls)).toBe(1);
+  expect(await schedulerRolls(page)).toBe(1);
   // At four minutes the app's second check is due, and the desktop's is not made.
   await advance(APP_QUIET_MS);
-  expect(await page.evaluate(() => window.__rolls)).toBe(2);
+  expect(await schedulerRolls(page)).toBe(2);
 });

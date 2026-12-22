@@ -1537,6 +1537,7 @@
     randomEventViewportWindows,
     randomEventWindow,
     recordGeneralRandomEventClick,
+    recordRandomEventDraw,
     recordRandomEventSelection,
     recordRandomEventTrigger,
     registerRandomEvent,

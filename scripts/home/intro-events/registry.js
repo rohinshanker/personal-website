@@ -197,6 +197,8 @@
     if (Math.random() >= definition.probability) return false;
     runtime.recordRandomEventSelection(definition);
     runtime.recordRandomEventTrigger();
+    // The scene starts at once, so the draw memory counts it as shown now.
+    runtime.recordRandomEventDraw(definition);
     return true;
   }
   function holdLaunch(launch) {

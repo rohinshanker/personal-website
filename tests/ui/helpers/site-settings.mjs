@@ -10,9 +10,9 @@ export async function installMotionSchedulerProbe(page) {
 window.__motionProbe = {
   triggers: Object.keys(STANDARD_RANDOM_EVENT_PROBABILITIES),
   state: () => ({ calls: motionProbe.calls, runs: motionProbe.runs,
-    clicks: generalRandomEventClickCount, idleTimer: randomEventIdleTimer,
+    clicks: randomEventClickMeters.get("generalClicks").clicks, idleTimer: randomEventIdleTimer,
     dwellApp: activeAppDwellWindow?.getAttribute("data-app-window") || null,
-    dwellTimer: activeAppDwellTimer, dwellStarted: activeAppDwellStartedAt }),
+    dwellTimer: activeAppDwellTimer }),
 };
 window.homeActivation.runAfterHomeReady(() => {
   const original = randomEventDefinitions.splice(0);

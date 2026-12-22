@@ -295,8 +295,8 @@ test.describe("notice scheduler interactions", () => {
     expect(before.dwellApp).toBe("about");
     expect(before.dwellTimer).not.toBeNull();
     expect(after.dwellApp).toBe("about");
+    // A restarted wait would hold a new timer.
     expect(after.dwellTimer).toBe(before.dwellTimer);
-    expect(after.dwellStarted).toBe(before.dwellStarted);
     await page.clock.runFor(119_001);
     const calls = await page.evaluate(() => window.__motionProbe.state().calls);
     expect(calls).toContainEqual({ triggerName: "appDwell", appId: "about" });
