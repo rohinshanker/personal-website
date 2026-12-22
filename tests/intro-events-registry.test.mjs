@@ -48,6 +48,7 @@ function fixture() {
       randomEventDefinitions: definitions,
       isRandomEventGameplayLockActive: () => Boolean(window.gameLock),
       isRandomEventTriggerOnCooldown: () => Boolean(window.cooldown),
+      isRandomEventOnLockdown: () => Boolean(window.lockdown),
       randomEventDeveloperModeAllows: () => !window.developerMode,
       randomEventDefinitionCanSchedule: () => !window.full,
       recordRandomEventSelection: (value) => dispatches.push(`selected ${value.id}`),
@@ -400,6 +401,7 @@ test("C26 takes a desktop launch only when the runtime's gates and its chance al
     ["cooldown", true],
     ["developerMode", true],
     ["full", true],
+    ["lockdown", true],
   ]) {
     window[flag] = value;
     assert.equal(window.launchHold(launch("about")), false, flag);

@@ -1519,6 +1519,7 @@
     getRandomEventWindowPosition,
     isManagedRandomEventWindowVisible,
     isRandomEventGameplayLockActive,
+    isRandomEventOnLockdown,
     isRandomEventTriggerOnCooldown,
     openRandomEventWindow,
     positionRandomEventWindowInViewport,

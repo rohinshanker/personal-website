@@ -194,10 +194,11 @@
     if (window.rohinAdminControlsController?.shouldPauseNaturalEvents?.()) return false;
     if (!runtime.randomEventDeveloperModeAllows(definition)) return false;
     if (!runtime.randomEventDefinitionCanSchedule(definition)) return false;
+    if (runtime.isRandomEventOnLockdown(definition)) return false;
     if (Math.random() >= definition.probability) return false;
     runtime.recordRandomEventSelection(definition);
     runtime.recordRandomEventTrigger();
-    // The scene starts at once, so the draw memory counts it as shown now.
+    // The scene is played next, the point at which a scheduled run is recorded.
     runtime.recordRandomEventDraw(definition);
     return true;
   }

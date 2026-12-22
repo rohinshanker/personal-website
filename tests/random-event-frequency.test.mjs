@@ -386,6 +386,16 @@ test("an event shown outside a scheduled run is remembered through the runtime",
   assert.equal(await desktop.draw(0), "b", "the event already shown waits its turn");
 });
 
+test("the runtime reports an event's two-minute lockdown to a caller outside it", async () => {
+  const desktop = createDesktop();
+  const [first, second] = addEvents(desktop, "a", "b");
+  desktop.runtime.recordRandomEventSelection(first);
+  assert.equal(desktop.runtime.isRandomEventOnLockdown(first), true);
+  assert.equal(desktop.runtime.isRandomEventOnLockdown(second), false);
+  await desktop.advance(LOCKDOWN_MS);
+  assert.equal(desktop.runtime.isRandomEventOnLockdown(first), false);
+});
+
 test("an event dropped during its delay is not remembered", async () => {
   const desktop = createDesktop();
   let available = true;
@@ -855,6 +865,26 @@ for (const [name, leave] of [
     assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "idleInterval" }]);
   });
 }
+
+test("leaving the browser ends the app's wait, and coming back starts it afresh", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  const win = desktop.appWindow("gallery");
+  desktop.activate(win);
+  await desktop.advance(APP_QUIET_MS / 2);
+  // The window manager deactivates the window on blur and activates it on focus.
+  desktop.deactivate();
+  // Past the first wait's deadline: a check here would draw a roll nobody queued.
+  await desktop.advance(APP_QUIET_MS);
+  assert.deepEqual(desktop.shownIds(), [], "the wait ended with the blur");
+  desktop.activate(win);
+
+  await desktop.advance(APP_QUIET_MS - 1);
+  assert.deepEqual(desktop.shownIds(), []);
+  desktop.roll(0, 0, 0);
+  await desktop.advance(1);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
+});
 
 test("another window closing leaves the active app's check running", async () => {
   const desktop = createDesktop();

@@ -41,7 +41,7 @@ Neko awake adds 7.5 points to every roll. Outside Promo random mode no click che
 - Quiet means no trusted press, key or scroll anywhere on the page. A press inside an Administrator window is not input.
 - An app window is active from the moment it is opened or pressed. Two quiet minutes then make that app's check, and it repeats every two minutes while the quiet lasts.
 - With no app window active, four quiet minutes make the desktop's check, repeating every four. While an app's check is running the desktop's is not made, so one quiet spell never rolls twice at the same moment.
-- A press outside the window, a press on an event window, closing the window or leaving the browser ends the app's check until the window is pressed again. The Administrator window never has one.
+- A press outside the window, a press on an event window or closing the window ends the app's check until the window is pressed again. The page losing focus ends it too; when focus returns, the window manager activates the same window again and its two-minute wait starts afresh. The Administrator window never has one.
 - Neither check is made in a hidden tab.
 
 ## Repeats
@@ -57,7 +57,7 @@ Neko awake adds 7.5 points to every roll. Outside Promo random mode no click che
 Both live in `scripts/home/intro-events/registry.js`.
 
 - While Neko is awake, a clock makes the Neko-awake check every 38–67 s. It goes through the scheduler like any trigger, and only the intro events that use the resident Neko answer it.
-- A desktop icon launch rolls C26's own 1.2% when the gameplay lock, the cooldown, the Administrator pause and the kind limit allow. A hit starts the cooldown, restarts the counters and is recorded as shown.
+- A desktop icon launch rolls C26's own 1.2% when the gameplay lock, the cooldown, the Administrator pause, the kind limit and C26's two-minute lockdown allow. A hit starts the cooldown and the lockdown, restarts the counters and is recorded as shown.
 
 ## Exemptions
 
