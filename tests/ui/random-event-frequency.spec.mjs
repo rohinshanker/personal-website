@@ -22,14 +22,21 @@ const CLICK_CHECK_HITS = 0.3;
 // A draw between a first click check (50%) and the one after a miss (70%).
 const SECOND_CLICK_CHECK_HITS = 0.6;
 const PAST_COOLDOWN_MS = 8000;
+const APP_QUIET_MS = 2 * 60 * 1000;
+const DESKTOP_QUIET_MS = 4 * 60 * 1000;
 const DESKTOP_PACE = 14;
 const SUDOKU_PACE = 22;
 
 const alertWindow = (page) => page.locator("#debug-system-alert-window");
 
-/** Opens Home with storage wiped on the first load only, so a reload keeps it. */
-const openDesktop = async (page) => {
-  await page.clock.setFixedTime(FROZEN_INSTANT);
+/**
+ * Opens Home with storage wiped on the first load only, so a reload keeps it.
+ * The page's `Date.now()` is frozen unless `handClock` installs a clock whose
+ * timers the test runs forward.
+ */
+const openDesktop = async (page, { handClock = false } = {}) => {
+  if (handClock) await page.clock.install({ time: FROZEN_INSTANT });
+  else await page.clock.setFixedTime(FROZEN_INSTANT);
   await page.setViewportSize(VIEWPORT);
   await page.addInitScript(
     ([marker, draw]) => {
@@ -57,6 +64,12 @@ const createClock = (page) => {
     now += ms;
     await page.clock.setFixedTime(new Date(now));
   };
+};
+
+/** Jumps an installed clock forward; the short run lets the timers that came due fire. */
+const createHandClock = (page) => async (ms) => {
+  await page.clock.fastForward(ms);
+  await page.clock.runFor(100);
 };
 
 /**
@@ -291,4 +304,66 @@ test("a Start press rolls once, however many windows it closes", async ({ page }
   });
   await clickInside(page, credits.locator('[data-close="credits"]'), 1);
   await expectAlert(page, FIRST);
+});
+
+// Quiet checks: timers matter here, so these run on an installed clock.
+
+const REAL_INPUTS = [
+  ["a key press", (page) => page.keyboard.press("Shift")],
+  ["a scroll", (page) => page.mouse.wheel(0, 120)],
+  ["a press", (page) => page.mouse.down().then(() => page.mouse.up())],
+];
+
+for (const [name, give] of REAL_INPUTS) {
+  test(`${name} starts an app window's two-minute quiet wait again`, async ({ page }) => {
+    await openDesktop(page, { handClock: true });
+    const advance = createHandClock(page);
+    const credits = await openApp(page, "credits");
+    await prepare(page, advance);
+    const box = await credits.locator(".title-bar-text").first().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+    await give(page);
+    await advance(APP_QUIET_MS - 10_000);
+    await give(page);
+    // Two minutes after the first input, ten seconds after the second.
+    await advance(20_000);
+    expect(await scheduler(page)).toEqual(QUIET);
+
+    await advance(APP_QUIET_MS - 15_000);
+    await expectAlert(page, FIRST);
+  });
+}
+
+test("four quiet minutes on a bare desktop still make the desktop's check", async ({ page }) => {
+  await openDesktop(page, { handClock: true });
+  const advance = createHandClock(page);
+  await prepare(page, advance);
+
+  await page.keyboard.press("Shift");
+  await advance(DESKTOP_QUIET_MS - 5_000);
+  expect(await scheduler(page)).toEqual(QUIET);
+  await advance(10_000);
+  await expectAlert(page, FIRST);
+});
+
+test("an active app window's check stands in for the desktop's", async ({ page }) => {
+  await openDesktop(page, { handClock: true });
+  const advance = createHandClock(page);
+  await openApp(page, "credits");
+  await prepare(page, advance);
+  await page.evaluate(() => {
+    window.__rolls = 0;
+    Math.random = () => {
+      window.__rolls += 1;
+      return 0.99;
+    };
+  });
+
+  await page.keyboard.press("Shift");
+  await advance(APP_QUIET_MS + 5_000);
+  expect(await page.evaluate(() => window.__rolls)).toBe(1);
+  // At four minutes the app's second check is due, and the desktop's is not made.
+  await advance(APP_QUIET_MS);
+  expect(await page.evaluate(() => window.__rolls)).toBe(2);
 });

@@ -49,8 +49,6 @@
 
   let activeAppDwellWindow = null;
 
-  let activeAppDwellStartedAt = 0;
-
   let activeAppDwellTimer = null;
 
   const RANDOM_EVENT_GLOBAL_DEBUG = false;
@@ -1173,12 +1171,16 @@
     return recordRandomEventClick("generalClicks", detail);
   };
 
+  // Quiet checks. With an app window active, two minutes without input make
+  // that app's check; otherwise four minutes make the desktop's. Each repeats
+  // while the quiet lasts, and a press, key or scroll starts both waits again.
   const scheduleRandomEventIdleTrigger = () => {
     randomEventIdleTimer = debounceTimer(
       randomEventIdleTimer,
       () => {
         randomEventIdleTimer = null;
-        if (!document.hidden) {
+        // A running app check already covers this quiet.
+        if (!document.hidden && !activeAppDwellTimer) {
           triggerRandomEvents("idleInterval", {
             idleMs: RANDOM_EVENT_IDLE_DELAY_MS,
           });
@@ -1187,10 +1189,6 @@
       },
       RANDOM_EVENT_IDLE_DELAY_MS,
     );
-  };
-
-  const markRandomEventUserActivity = () => {
-    scheduleRandomEventIdleTrigger();
   };
 
   const clearAppDwellTimer = () => {
@@ -1203,7 +1201,6 @@
   const clearActiveAppDwell = () => {
     clearAppDwellTimer();
     activeAppDwellWindow = null;
-    activeAppDwellStartedAt = 0;
   };
 
   const scheduleActiveAppDwellTimer = () => {
@@ -1220,7 +1217,6 @@
 
       triggerRandomEvents("appDwell", {
         appId: activeAppDwellWindow.getAttribute("data-app-window") || "",
-        elapsedMs: Date.now() - activeAppDwellStartedAt,
       });
       scheduleActiveAppDwellTimer();
     }, RANDOM_EVENT_APP_DWELL_MS);
@@ -1238,11 +1234,12 @@
       return;
     }
 
-    if (activeAppDwellWindow !== win) {
-      activeAppDwellWindow = win;
-      activeAppDwellStartedAt = Date.now();
-    }
+    activeAppDwellWindow = win;
+    scheduleActiveAppDwellTimer();
+  };
 
+  const markRandomEventUserActivity = () => {
+    scheduleRandomEventIdleTrigger();
     scheduleActiveAppDwellTimer();
   };
 

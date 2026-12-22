@@ -1,8 +1,8 @@
 # Random-Event Frequency
 
 - Purpose: Preserve how often random events fire, how repeats are spaced, and which triggers are exempt.
-- Scope: The scheduler in `scripts/home/events/runtime.js`: trigger odds, click counters, the saved draw memory, cooldowns, the Start press, and the exemptions.
-- Last verified: 2026-12-20
+- Scope: The scheduler in `scripts/home/events/runtime.js`: trigger odds, click counters, quiet checks, the saved draw memory, cooldowns, the Start press, and the exemptions.
+- Last verified: 2026-12-21
 
 ## One trigger, one roll
 
@@ -22,8 +22,8 @@ A trigger reaches `triggerRandomEvents`. It stops when Home is not activated, th
 | Game loss | 30% |
 | Failed action | 10% |
 | Click check (desktop and each game) | 50%, 70%, then 90% |
-| Two minutes in an active app window | 60% |
-| Four minutes without input | 40% |
+| Two quiet minutes with an app window active | 60% |
+| Four quiet minutes with no app window active | 40% |
 
 Neko awake adds 7.5 points to every roll. Outside Promo random mode no click check reaches 100%: the browser suite pins `Math.random` to 0.999999 to keep events out of unrelated specs.
 
@@ -34,6 +34,14 @@ Neko awake adds 7.5 points to every roll. Outside Promo random mode no click che
 - A counter rolls when it reaches its pace, and every roll starts its count again. A miss raises the odds of that counter's next check by 20 points, twice at most.
 - A check that comes due while a gate above is closed is not spent. One check is made on the first click after the gate opens, however many clicks the wait collected.
 - Any event that starts the cooldown returns every counter and its odds to the start.
+
+## Quiet checks
+
+- Quiet means no trusted press, key or scroll anywhere on the page. A press inside an Administrator window is not input.
+- An app window is active from the moment it is opened or pressed. Two quiet minutes then make that app's check, and it repeats every two minutes while the quiet lasts.
+- With no app window active, four quiet minutes make the desktop's check, repeating every four. While an app's check is running the desktop's is not made, so one quiet spell never rolls twice at the same moment.
+- A press outside the window, a press on an event window, closing the window or leaving the browser ends the app's check until the window is pressed again. The Administrator window never has one.
+- Neither check is made in a hidden tab.
 
 ## Repeats
 
@@ -64,4 +72,4 @@ npx playwright test --project=ui tests/ui/random-event-frequency.spec.mjs
 
 The Node file runs the real `core/util.js`, `core/activity.js` and `events/runtime.js` against a hand clock and a queue of rolls; a roll the test did not queue fails it. The browser file makes real clicks in the real page and reloads it to prove the memory is saved. Both were checked by breaking one rule at a time and confirming a test failed.
 
-The two timed triggers have no test.
+The quiet checks run in the Node file on the hand clock, and in the browser file on an installed clock with real keys, scrolling and presses.

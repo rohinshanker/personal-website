@@ -29,6 +29,9 @@ const ownedNumber = (path, name) => {
 const DRAW_MEMORY_KEY = "personalSiteRandomEventDrawsV1";
 const LOCKDOWN_MS = 2 * 60 * 1000;
 const COOLDOWN_MS = 7.5 * 1000;
+const APP_QUIET_MS = 2 * 60 * 1000;
+const DESKTOP_QUIET_MS = 4 * 60 * 1000;
+const INPUTS = ["pointerdown", "keydown", "wheel"];
 const DESKTOP = [];
 const EVENT_WINDOW = [".random-event-window"];
 const gameWindow = (appId) => [`[data-app-window="${appId}"]`];
@@ -57,7 +60,8 @@ const createDesktop = ({ storage = createStorage(), blockStorage = false } = {})
   let nextTimer = 1;
   const timers = new Map();
   const rolls = [];
-  const clickListeners = [];
+  const listeners = { click: [], pointerdown: [], keydown: [], wheel: [] };
+  const windowObservers = [];
   const shown = [];
   const state = { activated: true, paused: false, nekoAwake: false, promo: false };
 
@@ -94,10 +98,12 @@ const createDesktop = ({ storage = createStorage(), blockStorage = false } = {})
     homeWindows: {
       applyWindowDialogSemantics: noop,
       bindWindowActivation: noop,
-      isAdminControlsAppId: () => false,
-      isWindowVisible: () => false,
+      isAdminControlsAppId: (appId) => appId === "admin-controls",
+      isWindowVisible: (win) => Boolean(win?.visible),
       nextWindowZIndex: () => 1,
-      registerActiveWindowObserver: noop,
+      registerActiveWindowObserver: (observer) => {
+        windowObservers.push(observer);
+      },
       registerWindowPlacement: noop,
       restartWindowAnimation: noop,
       wasAdminControlsResetReload: () => false,
@@ -146,10 +152,19 @@ const createDesktop = ({ storage = createStorage(), blockStorage = false } = {})
     querySelector: () => null,
     querySelectorAll: () => [],
     addEventListener: (type, listener) => {
-      if (type === "click") clickListeners.push(listener);
+      listeners[type]?.push(listener);
     },
   };
-  const sandbox = { window, document, Element, Date: HandClockDate, Math: math, queueMicrotask };
+  const sandbox = {
+    window,
+    document,
+    Element,
+    Date: HandClockDate,
+    Math: math,
+    queueMicrotask,
+    setTimeout: window.setTimeout,
+    clearTimeout: window.clearTimeout,
+  };
   Object.defineProperty(sandbox, "localStorage", {
     get: () => {
       if (blockStorage) throw new Error("storage is blocked");
@@ -178,17 +193,36 @@ const createDesktop = ({ storage = createStorage(), blockStorage = false } = {})
     await settle();
   };
 
-  const click = (ancestors = DESKTOP, { isTrusted = true, adminInteraction = false } = {}) => {
+  const input = (
+    type,
+    ancestors = DESKTOP,
+    { isTrusted = true, adminInteraction = false } = {},
+  ) => {
     const target = new Element(ancestors);
     target.adminInteraction = adminInteraction;
-    clickListeners.forEach((listener) => {
+    listeners[type].forEach((listener) => {
       listener({ isTrusted, target });
     });
+  };
+  const click = (ancestors, options) => input("click", ancestors, options);
+  const tellWindowObservers = (method, win) => {
+    for (const observer of windowObservers) observer[method](win);
   };
 
   return {
     advance,
     click,
+    input,
+    document,
+    /** A stand-in window as the window manager reports it to its observers. */
+    appWindow: (appId, { visible = true, app = true } = {}) => ({
+      visible,
+      matches: (selector) => app && selector === "[data-app-window]",
+      getAttribute: () => appId,
+    }),
+    activate: (win) => tellWindowObservers("onActivate", win),
+    deactivate: () => tellWindowObservers("onDeactivate"),
+    closeWindow: (win) => tellWindowObservers("onWindowClosed", win),
     clicks: (count, ancestors) => {
       for (let index = 0; index < count; index += 1) click(ancestors);
     },
@@ -703,4 +737,153 @@ test("a Start press before the desktop is ready still releases window closes", a
   assert.equal(desktop.notify("windowClose"), true);
   await desktop.advance(0);
   assert.deepEqual(desktop.shownIds(), ["a"]);
+});
+
+test("two minutes without input in an active app window make a 60% check that repeats", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.activate(desktop.appWindow("gallery"));
+
+  await desktop.advance(APP_QUIET_MS - 1);
+  desktop.roll(0.6);
+  await desktop.advance(1);
+  assert.equal(desktop.rollsLeft(), 0, "the check is made at 60%, which a 0.6 roll misses");
+
+  desktop.roll(0.599, 0, 0);
+  await desktop.advance(APP_QUIET_MS);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
+});
+
+for (const type of INPUTS) {
+  test(`a ${type} starts an app window's quiet wait again`, async () => {
+    const desktop = createDesktop();
+    desktop.addEvent("a");
+    desktop.activate(desktop.appWindow("gallery"));
+    await desktop.advance(APP_QUIET_MS - 1);
+    desktop.input(type);
+    await desktop.advance(APP_QUIET_MS - 1);
+    assert.deepEqual(desktop.shownIds(), []);
+
+    desktop.roll(0, 0, 0);
+    await desktop.advance(1);
+    assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
+  });
+}
+
+test("Administrator presses and scripted input do not start the wait again", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.activate(desktop.appWindow("gallery"));
+  await desktop.advance(APP_QUIET_MS - 1);
+  desktop.input("pointerdown", ["#admin-controls-window"]);
+  for (const type of INPUTS) desktop.input(type, DESKTOP, { isTrusted: false });
+
+  desktop.roll(0, 0, 0);
+  await desktop.advance(1);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
+});
+
+test("with no app window active, four minutes without input make the desktop's 40% check", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.input("keydown");
+
+  await desktop.advance(DESKTOP_QUIET_MS - 1);
+  desktop.roll(0.4);
+  await desktop.advance(1);
+  assert.equal(desktop.rollsLeft(), 0, "the check is made at 40%, which a 0.4 roll misses");
+
+  desktop.roll(0.399, 0, 0);
+  await desktop.advance(DESKTOP_QUIET_MS);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "idleInterval" }]);
+});
+
+test("the desktop's check stays out while an app window's check is running", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.runtime.scheduleRandomEventIdleTrigger();
+  desktop.activate(desktop.appWindow("gallery"));
+
+  desktop.roll(0.999, 0.999);
+  await desktop.advance(DESKTOP_QUIET_MS);
+  assert.equal(
+    desktop.rollsLeft(),
+    0,
+    "the app's checks at two and four minutes are the only rolls",
+  );
+});
+
+for (const [name, leave] of [
+  ["a press outside the window", (desktop) => desktop.deactivate()],
+  ["closing the window", (desktop, win) => desktop.closeWindow(win)],
+  [
+    "a press on an event window",
+    (desktop) => desktop.activate(desktop.appWindow("", { app: false })),
+  ],
+  ["the Administrator window", (desktop) => desktop.activate(desktop.appWindow("admin-controls"))],
+  [
+    "a window that is not shown",
+    (desktop) => desktop.activate(desktop.appWindow("paint", { visible: false })),
+  ],
+  [
+    "the window being hidden",
+    (_desktop, win) => {
+      win.visible = false;
+    },
+  ],
+]) {
+  test(`${name} ends the app's check and leaves the desktop's`, async () => {
+    const desktop = createDesktop();
+    desktop.addEvent("a");
+    desktop.runtime.scheduleRandomEventIdleTrigger();
+    const win = desktop.appWindow("gallery");
+    desktop.activate(win);
+    leave(desktop, win);
+
+    await desktop.advance(DESKTOP_QUIET_MS - 1);
+    desktop.roll(0, 0, 0);
+    await desktop.advance(1);
+    assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "idleInterval" }]);
+  });
+}
+
+test("another window closing leaves the active app's check running", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.activate(desktop.appWindow("gallery"));
+  desktop.closeWindow(desktop.appWindow("paint"));
+
+  desktop.roll(0, 0, 0);
+  await desktop.advance(APP_QUIET_MS);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
+});
+
+test("a hidden tab makes no quiet check, and the desktop's resumes once it is shown", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.runtime.scheduleRandomEventIdleTrigger();
+  desktop.activate(desktop.appWindow("gallery"));
+  desktop.document.hidden = true;
+  await desktop.advance(DESKTOP_QUIET_MS);
+  assert.deepEqual(desktop.shownIds(), []);
+
+  desktop.document.hidden = false;
+  desktop.roll(0, 0, 0);
+  await desktop.advance(DESKTOP_QUIET_MS);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "idleInterval" }]);
+});
+
+test("an app window activated in a hidden tab starts its wait at the next input", async () => {
+  const desktop = createDesktop();
+  desktop.addEvent("a");
+  desktop.document.hidden = true;
+  desktop.activate(desktop.appWindow("gallery"));
+  desktop.document.hidden = false;
+  await desktop.advance(APP_QUIET_MS);
+  assert.deepEqual(desktop.shownIds(), []);
+
+  desktop.input("wheel");
+  desktop.roll(0, 0, 0);
+  await desktop.advance(APP_QUIET_MS);
+  assert.deepEqual(desktop.shown, [{ id: "a", triggerName: "appDwell" }]);
 });
