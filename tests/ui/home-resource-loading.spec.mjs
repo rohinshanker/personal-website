@@ -338,8 +338,31 @@ test.describe("event scheduler enabled", () => {
       Math.random = () => 0;
     });
     await page.clock.install();
+    // The test clock replaces `performance` and hides the navigation entry the
+    // reload trigger reads, so every load here reports the reload it is.
+    await page.addInitScript(() => {
+      performance.getEntriesByType = (type) => (type === "navigation" ? [{ type: "reload" }] : []);
+    });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/home.html", { waitUntil: "domcontentloaded" });
+
+    // Leaving an active Home arms the reload trigger. It fires 300 ms after the
+    // next load, and scheduling an event starts the trigger cooldown at once.
+    const reloadActiveHome = async () => {
+      await page.waitForFunction(() => window.homeActivation.isHomeActivationReady());
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForLoadState("load");
+      await page.waitForFunction(() => window.homeActivation.isHomeActivationReady());
+      await page.clock.runFor(450);
+    };
+    // The scheduler refuses a second trigger only while that cooldown runs.
+    const reloadScheduledAnEvent = async () =>
+      !(await page.evaluate(() => window.homeActivity.notifyActivity("pageReload")));
+
+    // An ordinary reload schedules an event, so the suppressed reloads below
+    // are quiet because of the reset and not because the trigger never ran.
+    await reloadActiveHome();
+    expect(await reloadScheduledAnEvent()).toBe(true);
 
     await page.evaluate(
       ({ proof, proofKey }) => {
@@ -361,25 +384,20 @@ test.describe("event scheduler enabled", () => {
       },
       { proof, proofKey },
     );
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadActiveHome();
     await expect.poll(() => adminStyleAttempts).toBe(1);
-    await page.waitForLoadState("load");
-    await page.clock.fastForward(450);
     expect(
       await page.evaluate(() => ({
         controller: typeof window.rohinAdminControlsController?.getState === "function",
         marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
         resetReload: window.homeWindows.wasAdminControlsResetReload(),
-        visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
-          (element) => getComputedStyle(element).display !== "none",
-        ).length,
       })),
     ).toEqual({
       controller: false,
       marker: null,
       resetReload: true,
-      visibleEvents: 0,
     });
+    expect(await reloadScheduledAnEvent()).toBe(false);
     consumeDiagnostics(diagnostics, {
       consoleErrors: ["Failed to load resource: net::ERR_FAILED"],
       requestFailures: [/styles\/home\/admin-controls\.css.*\(net::ERR_FAILED\)/],
@@ -399,25 +417,20 @@ test.describe("event scheduler enabled", () => {
       },
       { proof, proofKey },
     );
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForLoadState("load");
-    await page.clock.fastForward(450);
+    await reloadActiveHome();
     expect(adminStyleAttempts).toBe(1);
     expect(
       await page.evaluate(() => ({
         controller: typeof window.rohinAdminControlsController?.getState === "function",
         marker: sessionStorage.getItem("personalSiteAdminControlsResetPendingV1"),
         resetReload: window.homeWindows.wasAdminControlsResetReload(),
-        visibleEvents: [...document.querySelectorAll(".random-event-window")].filter(
-          (element) => getComputedStyle(element).display !== "none",
-        ).length,
       })),
     ).toEqual({
       controller: false,
       marker: null,
       resetReload: true,
-      visibleEvents: 0,
     });
+    expect(await reloadScheduledAnEvent()).toBe(false);
   });
 });
 
