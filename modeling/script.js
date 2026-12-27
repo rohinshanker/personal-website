@@ -10,6 +10,8 @@
   const ASSET_ROOT = "../";
   const DOWNLOAD_ICON = `${ASSET_ROOT}assets/app-icons/ico/download.ico`;
   const { createLoadingIndicator, isVideoSource, setLoading: setMediaLoading } = window.homeMedia;
+  /** Display-size versions of each photo; without it every photo loads its original. */
+  const modelingMedia = window.rohinModelingMedia || null;
   const SWIPE_MIN_DISTANCE = 40;
   const TOP_LINK_SCROLL_THRESHOLD = 480;
   const INCH_IN_CM = 2.54;
@@ -65,12 +67,14 @@
 
   const shootMedia = (shoot) =>
     shoot.files.map((filename, index) => {
-      const source = assetUrl(`${shoot.folder}/${filename}`);
+      const path = `${shoot.folder}/${filename}`;
       const video = isVideoSource(filename);
       return {
         alt: `${shoot.title}, ${video ? "video" : "photo"} ${counterText(index, shoot.files.length)}`,
-        source,
+        /** The original: the download target, and the fallback when no smaller version loads. */
+        source: assetUrl(path),
         video,
+        sizes: !video && modelingMedia ? modelingMedia.lookup(path) : null,
       };
     });
 
@@ -81,30 +85,124 @@
   const setLoading = (slot, isLoading) =>
     setMediaLoading(slot, isLoading, { assetRoot: ASSET_ROOT });
 
-  /**
-   * Assigns the real source to a deferred image or video and keeps the
-   * hourglass visible until the browser has the first frame.
-   */
-  const loadMedia = (slot, media, { onError } = {}) => {
-    if (media.dataset.loaded === "true") return;
-    media.dataset.loaded = "true";
+  /** Assigns a deferred clip its source and keeps the hourglass up until the first frame. */
+  const loadVideo = (slot, video, { onError } = {}) => {
+    if (video.dataset.loaded === "true") return;
+    video.dataset.loaded = "true";
     setLoading(slot, true);
     const finish = () => setLoading(slot, false);
-    const fail = () => {
-      finish();
-      if (onError) onError();
+    video.addEventListener("loadeddata", finish, { once: true });
+    video.addEventListener(
+      "error",
+      () => {
+        finish();
+        if (onError) onError();
+      },
+      { once: true },
+    );
+    video.src = video.dataset.src;
+    video.load();
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Photos: a small preview first, then the version the box needs. */
+
+  const sourceTokens = new WeakMap();
+
+  /**
+   * Points an image at a URL. Resolves once it has loaded and rejects if it fails;
+   * a later call on the same image supersedes this one, which then never settles.
+   */
+  const assignSource = (image, url) => {
+    const token = (sourceTokens.get(image) || 0) + 1;
+    sourceTokens.set(image, token);
+    return new Promise((resolve, reject) => {
+      const current = () => sourceTokens.get(image) === token;
+      image.onload = () => {
+        if (current()) resolve();
+      };
+      image.onerror = () => {
+        if (current()) reject(new Error(`Could not load ${url}`));
+      };
+      image.src = url;
+    });
+  };
+
+  const versionUrl = (version) => ({ width: version.width, url: assetUrl(version.url) });
+
+  /**
+   * Shows one photo in `image`, fitted into `box`, with the hourglass in `slot`.
+   * `load(start)` shows `start` (a version already in the cache) without the
+   * hourglass, else the preview with it; if that fails, the original once; if that
+   * fails too, `onFail`. Once a version shows, `upgrade()` swaps in the version the
+   * box needs, after it has downloaded and decoded, and never a smaller one.
+   */
+  const createPhotoView = ({ image, item, slot, box, canUpgrade = () => true, onFail }) => {
+    const { sizes } = item;
+    let started = false;
+    let disposed = false;
+    let shown = null;
+    let pending = null;
+
+    /** `shown` changes only once the new version is on screen; `pending` is the one on its way. */
+    const upgrade = async () => {
+      if (disposed || !sizes || !shown || !canUpgrade()) return;
+      const target = versionUrl(modelingMedia.chooseFor(sizes, box));
+      if (target.width <= Math.max(shown.width, pending?.width || 0)) return;
+      pending = target;
+      try {
+        await modelingMedia.fetchDecoded(target.url);
+        // Still wanted: not disposed, still selected, not overtaken by a larger version.
+        if (disposed || pending !== target || !canUpgrade()) return;
+        const previous = shown;
+        try {
+          await assignSource(image, target.url);
+          if (!disposed) shown = target;
+        } catch {
+          if (!disposed) assignSource(image, previous.url).catch(() => {});
+        }
+      } catch {
+        // A failed upgrade keeps the version on screen.
+      } finally {
+        if (pending === target) pending = null;
+      }
     };
-    if (media.matches("video")) {
-      media.addEventListener("loadeddata", finish, { once: true });
-      media.addEventListener("error", fail, { once: true });
-      media.src = media.dataset.src;
-      media.load();
-      return;
-    }
-    media.addEventListener("load", finish, { once: true });
-    media.addEventListener("error", fail, { once: true });
-    media.src = media.dataset.src;
-    if (media.complete && media.naturalWidth) finish();
+
+    const load = async (start = null) => {
+      if (started || disposed) return;
+      started = true;
+      const original = { width: sizes ? sizes.width : Infinity, url: item.source };
+      const steps = [start, sizes && versionUrl(modelingMedia.preview(sizes)), original].filter(
+        (step, index, all) => step && all.findIndex((other) => other?.url === step.url) === index,
+      );
+      for (const step of steps) {
+        if (disposed) return;
+        if (step !== start) setLoading(slot, true);
+        try {
+          await assignSource(image, step.url);
+        } catch {
+          continue;
+        }
+        if (disposed) return;
+        shown = step;
+        setLoading(slot, false);
+        upgrade();
+        return;
+      }
+      if (disposed) return;
+      setLoading(slot, false);
+      if (onFail) onFail();
+    };
+
+    return {
+      load,
+      upgrade,
+      /** The version on screen, or null before one has loaded. */
+      shown: () => shown,
+      dispose() {
+        disposed = true;
+      },
+    };
   };
 
   /* ------------------------------------------------------------------ */
@@ -266,7 +364,6 @@
         button.appendChild(
           element("img", "carousel__image", {
             alt: item.alt,
-            "data-src": item.source,
             decoding: "async",
             draggable: "false",
           }),
@@ -302,25 +399,49 @@
     let pendingTarget = null;
     let pendingTimer = 0;
 
-    const loadSlide = (slide) => {
-      const item = slide.querySelector("[data-src]");
-      if (!item) return;
-      loadMedia(slide, item, {
-        onError: () => {
-          slide.classList.add("is-unavailable");
-          const notice = element("p", "carousel__unavailable");
-          notice.textContent = `This ${item.matches("video") ? "clip" : "photo"} could not be loaded.`;
-          slide.appendChild(notice);
-        },
-      });
+    const showUnavailable = (slide, kind) => {
+      slide.classList.add("is-unavailable");
+      const notice = element("p", "carousel__unavailable");
+      notice.textContent = `This ${kind} could not be loaded.`;
+      slide.appendChild(notice);
     };
 
+    /** Photo views by slide index; clips have none. */
+    const views = slides.map((slide, slideIndex) => {
+      const image = slide.querySelector(".carousel__image");
+      if (!image) return null;
+      return createPhotoView({
+        image,
+        item: media[slideIndex],
+        slot: slide,
+        box: image.parentElement,
+        canUpgrade: () => active && slideIndex === index,
+        onFail: () => showUnavailable(slide, "photo"),
+      });
+    });
+    /** A resize can call for a larger version of the selected photo, never a smaller one. */
+    new ResizeObserver(() => {
+      if (active) views[index]?.upgrade();
+    }).observe(strip);
+
+    const loadSlide = (slide) => {
+      const slideIndex = Number(slide.dataset.carouselSlide);
+      if (views[slideIndex]) {
+        views[slideIndex].load();
+        return;
+      }
+      const video = slide.querySelector("video[data-src]");
+      if (video) loadVideo(slide, video, { onError: () => showUnavailable(slide, "clip") });
+    };
+
+    /** The selected slide first, then the next and the previous; only the selected one upgrades. */
     const loadAround = (center) => {
-      [center - 1, center, center + 1]
+      [center, center + 1, center - 1]
         .filter((candidate) => candidate >= 0 && candidate < slides.length)
         .forEach((candidate) => {
           loadSlide(slides[candidate]);
         });
+      views[center]?.upgrade();
     };
 
     const syncVideos = () => {
@@ -434,6 +555,8 @@
         syncVideos();
       },
       currentIndex: () => index,
+      /** The version a slide has on screen, or null; the viewer opens on it. */
+      shownPhoto: (slideIndex) => views[slideIndex]?.shown() || null,
       goTo,
       realign() {
         if (strip.clientWidth)
@@ -497,13 +620,26 @@
     document.body.appendChild(root);
 
     let state = null;
+    let photo = null;
     let lockedScrollY = 0;
     let swipeStart = null;
 
+    /** Warms the neighbours' previews, so a step to either shows a photo at once. */
     const preload = (item) => {
       if (!item || item.video) return;
       const image = new Image();
-      image.src = item.source;
+      image.src = item.sizes ? assetUrl(modelingMedia.preview(item.sizes).url) : item.source;
+    };
+
+    const showUnavailable = () => {
+      const notice = element("p", "lightbox__unavailable");
+      notice.textContent = "This photo could not be loaded.";
+      mediaSlot.appendChild(notice);
+    };
+
+    const releasePhoto = () => {
+      photo?.dispose();
+      photo = null;
     };
 
     const render = () => {
@@ -511,27 +647,39 @@
       const item = media[index];
       const previousVideo = mediaSlot.querySelector("video");
       if (previousVideo) previousVideo.pause();
+      releasePhoto();
+      setLoading(stage, false);
       title.textContent = shoot.title;
       download.update(shoot, media, index);
-      let node;
       if (item.video) {
-        node = element("video", "lightbox__video", {
+        const node = element("video", "lightbox__video", {
           controls: true,
           playsinline: true,
           preload: "metadata",
           "aria-label": item.alt,
           "data-src": item.source,
         });
+        mediaSlot.replaceChildren(node);
+        loadVideo(stage, node);
       } else {
-        node = element("img", "lightbox__image", {
+        // The original's size fixes the box, so a sharper version swaps in without a jump.
+        const node = element("img", "lightbox__image", {
           alt: item.alt,
           decoding: "async",
           draggable: "false",
-          "data-src": item.source,
+          width: item.sizes?.width,
+          height: item.sizes?.height,
         });
+        mediaSlot.replaceChildren(node);
+        photo = createPhotoView({
+          image: node,
+          item,
+          slot: stage,
+          box: mediaSlot,
+          onFail: showUnavailable,
+        });
+        photo.load(state.carousel.shownPhoto(index));
       }
-      mediaSlot.replaceChildren(node);
-      loadMedia(stage, node);
       preload(media[wrapIndex(index + 1, media.length)]);
       preload(media[wrapIndex(index - 1, media.length)]);
     };
@@ -577,6 +725,7 @@
       const { opener } = state;
       const video = mediaSlot.querySelector("video");
       if (video) video.pause();
+      releasePhoto();
       mediaSlot.replaceChildren();
       setLoading(stage, false);
       root.hidden = true;
@@ -638,6 +787,7 @@
     stage.addEventListener("pointercancel", () => {
       swipeStart = null;
     });
+    new ResizeObserver(() => photo?.upgrade()).observe(stage);
 
     return { open, dismiss };
   };

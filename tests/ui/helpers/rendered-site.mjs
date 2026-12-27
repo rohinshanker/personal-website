@@ -339,8 +339,31 @@ export const installHermeticNetwork = (context) =>
     },
   );
 
+const kebab = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
 /**
- * Serves every modeling photo as a one-pixel PNG and every modeling video as a
+ * Matches the URL of any display-size version of one modeling photo, as
+ * `scripts/build-modeling-media.mjs` names them: `<folder>/<stem>-<width>-<hash>.webp`.
+ *
+ * @param {string} source repository path of the original, such as `assets/modeling/x/1.jpg`.
+ */
+export const modelingPhotoVersion = (source) => {
+  const [, folder, stem] = source.match(/^assets\/modeling\/(?:.*\/)?([^/]+)\/([^/]+?)\.[^.]+$/);
+  return new RegExp(
+    `/assets/optimized/modeling/${kebab(folder)}/${kebab(stem)}-\\d+-[0-9a-f]{8}\\.webp$`,
+  );
+};
+
+/** Matches a modeling photo's original or any of its display versions. */
+export const MODELING_PHOTO_PATH =
+  /^\/assets\/(?:modeling\/.+\.(?:jpe?g|png|webp)|optimized\/modeling\/.+\.webp)$/i;
+
+/**
+ * Serves every modeling photo and its display versions as a one-pixel PNG and every modeling video as a
  * small valid H.264 clip, so gallery specs stay fast and hermetic without a
  * single 404. Pass a context so pages opened later, such as popups, inherit it.
  *
@@ -350,7 +373,10 @@ export const installStubbedModelingMedia = async (target) => {
   await target.route(servedPath(/^\/assets\/modeling\/.*\.(?:mp4|mov|webm)$/i), (route) =>
     route.fulfill({ body: stubVideo, contentType: "video/mp4" }),
   );
-  await target.route(servedPath(/^\/assets\/modeling\/.*\.(?:jpe?g|png)$/i), (route) =>
+  await target.route(servedPath(/^\/assets\/modeling\/.*\.(?:jpe?g|png|webp)$/i), (route) =>
+    route.fulfill({ body: ONE_PIXEL_PNG, contentType: "image/png" }),
+  );
+  await target.route(servedPath(/^\/assets\/optimized\/modeling\/.*\.webp$/i), (route) =>
     route.fulfill({ body: ONE_PIXEL_PNG, contentType: "image/png" }),
   );
 };

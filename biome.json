@@ -18,6 +18,7 @@
       "!assets",
       "!style.css",
       "!scripts/home/game-stats-backend.js",
+      "!scripts/home/modeling-media-data.js",
       "!workers/game-stats/src/issued-game-catalog.mjs"
     ]
   },

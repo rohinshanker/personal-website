@@ -1,5 +1,5 @@
 import { expect, test } from "./deterministic.mjs";
-import { openApp } from "./helpers/rendered-site.mjs";
+import { modelingPhotoVersion, openApp } from "./helpers/rendered-site.mjs";
 
 test.setTimeout(180_000);
 
@@ -88,7 +88,7 @@ test("shared carousel inset keeps Modeling media and loaders clear of the frame"
   });
 
   await page.route(
-    /\/assets\/modeling\/fast-sonder-lb2-may2025\/1\.jpg(?:\?.*)?$/i,
+    modelingPhotoVersion("assets/modeling/fast-sonder-lb2-may2025/1.jpg"),
     async (route) => {
       firstImageRequests += 1;
       await firstImageGate;

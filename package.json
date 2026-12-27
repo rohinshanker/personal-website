@@ -17,6 +17,8 @@
     "app-icons:check": "node scripts/build-app-icon-manifest.mjs --check",
     "study-resources:check": "node scripts/build-study-resources-manifest.mjs --check",
     "modeling:check": "node scripts/build-modeling-markup.mjs --check",
+    "modeling:media": "node scripts/build-modeling-media.mjs",
+    "modeling:media:check": "node scripts/build-modeling-media.mjs --check",
     "media:optimize": "node scripts/optimize-media.mjs",
     "media:check": "node scripts/optimize-media.mjs --check",
     "game-stats:integrity:check": "node scripts/update-game-integrity.mjs --check",

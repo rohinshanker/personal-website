@@ -563,6 +563,22 @@
     modelingPortfolio.shoots.map((shoot) => [shoot.id, shoot.links]),
   );
 
+  /** Display-size versions of the Modeling photos; without it Home shows the originals. */
+  const modelingMedia = window.rohinModelingMedia || null;
+
+  /**
+   * The version of a Modeling photo that fits `box` on this screen, or null for a
+   * clip or a file with no versions.
+   */
+  const modelingPhotoVersion = (source, box) => {
+    const sizes = modelingMedia?.lookup(source);
+    return sizes ? modelingMedia.chooseFor(sizes, box) : null;
+  };
+
+  /** What Home shows and preloads for each item of a Modeling gallery whose photos fit `box`. */
+  const modelingDisplaySources = (media, box) =>
+    media.map((source) => modelingPhotoVersion(source, box)?.url || source);
+
   const modelingGalleryData = Object.fromEntries(
     modelingPortfolio.shoots.map((shoot) => [
       shoot.id,
@@ -631,6 +647,9 @@
     }
 
     let currentIndex = 0;
+    /** Width of the version on screen, and of a larger one still downloading. */
+    let shownWidth = 0;
+    let pendingWidth = 0;
     const scroll = document.createElement("div");
     scroll.className = "gallery-scroll gallery-scroll--modeling";
 
@@ -690,15 +709,63 @@
       }
 
       scroll.replaceChildren(currentMedia);
+      const version = isVideo ? null : modelingPhotoVersion(source, scroll);
+      shownWidth = version?.width || 0;
+      pendingWidth = 0;
       if (isVideo) {
         currentMedia.src = source;
       } else {
-        loadGalleryImage(currentMedia, source);
+        loadGalleryImage(currentMedia, version?.url || source);
+        // A box that grew while the first version loaded is caught up once it shows.
+        currentMedia.addEventListener("load", upgradeShownPhoto, { once: true });
       }
       counter.textContent = galleryCounterText(currentIndex, media.length);
       if (gallery.autoplay && isVideo) playMediaElement(currentMedia);
-      return queueGallerySuccessors(currentMedia, media, currentIndex);
+      return queueGallerySuccessors(
+        currentMedia,
+        modelingDisplaySources(media, scroll),
+        currentIndex,
+      );
     };
+
+    /** The photo still on screen in a box that can be measured; a hidden gallery never upgrades. */
+    const isShowing = (image) =>
+      scroll.querySelector("img") === image &&
+      scroll.clientWidth > 0 &&
+      scroll.clientHeight > 0 &&
+      isVisibleMediaElement(image);
+
+    /** A larger box, such as an expanded window, swaps in a sharper version once it has decoded. */
+    const upgradeShownPhoto = () => {
+      const image = scroll.querySelector("img");
+      if (!image || !isShowing(image)) return;
+      const target = modelingPhotoVersion(media[currentIndex], scroll);
+      if (!target || target.width <= Math.max(shownWidth, pendingWidth)) return;
+      pendingWidth = target.width;
+      const settle = () => {
+        if (pendingWidth === target.width) pendingWidth = 0;
+      };
+      modelingMedia.fetchDecoded(target.url).then(() => {
+        settle();
+        if (!isShowing(image) || target.width <= shownWidth) return;
+        const previous = { width: shownWidth, url: image.getAttribute("src") };
+        const watch = new AbortController();
+        image.addEventListener("load", () => watch.abort(), { once: true, signal: watch.signal });
+        image.addEventListener(
+          "error",
+          () => {
+            watch.abort();
+            if (scroll.querySelector("img") !== image) return;
+            shownWidth = previous.width;
+            image.setAttribute("src", previous.url);
+          },
+          { once: true, signal: watch.signal },
+        );
+        shownWidth = target.width;
+        image.setAttribute("src", target.url);
+      }, settle);
+    };
+    new ResizeObserver(upgradeShownPhoto).observe(scroll);
 
     bindGalleryNavigation(
       previous,
@@ -714,7 +781,11 @@
     const initialPreloadTask = update();
     modelingGalleryPreloadRefreshers.set(container, () => {
       const currentMedia = scroll.querySelector("img, video");
-      return queueGallerySuccessors(currentMedia, media, currentIndex);
+      return queueGallerySuccessors(
+        currentMedia,
+        modelingDisplaySources(media, scroll),
+        currentIndex,
+      );
     });
     container.dataset.rendered = "true";
     setupGalleryControlLabels(container);
@@ -945,14 +1016,20 @@
     }).filter((panel) => panel?.classList.contains("is-hidden"));
   };
 
-  const inactiveModelingGallerySources = (root) =>
-    orderedHiddenViewerPanels(root)
+  /**
+   * The first item of each hidden shoot, at the size the shown shoot's box needs;
+   * every shoot shares that box.
+   */
+  const inactiveModelingGallerySources = (root) => {
+    const box = root.querySelector(".viewer-content:not(.is-hidden) .gallery-scroll--modeling");
+    return orderedHiddenViewerPanels(root)
       .map((panel) => panel.querySelector("[data-modeling-gallery]"))
       .filter(Boolean)
       .map((container) => modelingGalleryData[container.getAttribute("data-modeling-gallery")])
       .map((gallery) => gallery?.media || [])
-      .map((media) => galleryItemSource(media[0]))
+      .map((media) => modelingDisplaySources(media.slice(0, 1), box)[0])
       .filter(Boolean);
+  };
 
   const prewarmHiddenAppPanels = (root, shouldContinue) => {
     const panels = orderedHiddenViewerPanels(root);

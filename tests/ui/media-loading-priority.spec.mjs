@@ -1,5 +1,5 @@
 import { expect, test } from "./deterministic.mjs";
-import { settleFrames } from "./helpers/rendered-site.mjs";
+import { modelingPhotoVersion, settleFrames } from "./helpers/rendered-site.mjs";
 
 const ONE_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mNk+M/wHwAF/gL+q0g9QAAAAABJRU5ErkJggg==",
@@ -13,14 +13,18 @@ const pathfinderSources = [
   "/assets/creative-work/pathfinder-person.webp",
 ];
 
+/** Stand Still's clip, then its photos, each named by the matcher its display version answers. */
 const standStillSources = [
   "/assets/modeling/stand-still-mar26/1.mp4",
-  "/assets/modeling/stand-still-mar26/2.jpg",
-  "/assets/modeling/stand-still-mar26/3.jpg",
-  "/assets/modeling/stand-still-mar26/4.jpg",
-  "/assets/modeling/stand-still-mar26/5.jpg",
-  "/assets/modeling/stand-still-mar26/6.jpg",
+  ...["2", "3", "4", "5", "6"].map((name) => `photo ${name}`),
 ];
+const STAND_STILL_PHOTO_VERSIONS = ["2", "3", "4", "5", "6"].map((name) => [
+  `photo ${name}`,
+  modelingPhotoVersion(`assets/modeling/stand-still-mar26/${name}.jpg`),
+]);
+/** A clip by its path, a photo version by its photo, so the order reads the same at any width. */
+const standStillName = (path) =>
+  STAND_STILL_PHOTO_VERSIONS.find(([, pattern]) => pattern.test(path))?.[0] || path;
 
 const deferred = () => {
   let resolve;
@@ -126,8 +130,8 @@ test("Modeling warms mixed video and image carousel media in display order", asy
   const gates = new Map();
 
   await page.addInitScript(disableRandomEvents);
-  await page.route("**/assets/modeling/stand-still-mar26/*", async (route) => {
-    const path = new URL(route.request().url()).pathname;
+  const holdStandStill = async (route) => {
+    const path = standStillName(new URL(route.request().url()).pathname);
     requests.push(path);
     const gate = deferred();
     gates.set(path, gate);
@@ -136,7 +140,10 @@ test("Modeling warms mixed video and image carousel media in display order", asy
       body: ONE_PIXEL_PNG,
       contentType: path.endsWith(".mp4") ? "video/mp4" : "image/png",
     });
-  });
+  };
+  // An original photo would be logged by its own path and break the order below.
+  await page.route("**/assets/modeling/stand-still-mar26/*", holdStandStill);
+  await page.route("**/assets/optimized/modeling/stand-still-mar26/*", holdStandStill);
 
   await page.goto("/home.html");
   await page.locator('.taskbar-icon[data-app="modeling"]').click();

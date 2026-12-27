@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { expect, test } from "./deterministic.mjs";
 import {
   installStubbedModelingMedia,
+  modelingPhotoVersion,
   REVIEW_VIEWPORTS,
   settleRender,
 } from "./helpers/rendered-site.mjs";
@@ -61,7 +62,11 @@ const strip = (page, shoot) => section(page, shoot).locator(".carousel__strip");
 const counter = (page, shoot) => section(page, shoot).locator(".carousel__counter");
 const slide = (page, shoot, index) =>
   section(page, shoot).locator(`[data-carousel-slide="${index}"]`);
-const slideMedia = (page, shoot, index) => slide(page, shoot, index).locator("[data-src]");
+const slideMedia = (page, shoot, index) =>
+  slide(page, shoot, index).locator(".carousel__image, .carousel__video");
+/** Any display version of a shoot's photo; slides and the viewer never show the original. */
+const photoVersion = (shoot, index) =>
+  modelingPhotoVersion(`${shoot.folder}/${shoot.files[index]}`);
 const lightbox = (page) => page.locator("[data-lightbox]");
 
 const box = (locator) =>
@@ -166,17 +171,19 @@ test("loads only nearby slides and moves through Previous, Next, and the arrow k
   const total = FIRST.files.length;
   expect(total).toBeGreaterThanOrEqual(5);
 
-  await expect(slideMedia(page, FIRST, 0)).toHaveAttribute("src", /\.jpe?g$/i);
-  await expect(slideMedia(page, FIRST, 1)).toHaveAttribute("src", /\.jpe?g$/i);
+  await expect(slideMedia(page, FIRST, 0)).toHaveAttribute("src", photoVersion(FIRST, 0));
+  await expect(slideMedia(page, FIRST, 1)).toHaveAttribute("src", photoVersion(FIRST, 1));
   for (let index = 2; index < total; index += 1) {
     await expect(slideMedia(page, FIRST, index)).not.toHaveAttribute("src", /./);
   }
-  await expect(section(page, LAST).locator("[data-src][src]")).toHaveCount(0);
+  await expect(
+    section(page, LAST).locator(".carousel__image[src], .carousel__video[src]"),
+  ).toHaveCount(0);
 
   await section(page, FIRST).getByRole("button", { name: "Next photo" }).click();
   await expect(counter(page, FIRST)).toHaveText(`2 of ${total}`);
   await expectStripAt(page, FIRST, 1);
-  await expect(slideMedia(page, FIRST, 2)).toHaveAttribute("src", /\.jpe?g$/i);
+  await expect(slideMedia(page, FIRST, 2)).toHaveAttribute("src", photoVersion(FIRST, 2));
   await expect(slideMedia(page, FIRST, 4)).not.toHaveAttribute("src", /./);
 
   await slide(page, FIRST, 1).locator("button").focus();
@@ -194,8 +201,8 @@ test("loads only nearby slides and moves through Previous, Next, and the arrow k
   await expectStripAt(page, FIRST, total - 1);
 
   await section(page, LAST).scrollIntoViewIfNeeded();
-  await expect(slideMedia(page, LAST, 0)).toHaveAttribute("src", /\.jpg$/i);
-  await expect(slideMedia(page, LAST, 1)).toHaveAttribute("src", /\.jpg$/i);
+  await expect(slideMedia(page, LAST, 0)).toHaveAttribute("src", photoVersion(LAST, 0));
+  await expect(slideMedia(page, LAST, 1)).toHaveAttribute("src", photoVersion(LAST, 1));
   await expect(slideMedia(page, LAST, 3)).not.toHaveAttribute("src", /./);
 });
 
@@ -210,7 +217,7 @@ test("shows the Home hourglass over a photo until it finishes loading", async ({
     waitUntil: "domcontentloaded",
     settle: false,
     prepare: (target) =>
-      target.route(/\/assets\/modeling\/garb-merch-lighter-promo-feb26\/2\.jpg$/, async (route) => {
+      target.route(photoVersion(MERCH, 0), async (route) => {
         await gate;
         await route.fulfill({
           body: Buffer.from(
@@ -271,7 +278,7 @@ test("opens photos fullscreen, keeps the scroll position, traps focus, and resto
   await expect(viewer).toHaveAttribute("aria-modal", "true");
   await expect(viewer).toHaveAccessibleName(CIRQUE.title);
   await expect(viewer.locator("[data-lightbox-counter]")).toHaveText("1 of 5");
-  await expect(viewer.locator(".lightbox__image")).toHaveAttribute("src", /\/1\.jpg$/);
+  await expect(viewer.locator(".lightbox__image")).toHaveAttribute("src", photoVersion(CIRQUE, 0));
   await expect(viewer.locator(".lightbox__image")).toHaveAttribute(
     "alt",
     `${CIRQUE.title}, photo 1 of 5`,
@@ -285,7 +292,7 @@ test("opens photos fullscreen, keeps the scroll position, traps focus, and resto
 
   await page.keyboard.press("ArrowRight");
   await expect(viewer.locator("[data-lightbox-counter]")).toHaveText("2 of 5");
-  await expect(viewer.locator(".lightbox__image")).toHaveAttribute("src", /\/2\.jpg$/);
+  await expect(viewer.locator(".lightbox__image")).toHaveAttribute("src", photoVersion(CIRQUE, 1));
   await expect(counter(page, CIRQUE)).toHaveText("2 of 5");
   await viewer.getByRole("button", { name: "Next photo" }).click();
   await expect(viewer.locator("[data-lightbox-counter]")).toHaveText("3 of 5");
@@ -383,7 +390,10 @@ test("video slides keep native controls and only enter the viewer through the ti
   await expect(viewerVideo).toHaveAttribute("controls", "");
   await expect(viewerVideo).toHaveAttribute("src", /1\.mp4$/);
   await page.keyboard.press("ArrowRight");
-  await expect(viewer.locator("img.lightbox__image")).toHaveAttribute("src", /2\.jpg$/);
+  await expect(viewer.locator("img.lightbox__image")).toHaveAttribute(
+    "src",
+    photoVersion(STAND_STILL, 1),
+  );
   await expect(viewer.locator("video")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();

@@ -40,6 +40,8 @@ const SHIPPED_SOURCES = [
   "scripts/home/events/social-posts.js",
   "scripts/home/system-alerts.js",
   "scripts/home/modeling-portfolio.js",
+  "scripts/home/modeling-media-data.js",
+  "scripts/home/modeling-media.js",
   "scripts/home/admin-controls.js",
   "scripts/home/text-selection-cursor.js",
   "scripts/home/app-icon-manifest.js",

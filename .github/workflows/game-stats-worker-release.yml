@@ -78,6 +78,8 @@ jobs:
         run: npm run study-resources:check
       - name: Verify generated Home modeling markup
         run: npm run modeling:check
+      - name: Verify modeling photo display versions
+        run: npm run modeling:media:check
       - name: Verify optimized media derivatives
         run: npm run media:check
       - name: Verify Worker deployment bundle

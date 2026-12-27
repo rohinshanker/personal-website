@@ -92,7 +92,7 @@ test("gallery image loads use a local hourglass overlay instead of stale or empt
   );
   assert.match(
     main,
-    /scroll\.replaceChildren\(currentMedia\);[\s\S]{0,180}loadGalleryImage\(currentMedia, source\)/,
+    /scroll\.replaceChildren\(currentMedia\);[\s\S]{0,320}loadGalleryImage\(currentMedia, version\?\.url \|\| source\)/,
   );
   assert.match(
     media,

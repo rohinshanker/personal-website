@@ -3,6 +3,7 @@ import {
   DETERMINISTIC_RANDOM_DRAW,
   FROZEN_INSTANT,
   installStubbedModelingMedia,
+  MODELING_PHOTO_PATH,
   openHomeDesktop,
   REVIEW_VIEWPORT,
   REVIEW_VIEWPORTS,
@@ -38,8 +39,7 @@ const cursorPack = (locator) =>
   );
 
 const isModelingPhoto = (url) =>
-  url.origin === TEST_SERVER_ORIGIN &&
-  /^\/assets\/modeling\/.+\.(?:jpe?g|png)$/i.test(url.pathname);
+  url.origin === TEST_SERVER_ORIGIN && MODELING_PHOTO_PATH.test(url.pathname);
 
 /**
  * Holds every modeling photo until the returned callback runs, so a loading
