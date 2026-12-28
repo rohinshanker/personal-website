@@ -627,3 +627,67 @@ test("a stored verification resumes by resending its exact finish", async () => 
     /receipt/,
   );
 });
+
+test("a resume retries a failure inside its first two seconds", async (t) => {
+  mockClock(t);
+  // The move made meanwhile joins after the acknowledgment.
+  const fast = await createStrictServer();
+  const quick = createSession(fast);
+  await quick.session.issueGame(config);
+  fast.failNext("/timing", httpError(503), new TypeError("Failed to fetch"));
+  const resuming = quick.session.resumeGame();
+  quick.session.recordInput({ op: "early" });
+  await advance(t, 1500);
+  assert.equal((await resuming)?.phase, "running");
+  assert.equal(requestsTo(fast, "/timing").length, 3);
+  assert.deepEqual(quick.errors, []);
+  await quick.session.claimCompletion().finish("event-resume-fast");
+  assert.deepEqual(fast.finishInputs(), ["early"]);
+});
+
+// The Worker would start its clock only when a late resume arrived, so a
+// Retry-After or an attempt that ends past two seconds is final, and play made
+// meanwhile can never be appended after a later acknowledgment.
+test("a resume refused with a long Retry-After is final", async (t) => {
+  mockClock(t);
+  const limited = await createStrictServer();
+  const refused = createSession(limited);
+  await refused.session.issueGame(config);
+  limited.failNext("/timing", httpError(429, { retryAfterMs: 20_000 }));
+  const refusedResume = refused.session.resumeGame();
+  refused.session.recordInput({ op: "uncharged" });
+  await advance(t, 25_000, 1000);
+  assert.equal(await refusedResume, null);
+  assert.equal(requestsTo(limited, "/timing").length, 1);
+  assert.equal(refused.session.hasIssuedGame(), false);
+  assert.equal(refused.errors[0].details.stage, "timing");
+  assert.equal(refused.errors[0].error.status, 429);
+});
+
+test("a resume attempt that fails after two seconds is final", async (t) => {
+  mockClock(t);
+  const stalled = await createStrictServer();
+  const slow = createSession(stalled);
+  await slow.session.issueGame(config);
+  const held = stalled.hold("/timing", "resume");
+  stalled.failNext("/timing", httpError(503));
+  const slowResume = slow.session.resumeGame();
+  await held.sent.promise;
+  await advance(t, 2500);
+  held.release.resolve();
+  await advance(t, 5000);
+  assert.equal(await slowResume, null);
+  assert.equal(requestsTo(stalled, "/timing").length, 1);
+  assert.equal(slow.session.hasIssuedGame(), false);
+});
+
+test("a pause, which only charges more time, keeps the longer retry budget", async (t) => {
+  mockClock(t);
+  const pausing = await createStrictServer();
+  const paused = await startedSession(pausing);
+  pausing.failNext("/timing", httpError(429, { retryAfterMs: 20_000 }));
+  const pause = paused.session.pauseGame();
+  await advance(t, 20_500, 500);
+  assert.equal((await pause)?.phase, "paused");
+  assert.equal(requestsTo(pausing, "/timing").length, 3);
+});

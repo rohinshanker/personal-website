@@ -85,6 +85,11 @@
 
   const REQUEST_RETRY_BUDGET_MS = 30_000;
 
+  // The Worker starts or restarts a clock when a resume arrives, and inputs
+  // made while it travels join afterwards uncharged. So a resume retries only
+  // a fast failure; pause, finish and continuation only ever charge more.
+  const RESUME_RETRY_BUDGET_MS = 2_000;
+
   // A board start may take this long to connect, preflight and retry before
   // the board plays local-only: past the three seconds a slow mobile
   // connection needs, and within the ten seconds a waiting player tolerates.
@@ -434,7 +439,11 @@
               signal,
               keepalive: operation === "pause",
             }),
-          { signal, canContinue: () => entry.eligible && !expired(entry) },
+          {
+            signal,
+            canContinue: () => entry.eligible && !expired(entry),
+            budgetMs: operation === "resume" ? RESUME_RETRY_BUDGET_MS : REQUEST_RETRY_BUDGET_MS,
+          },
         );
         const next = normalizeIssuedTiming(response.timing);
         if (
