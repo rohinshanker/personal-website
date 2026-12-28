@@ -4,16 +4,12 @@
 - Status: active
 - Opened: 2026-12-21
 - Updated: 2026-12-27
-- Current State: In progress. The owner asked on 2026-12-21 for a ticket for future implementation ("t2 can have a ticket opened for future implementation") and on 2026-12-27 for the fix and a commit ("use this session as a coordinator to complete the minesweeper ticket + text cursor fix, commit those when they are done"). A writer agent builds it on local branch `agent/audit-text-cursor`, cut from `agent/leaderboard-audit-and-cursor`. Nothing is pushed.
-- Verification: None yet. The cause was reproduced on 2026-12-21 while repairing `tests/ui/video-editor.spec.mjs`: with the editor's cursor images delayed by 100 ms or more, 30 of 30 runs lost the text cursor on a resting pointer.
-- Cleanup: Resolve when the fix ships. Add the rule to `docs/validation/custom-cursors.md`, then delete this ticket and its queue row.
+- Current State: Fixed in `b2d9668d` on local branch `agent/leaderboard-audit-and-cursor`: `pageshow` clears the pointer state only when `event.persisted` is true, so a pointer resting on text through `load` keeps the text cursor, and a page restored from the back-forward cache still starts clean. Not pushed; it goes to `main` with the leaderboard fixes on the owner's word. He asked on 2026-12-21 for a ticket ("t2 can have a ticket opened for future implementation") and on 2026-12-27 for the fix and a commit.
+- Verification: `tests/custom-cursor-selection.test.mjs` 7 of 7. Three browser tests, for Home, Modeling and the Video Editor, hold a resource so the pointer rests on text through `load`, expect the text cursor, then expect a persisted `pageshow` to clear it; they pass in the full browser suite's 973 of 973 on the integrated tree. The browser tests that waited for `load` before their first pointer move no longer do. Chromium reloaded these pages instead of restoring them from the back-forward cache, so the persisted case is a simulated event, not a real restore. A writer agent (W4, Codex) built it and the coordinator read the change; it had no separate reviewer.
+- Cleanup: After the push deploys, delete this ticket and its queue row. The rule is already in `docs/validation/custom-cursors.md` and `docs/validation/site-quality-gates.md`.
 
 Agent-written; the owner has read a one-line summary in chat, not this file.
 
 ## Cause
 
-`clearPointerCursorState` runs on every `pageshow`. It cancels the pending hit test, forgets the pointer position and removes the hover class. A page's first `pageshow` follows `load`, so a pointer that moved onto text before `load` and then stays still keeps the default cursor until it moves again. The clearing is there for a page restored from the back-forward cache, where the remembered position is stale.
-
-## Intended change
-
-Clear on `pageshow` only when `event.persisted` is true. A browser test moves the pointer onto text before `load`, holds it, and expects the text cursor after `load`; a second restores a page from the back-forward cache and expects the state cleared. `tests/custom-cursor-selection.test.mjs` already lists `pageshow` among the clearing events and needs the same distinction. The browser tests that wait for `load` before their first pointer move (`docs/validation/site-quality-gates.md`) can then drop that wait.
+Before the fix, `clearPointerCursorState` ran on every `pageshow`. It cancelled the pending hit test, forgot the pointer position and removed the hover class. A page's first `pageshow` follows `load`, so a pointer that moved onto text before `load` and then stayed still kept the default cursor until it moved again. The clearing was there for a page restored from the back-forward cache, where the remembered position is stale; that case still clears.
