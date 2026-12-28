@@ -30,7 +30,7 @@ test("Game Progress keeps a saved profile immutable and gives new profiles ten r
   assert.match(source, /const createGameProgressProfile = async \(\) => \{/);
   assert.match(
     source,
-    /let profile = isGameStatsPublishableProfile\(gameStatsProfile\) \? gameStatsProfile : null;\n  if \(\n    !profile &&\n    \(event\.type === "win" \|\|[\s\S]*?gameStatsEventQualifiesForLeaderboard\(event\)\)/,
+    /let profile = isGameStatsPublishableProfile\(gameStatsProfile\) \? gameStatsProfile : null;\n(?:\s*\/\/[^\n]*\n)*\s*if \(\n\s*!profile &&\n\s*!resumed &&\n\s*\(event\.type === "win" \|\|[\s\S]*?gameStatsEventQualifiesForLeaderboard\(event\)\)/,
   );
   assert.match(source, /event\.profile = normalizeGameStatsEventProfile\(profile\);/);
 });
