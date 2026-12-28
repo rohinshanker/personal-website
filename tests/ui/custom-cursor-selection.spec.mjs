@@ -216,7 +216,7 @@ test("selectable text follows real cursor behavior on both routes and the viewpo
 }) => {
   const consoleWarnings = await preparePage(page);
 
-  await page.goto("/index.html", { waitUntil: "load" });
+  await page.goto("/index.html", { waitUntil: "domcontentloaded" });
   const loaderCopy = page.locator("#loader-copy");
   const cancelButton = page.locator("#cancel-button");
   const proceedButton = page.locator("#proceed-button");
@@ -264,7 +264,7 @@ test("selectable text follows real cursor behavior on both routes and the viewpo
     });
   }
 
-  await page.goto("/home.html", { waitUntil: "load" });
+  await page.goto("/home.html", { waitUntil: "domcontentloaded" });
   const paragraph = page.locator("#about-window .about-website-section p");
   for (const viewport of viewports) {
     await test.step(`home light ${viewport.name}`, async () => {
@@ -312,7 +312,7 @@ test.describe("real touch input", () => {
 
   test("touch input and cancellation cannot leave sticky text cursor state", async ({ page }) => {
     const consoleWarnings = await preparePage(page);
-    await page.goto("/home.html", { waitUntil: "load" });
+    await page.goto("/home.html", { waitUntil: "domcontentloaded" });
 
     const paragraph = page.locator("#about-window .about-website-section p");
     const { start } = await textDragPoints(paragraph);
@@ -355,7 +355,7 @@ test.describe("real touch input", () => {
 test("Admin Pick on Screen uses precision and restores the prior cursor", async ({ page }) => {
   const consoleWarnings = await preparePage(page, { administratorAccess: true });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/home.html", { waitUntil: "load" });
+  await page.goto("/home.html", { waitUntil: "domcontentloaded" });
 
   const target = page.locator('.taskbar-icon[data-app="image-tools"]');
   const cursorBefore = await cursorOf(target);
@@ -380,3 +380,84 @@ test("Admin Pick on Screen uses precision and restores the prior cursor", async 
   await expectNoPageOverflow(page);
   expectNoUnexpectedWarnings(consoleWarnings);
 });
+
+for (const { name, path, selector } of [
+  { name: "Home", path: "/home.html", selector: "#about-window .about-website-section p" },
+  { name: "Modeling", path: "/modeling/", selector: ".portfolio-summary" },
+  { name: "Video Editor", path: "/video-editor/", selector: "#video-editor-auth-description" },
+]) {
+  test(`${name} retains the text cursor through initial load and clears a persisted pageshow`, async ({
+    page,
+  }, testInfo) => {
+    await preparePage(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    // An eager image holds load without blocking scripts or DOMContentLoaded.
+    await page.route("**/cursor-load-gate.png", async (route) => {
+      await held;
+      await route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+    });
+    await page.route(`**${path}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        body: (await response.text()).replace(
+          "</body>",
+          '<img hidden src="/cursor-load-gate.png" alt=""></body>',
+        ),
+      });
+    });
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    const copy = page.locator(selector);
+    const points = await hoverSelectableText(page, copy);
+    expect(await page.evaluate(() => document.readyState)).not.toBe("complete");
+    release();
+    await page.waitForLoadState("load");
+    // The initial pageshow follows load; await its delivery without moving.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expectHoverTarget(page, copy);
+    expect(await cursorOf(copy)).toContain("generated-png/text-light.png");
+    await page.screenshot({ path: testInfo.outputPath(`${name}-resting-text.png`) });
+    await moveToBlankViewportArea(page);
+    await page.mouse.move(points.start.x, points.start.y);
+    await expectHoverTarget(page, copy);
+    expect(await cursorOf(copy)).toContain("generated-png/text-light.png");
+
+    await page.evaluate(() => {
+      window.cursorRestoreObserved = false;
+      window.addEventListener("pageshow", (event) => {
+        window.cursorRestoreObserved = event.persisted;
+      });
+    });
+    await page.goto("/index.html");
+    await page.goBack();
+    const restored = await page.evaluate(() => window.cursorRestoreObserved === true);
+    if (!restored) {
+      // Headless Chromium did a fresh navigation in this routed harness.
+      testInfo.annotations.push({
+        type: "restore",
+        description: "goBack loaded a fresh document; persisted pageshow is simulated.",
+      });
+      await hoverSelectableText(page, copy);
+      await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      });
+    }
+    await expectNoHoverTarget(page);
+    await expectRootSelectionState(page, false);
+    expect(await cursorOf(copy)).not.toContain("generated-png/text-light.png");
+    await page.mouse.move(2, 2);
+    await page.mouse.move(points.start.x, points.start.y);
+    await expectHoverTarget(page, copy);
+    expect(await cursorOf(copy)).toContain("generated-png/text-light.png");
+  });
+}

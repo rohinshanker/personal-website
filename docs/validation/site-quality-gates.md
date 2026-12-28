@@ -66,8 +66,9 @@ Keep tests independent of machine load:
 
 - A Node test bounds counted work (operations, search nodes, draws) and injects
   its clock. A wall-clock limit is safe only on a median over many samples.
-- A browser spec reading pointer cursor state waits for the `load` state before
-  its first pointer move; the page's first `pageshow` clears that state.
+- A browser spec reading pointer cursor state may move before `load`. Initial
+  `pageshow` preserves the pointer; only a persisted cache restore clears it.
+  Hold a resource to test a pointer resting on text through `load`.
 
 For a deterministic natural-event test, isolate its registered candidate instead
 of relying on family registration order. Drive the real activity notification or

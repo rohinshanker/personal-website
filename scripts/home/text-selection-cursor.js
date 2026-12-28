@@ -255,7 +255,9 @@
     window.addEventListener("scroll", schedulePointerHitTest, { passive: true });
     window.addEventListener("resize", schedulePointerHitTest, { passive: true });
     window.addEventListener("blur", clearPointerCursorState);
-    window.addEventListener("pageshow", clearPointerCursorState);
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) clearPointerCursorState();
+    });
 
     clearPointerCursorState();
   };

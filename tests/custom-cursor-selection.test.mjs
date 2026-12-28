@@ -158,7 +158,7 @@ test("selection state is limited to an active primary-pointer gesture and always
       `Missing ${eventName} lifecycle handling`,
     );
   }
-  for (const eventName of ["blur", "pageshow", "scroll", "resize"]) {
+  for (const eventName of ["blur", "scroll", "resize"]) {
     assert.match(
       script,
       new RegExp(`addEventListener\\(["']${eventName}["']`),
@@ -206,4 +206,11 @@ test("text hover and active selection styling do not remap unrelated cursor toke
   for (const token of ["select", "help", "move", "unavailable", "resize-ew", "resize-nwse"]) {
     assert.match(styles, new RegExp(`cursor:\\s*var\\(--cursor-${token}\\)\\s*!important`));
   }
+});
+
+test("pageshow clears stale pointer state only on a persisted restore", () => {
+  assert.match(
+    script,
+    /addEventListener\("pageshow", \(event\) => \{\s*if \(event\.persisted\) clearPointerCursorState\(\);\s*\}\)/,
+  );
 });

@@ -28,6 +28,11 @@
   Pointer release, cancellation, lost capture, blur, page hiding, and
   deauthentication clear editor drag or resize cursor state.
 
+Initial `pageshow` preserves a remembered pointer and pending text hit test, so
+a pointer resting on text through `load` retains the I-beam without moving.
+Only `pageshow` with `persisted: true` clears stale pointer and selection state
+on a back-forward cache restore. Blur still clears state unconditionally.
+
 ## Shared runtime and guards
 
 Home, Modeling and Video Editor load `scripts/home/core/cursor-mode.js` before their

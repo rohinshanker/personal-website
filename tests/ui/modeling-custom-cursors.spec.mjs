@@ -84,7 +84,7 @@ const openModeling = async (page, viewport, { cursorMode, settle = true, prepare
     },
     { draw: DETERMINISTIC_RANDOM_DRAW, key: CURSOR_MODE_KEY, mode: cursorMode ?? null },
   );
-  await page.goto("/modeling/", { waitUntil: settle ? "load" : "domcontentloaded" });
+  await page.goto("/modeling/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("section.shoot").first()).toBeVisible();
   if (settle) await settleRender(page);
 };
