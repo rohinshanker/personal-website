@@ -198,6 +198,7 @@ for (const [name, label, fault, tail] of [
 
 test("M2: a win interrupted by a reload during verification publishes after the page returns", async ({
   page,
+  diagnostics,
 }) => {
   let left = false;
   const backend = await install(page, (call) => {
@@ -211,8 +212,20 @@ test("M2: a win interrupted by a reload during verification publishes after the 
   await expect.poll(() => seen(backend, FINISH).length).toBeGreaterThan(0);
   expect(backend.verifiedEvents("minesweeper")).toHaveLength(0);
   left = true;
+  const before = backend.calls.length;
   await reloadHome(page);
   await expectVerified(backend, "minesweeper");
+  // The returning page sends the finish the Worker already holds, to the
+  // letter, and the Worker carries on with that job: one result, sent once.
+  const [first] = seen(backend, FINISH);
+  const [resumed] = backend.calls.slice(before).filter((call) => call.label === FINISH);
+  expect(JSON.stringify(resumed.body)).toBe(JSON.stringify(first.body));
+  expect(resumed.status).toBe(202);
+  expect(seen(backend, PUBLISH).map((call) => call.status)).toEqual([201]);
+  consumeDiagnostics(diagnostics, {
+    consoleErrors: ["net::ERR_FAILED"],
+    requestFailures: [sessionRequest("finish")],
+  });
 });
 
 test("M3: a board request that takes four seconds still gives a verified game", async ({
