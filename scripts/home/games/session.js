@@ -487,6 +487,11 @@
      * everything since its last acknowledgment, the time away included. The
      * browser claims no time of its own. A leaving pause that did arrive carried
      * the same evidence, so the server answers this one by replaying it.
+     *
+     * Another live page may still be playing that save, and a pause from here
+     * would end its run. So the pause waits for `saved.claimSession`, the caller's
+     * proof that no other page owns the session; without one it is never sent and
+     * the restore is refused as before.
      */
     const sendLatePause = async (entry, candidate, inputs, inputHash) => {
       const response = await request(
@@ -524,7 +529,11 @@
             }
           });
           const inputHash = await replayHash(inputs);
-          if (candidate.timing.phase === "running") {
+          if (
+            candidate.timing.phase === "running" &&
+            typeof saved.claimSession === "function" &&
+            (await saved.claimSession()) === true
+          ) {
             await sendLatePause(entry, candidate, inputs, inputHash);
           }
           const response = await request(

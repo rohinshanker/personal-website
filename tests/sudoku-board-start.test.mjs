@@ -95,6 +95,8 @@ async function controller(
     }) : null;
     let sudokuPendingRestore = null;
     const endSudokuRestoreWait = () => {};
+    const holdSudokuSessionLock = (id) => { (seen.locks ||= []).push(['hold', id]); };
+    const releaseSudokuSessionLock = () => { (seen.locks ||= []).push(['release']); };
     let sudokuPuzzleReady = true;
     let sudokuPuzzleRequestToken = 0;
     let sudokuPendingDifficulty = null;
@@ -172,6 +174,7 @@ async function controller(
   return { context, seen };
 }
 const issued = (gameId = "server-board", difficulty = "easy") => ({
+  id: gameId,
   gameId,
   sessionKey: gameId + "-key",
   initial: { difficulty, puzzle, solution },
@@ -190,8 +193,11 @@ test("issuance commits one board without consuming a local puzzle; carried Notes
   assert.deepEqual(seen.inputs, []);
   assert.deepEqual(seen.boards, []);
   assert.equal(seen.workerCalls, 0);
+  // A new puzzle lets go of the old session's lock and holds the issued one's.
+  assert.deepEqual(JSON.parse(JSON.stringify(seen.locks)), [["release"]]);
   reply.resolve(issued());
   await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(seen.locks)), [["release"], ["hold", issued().id]]);
   assert.deepEqual(seen.boards, ["server-board"]);
   assert.equal(seen.workerCalls, 0);
   assert.equal(context.read().pending, false);

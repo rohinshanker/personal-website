@@ -173,8 +173,16 @@ replacement game. The controller rebuilds the original initial state and replay
 and verifies that values/notes match the saved board before adopting it.
 
 A save whose descriptor says `running` never had its leaving pause acknowledged
-(a crash, a force-quit, no network). `restoreGame` first sends that pause
-through `/timing` with the saved revision and prefix, then restores. The server
+(a crash, a force-quit, no network), or that another page is still playing it.
+Only the page that owns a session may pause it: Sudoku holds a Web Lock named
+`sudoku-session:<id>` for as long as it owns a session it issued or restored,
+and the browser frees it when the page closes, reloads, navigates or crashes.
+Before the late pause, `restoreGame` asks `saved.claimSession()`, which takes
+that lock with `ifAvailable`. Held elsewhere, refused, or without Web Locks,
+ownership is unknown and no pause is sent: the restore goes alone and a running
+session stays local-only, while the page playing it keeps its proof. Once
+claimed, the pause goes through `/timing` with the saved revision and prefix,
+then the restore. The server
 charges everything since its last acknowledgment, the time away included; the
 browser asserts no time. A leaving pause that did arrive carried the same
 evidence, so the server replays it and adds nothing. A refused or failed late
@@ -202,7 +210,7 @@ original issue timestamp; new verified boards do not share that reusable proof.
 Tests: `tests/sudoku-restore-late-pause.test.mjs` (browser adapter against the
 Worker on SQLite), `tests/game-replay-session.test.mjs`, and
 `tests/ui/sudoku-restore-wait.spec.mjs` (fake clock; waiting, bound, offline,
-new puzzle, late pause, four review viewports).
+new puzzle, late pause, two pages on one save, four review viewports).
 
 ## Execution limits and CPU qualification
 

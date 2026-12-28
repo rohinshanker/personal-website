@@ -537,7 +537,8 @@ test("running saves send their pause late, claiming no time, and missing continu
   await fixture.session.issueGame(config);
   await fixture.session.resumeGame();
   fixture.session.recordInput({ op: "edit", index: 1, value: "2" });
-  const saved = fixture.session.exportGame();
+  const exported = fixture.session.exportGame();
+  const saved = { ...exported, claimSession: async () => true };
   fixture.requests.length = 0;
   assert.ok(await fixture.session.restoreGame(saved));
   assert.deepEqual(
@@ -566,4 +567,40 @@ test("running saves send their pause late, claiming no time, and missing continu
     assert.equal(disordered.errors[0].code, "invalid-response");
     assert.equal(disordered.requests.length, 1, "an out-of-order pause sends no restore");
   }
+
+  // Without the caller's proof that no other page owns the session, the pause
+  // is never sent: the restore goes alone and a running clock is not restorable.
+  const running = async () => {
+    const page = await harness({ descriptor: fixture.issued });
+    await page.session.issueGame(config);
+    await page.session.resumeGame();
+    page.requests.length = 0;
+    return page;
+  };
+  for (const claimSession of [undefined, async () => false, async () => "yes", "true"]) {
+    const unowned = await running();
+    assert.equal(await unowned.session.restoreGame({ ...exported, claimSession }), null);
+    assert.deepEqual(
+      unowned.requests.map(({ path }) => path.split("/").at(-1)),
+      ["restore"],
+    );
+  }
+  // A claim that answers synchronously still counts.
+  const synchronous = await running();
+  assert.ok(await synchronous.session.restoreGame({ ...exported, claimSession: () => true }));
+  assert.deepEqual(
+    synchronous.requests.map(({ path }) => path.split("/").at(-1)),
+    ["timing", "restore"],
+  );
+  const failing = await running();
+  const claimError = new Error("locks unavailable");
+  const claimed = await failing.session.restoreGame({
+    ...exported,
+    claimSession: async () => {
+      throw claimError;
+    },
+  });
+  assert.equal(claimed, null);
+  assert.deepEqual(failing.requests, [], "a claim that fails sends nothing");
+  assert.equal(failing.errors[0], claimError);
 });

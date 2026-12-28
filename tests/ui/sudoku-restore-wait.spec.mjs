@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 import { expect, test } from "./deterministic.mjs";
 import {
+  consumeDiagnostics,
   DETERMINISTIC_RANDOM_DRAW,
   FROZEN_INSTANT,
   installGameStatsBackend,
@@ -22,7 +23,8 @@ test.setTimeout(120_000);
  * board does not change before the reply. Opening the window with such a save
  * holds Play on the loader until the restore answers, for three seconds at most,
  * and not at all offline. A save whose leaving pause never reached the server
- * sends that pause late, and the clock then shows the time the server counted.
+ * sends that pause late, and the clock then shows the time the server counted,
+ * unless another page still owns the session.
  */
 
 const SUDOKU_STORAGE_KEY = "personalSiteSudokuStateV1";
@@ -67,14 +69,19 @@ const readBoard = (page) =>
 /**
  * Plays one entry on an issued board and leaves the page ready to reload with a
  * save that carries the proof. With `pause`, the server acknowledges a pause
- * first; without it the save says the clock was running.
+ * first; without it the save says the clock was running. With `target` set to
+ * the context, every page in it talks to the same server.
  */
-const prepareSavedPuzzle = async (page, viewport, { pause = true, elapsedMs = 0 } = {}) => {
+const prepareSavedPuzzle = async (
+  page,
+  viewport,
+  { pause = true, elapsedMs = 0, target = page } = {},
+) => {
   await page.clock.install({ time: FROZEN_INSTANT });
   await page.setViewportSize(viewport);
-  await installGameStatsBackend(page, { apiBaseUrl: ISSUED_API_BASE_URL });
+  await installGameStatsBackend(target, { apiBaseUrl: ISSUED_API_BASE_URL });
   const board = sudokuBoard();
-  const api = await installVerifiedGames(page, { boards: { sudoku: board }, elapsedMs });
+  const api = await installVerifiedGames(target, { boards: { sudoku: board }, elapsedMs });
   await page.addInitScript(
     ({ draw, marker, profileKey, savedProfile }) => {
       Math.random = () => draw;
@@ -406,6 +413,68 @@ test("a save whose leaving pause was lost is paused late and shows the time away
   await expect(win.locator("#sudoku-time")).toHaveText(/^Time: 01:3[5-9]$/);
   expect(await readBoard(page)).toMatchObject({ playing: true, session: true });
   await expect.poll(async () => (await readSave(page)).verified?.descriptor.id).toBe(board.id);
+});
+
+test("a second page on a running save sends no pause while the playing page keeps it", async ({
+  page,
+  context,
+  diagnostics,
+}) => {
+  const { api, board } = await prepareSavedPuzzle(page, REVIEW_VIEWPORTS[2], {
+    pause: false,
+    target: context,
+  });
+  const saved = await readSave(page);
+  const timingBefore = api.timing.length;
+  // The server still runs the playing page's clock, so it refuses a restore.
+  api.refuseRestore();
+  const second = await context.newPage();
+  await second.addInitScript((draw) => {
+    Math.random = () => draw;
+  }, DETERMINISTIC_RANDOM_DRAW);
+  await second.goto("/home.html", { waitUntil: "load" });
+  await expect.poll(() => api.restores.length).toBe(1);
+  // The playing page holds the session's lock, so the second page stays local
+  // without pausing the clock the playing page is still running.
+  await expect.poll(async () => (await readSave(page))?.verified ?? null).toBeNull();
+  expect(api.timing.slice(timingBefore)).toEqual([]);
+  expect(await readBoard(second)).toMatchObject({ session: false });
+  expect(await readBoard(page)).toMatchObject({ playing: true, session: true });
+  // The playing page still exports its proof: the save is its own again.
+  await page.evaluate(() => window.homeSudoku.flushSudokuSave());
+  expect((await readSave(page)).verified).toEqual(saved.verified);
+
+  // The playing page goes without its leaving pause reaching the network.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = (url, init) =>
+      String(url).endsWith("/timing") ? new Promise(() => {}) : send(url, init);
+  });
+  await page.close();
+  api.allowRestore();
+  const third = await context.newPage();
+  await third.addInitScript((draw) => {
+    Math.random = () => draw;
+  }, DETERMINISTIC_RANDOM_DRAW);
+  await third.goto("/home.html", { waitUntil: "load" });
+  await expect.poll(() => api.restores.length).toBe(2);
+  // Its lock went with it, so the next page to load sends the pause late.
+  expect(api.timing.slice(timingBefore).map(({ request }) => request)).toMatchObject([
+    {
+      operation: "pause",
+      expectedRevision: saved.verified.descriptor.timing.revision,
+      inputCount: 2,
+    },
+  ]);
+  await expect.poll(async () => (await readBoard(third)).session).toBe(true);
+  await expect.poll(async () => (await readSave(third)).verified?.descriptor.id).toBe(board.id);
+
+  consumeDiagnostics(diagnostics, {
+    consoleErrors: [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    ],
+    errorResponses: [`409 ${ISSUED_API_BASE_URL}/sessions/${board.id}/restore`],
+  });
 });
 
 for (const viewport of REVIEW_VIEWPORTS) {

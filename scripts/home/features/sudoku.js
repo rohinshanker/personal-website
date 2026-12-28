@@ -281,6 +281,11 @@
   // charged time away to. Play consumes it.
   let sudokuRestoreNotice = "";
 
+  // The Web Lock that says this page owns its verified session, as
+  // `{ id, release }`. Every page of the site sees it, and the browser frees it
+  // when the page is closed, reloaded, navigated away or crashes.
+  let sudokuSessionLock = null;
+
   let sudokuCellElements = [];
 
   // The boot loader holds until a real puzzle exists, and the newest request
@@ -877,6 +882,7 @@
    */
   const releaseUnadoptedSudokuProof = () => {
     sudokuStats.dropSession();
+    releaseSudokuSessionLock();
     scheduleSudokuSave();
   };
 
@@ -924,7 +930,15 @@
     // A puzzle that has already been recorded cannot publish again, so there is
     // nothing for a restored session to carry.
     if (!sudokuState.statsSessionEligible) return;
-    const pending = sudokuStats.restoreGame(savedState.verified);
+    // Only a page that takes the session's lock may send a running save's late
+    // pause: a lock still held means another page is playing this session.
+    const sessionId = savedState.verified?.descriptor?.id;
+    const pending = sudokuStats.restoreGame(
+      savedState.verified && {
+        ...savedState.verified,
+        claimSession: () => holdSudokuSessionLock(sessionId, { ifAvailable: true }),
+      },
+    );
     if (!pending) return;
     const restore = { bufferedInputs: savedState.verified?.bufferedInputs };
     sudokuPendingRestore = restore;
@@ -932,6 +946,43 @@
       (descriptor) => settleSudokuRestore(restore, descriptor),
       () => settleSudokuRestore(restore, null),
     );
+  };
+
+  /**
+   * Holds the session's Web Lock for as long as this page owns the session.
+   * Resolves true once it is held. With `ifAvailable`, a lock another page holds
+   * resolves false at once; without it, the request waits for that page to go.
+   * A browser without Web Locks cannot say who owns a session, so it resolves
+   * false and the caller treats ownership as unknown.
+   */
+  const holdSudokuSessionLock = (id, { ifAvailable = false } = {}) => {
+    if (sudokuSessionLock?.id === id) return Promise.resolve(true);
+    releaseSudokuSessionLock();
+    if (typeof navigator.locks?.request !== "function") return Promise.resolve(false);
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const record = { id, release };
+    sudokuSessionLock = record;
+    return new Promise((resolve) => {
+      navigator.locks
+        .request(`sudoku-session:${id}`, { ifAvailable }, (lock) => {
+          resolve(Boolean(lock));
+          if (lock) return held;
+          if (sudokuSessionLock === record) sudokuSessionLock = null;
+          return undefined;
+        })
+        .catch(() => {
+          if (sudokuSessionLock === record) sudokuSessionLock = null;
+          resolve(false);
+        });
+    });
+  };
+
+  const releaseSudokuSessionLock = () => {
+    sudokuSessionLock?.release();
+    sudokuSessionLock = null;
   };
 
   /** Lets Play and the board go again, and says Loading where it said Restoring. */
@@ -948,7 +999,9 @@
     // belongs to whatever came next, and this reply has nothing to let go of.
     if (sudokuPendingRestore !== restore) return;
     endSudokuRestoreWait();
-    if (!adoptIssuedSudokuReplay(descriptor, restore.bufferedInputs)) {
+    if (adoptIssuedSudokuReplay(descriptor, restore.bufferedInputs)) {
+      holdSudokuSessionLock(descriptor.id);
+    } else {
       releaseUnadoptedSudokuProof();
     }
   };
@@ -2600,6 +2653,7 @@
     }
     pauseSudokuTimer();
     sudokuStats.dropSession();
+    releaseSudokuSessionLock();
     // A new puzzle owns its own session: an old restore settling later is ignored.
     endSudokuRestoreWait();
     sudokuGame = null;
@@ -2656,6 +2710,7 @@
         fallback();
         return;
       }
+      holdSudokuSessionLock(descriptor.id);
       adoptSudokuPuzzle(normalizedDifficulty, descriptor.initial, descriptor, issuedGame);
     }, fallback);
   };

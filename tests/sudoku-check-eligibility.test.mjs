@@ -761,7 +761,11 @@ test("a restored puzzle keeps verified provenance only for the board the server 
 
   // Restoring is a request. Treating it as a value was the defect: the saved
   // descriptor is the server's to confirm, and it confirms it later.
-  assert.match(restoreSource, /const pending = sudokuStats\.restoreGame\(savedState\.verified\);/);
+  assert.match(
+    restoreSource,
+    /const pending = sudokuStats\.restoreGame\(\s+savedState\.verified && \{\s+\.\.\.savedState\.verified,\s+claimSession: \(\) => holdSudokuSessionLock\(sessionId, \{ ifAvailable: true \}\),/,
+    "Only a page that can take the session's lock may send a running save's late pause.",
+  );
   assert.match(restoreSource, /Promise\.resolve\(pending\)\.then\(/);
   assert.doesNotMatch(
     restoreSource,
@@ -778,7 +782,7 @@ test("a restored puzzle keeps verified provenance only for the board the server 
   );
   assert.match(
     restoreSource,
-    /if \(!adoptIssuedSudokuReplay\(descriptor, restore\.bufferedInputs\)\) \{\s+releaseUnadoptedSudokuProof\(\);/,
+    /if \(adoptIssuedSudokuReplay\(descriptor, restore\.bufferedInputs\)\) \{\s+holdSudokuSessionLock\(descriptor\.id\);\s+\} else \{\s+releaseUnadoptedSudokuProof\(\);/,
     "A restoration the server refuses, or one that no longer describes the board, has to leave the attempt local-only.",
   );
 
@@ -789,7 +793,10 @@ test("a restored puzzle keeps verified provenance only for the board the server 
     "const releaseUnadoptedSudokuProof = () => {",
     "\n\n/**\n * Replaying a restored session",
   );
-  assert.match(releaseSource, /sudokuStats\.dropSession\(\);\s+scheduleSudokuSave\(\);/);
+  assert.match(
+    releaseSource,
+    /sudokuStats\.dropSession\(\);\s+releaseSudokuSessionLock\(\);\s+scheduleSudokuSave\(\);/,
+  );
   assert.doesNotMatch(
     releaseSource,
     /sudokuGame|sudokuState\.(values|notes|hintMode|noteMode|errorsConfirmed)/,

@@ -3,9 +3,13 @@
  * end: the browser's real session adapter against the Worker's real routes and a
  * real database. The browser sends the missing pause late, with the saved
  * revision and prefix, and the server alone decides how much time it covers.
+ * Each page carries Sudoku's real session lock over the process's Web Locks, so
+ * a page that is still playing the save keeps it.
  */
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
 
 import "../scripts/home/games/rules.js";
 import "../scripts/home/games/session.js";
@@ -14,6 +18,29 @@ import { handleRequest } from "../workers/game-stats/src/router.mjs";
 import { applyGameStatsMigrations, SqliteD1Database } from "./helpers/sqlite-d1.mjs";
 
 const { createGameSession } = globalThis.homeGameSession;
+
+const sudokuSource = await readFile(
+  new URL("../scripts/home/features/sudoku.js", import.meta.url),
+  "utf8",
+);
+const lockStart = sudokuSource.indexOf("  const holdSudokuSessionLock = ");
+const lockEnd = sudokuSource.indexOf("\n\n  /** Lets Play and the board go again");
+assert.ok(lockStart >= 0 && lockEnd > lockStart, "Sudoku holds a lock for its session");
+
+/** One page's copy of Sudoku's lock helpers, over a lock manager or none. */
+const createPageLocks = (locks) => {
+  const context = vm.createContext({ navigator: locks ? { locks } : {} });
+  vm.runInContext(
+    [
+      "let sudokuSessionLock = null;",
+      sudokuSource.slice(lockStart, lockEnd),
+      "globalThis.pageLocks = { hold: holdSudokuSessionLock, release: releaseSudokuSessionLock };",
+    ].join("\n"),
+    context,
+    { filename: "scripts/home/features/sudoku.js" },
+  );
+  return context.pageLocks;
+};
 
 const migrationPaths = [
   "0001_create_game_stats.sql",
@@ -121,8 +148,11 @@ const createServer = (t) => {
   return server;
 };
 
-/** One page's session controller, as Game Stats builds it. */
-const openPage = (server) => {
+/**
+ * One page: its session controller as Game Stats builds it, and its session
+ * lock as Sudoku holds it. `leave` is the browser freeing a page that is gone.
+ */
+const openPage = (server, t, { locks = navigator.locks } = {}) => {
   const state = { statsSession: "" };
   const errors = [];
   const session = createGameSession({
@@ -132,7 +162,44 @@ const openPage = (server) => {
     buildVersion,
     reportFailure: (error) => errors.push(error),
   });
-  return { session, state, errors };
+  const lock = createPageLocks(locks);
+  let ownedId = null;
+  const hold = async (id, options) => {
+    const held = await lock.hold(id, options);
+    ownedId = held ? id : null;
+    return held;
+  };
+  // The manager frees a released lock asynchronously; a queued request for it is
+  // granted once it has gone, so the next page sees it free.
+  const leave = async () => {
+    const id = ownedId;
+    ownedId = null;
+    lock.release();
+    if (id) await locks.request(`sudoku-session:${id}`, () => {});
+  };
+  t.after(lock.release);
+  return {
+    session,
+    state,
+    errors,
+    async issue() {
+      const issued = await session.issueGame(config);
+      if (issued) assert.equal(await hold(issued.id), true);
+      return issued;
+    },
+    /** Restores a save the way Sudoku does, claiming the session first. */
+    async restore(saved) {
+      const restored = await session.restoreGame({
+        ...saved,
+        claimSession: () => hold(saved.descriptor.id, { ifAvailable: true }),
+      });
+      // Sudoku keeps the lock of a session it adopts and lets go of one it lost.
+      if (restored) lock.hold(restored.id);
+      else await leave();
+      return restored;
+    },
+    leave,
+  };
 };
 
 const storedTiming = async (server, sessionId) => ({
@@ -145,29 +212,30 @@ const storedTiming = async (server, sessionId) => ({
 });
 
 /**
- * Plays one advance for `playedMs` and leaves with the clock running: the save
- * is written on the way out and the leaving pause is never sent.
+ * Plays one advance for `playedMs` and saves with the clock running. Unless the
+ * page stays, it then goes without its leaving pause ever being sent.
  */
-const leaveWhileRunning = async (server, playedMs = 30_000) => {
-  const page = openPage(server);
-  const issued = await page.session.issueGame(config);
+const leaveWhileRunning = async (server, t, { playedMs = 30_000, stay = false } = {}) => {
+  const page = openPage(server, t);
+  const issued = await page.issue();
   assert.ok(issued, "the server issued a board");
   await page.session.resumeGame();
   server.advance(playedMs);
   page.session.recordInput(advance);
   const saved = JSON.parse(JSON.stringify(page.session.exportGame()));
   assert.equal(saved.descriptor.timing.phase, "running");
+  if (!stay) await page.leave();
   return { page, saved, sessionId: issued.id };
 };
 
-test("a running save sends its missing pause late, and the time away counts", async (t) => {
+test("a running save whose page has gone sends its pause late, and the time away counts", async (t) => {
   const server = createServer(t);
-  const { saved, sessionId } = await leaveWhileRunning(server);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
   server.advance(90_000);
 
-  const returning = openPage(server);
+  const returning = openPage(server, t);
   server.paths.length = 0;
-  const restored = await returning.session.restoreGame(saved);
+  const restored = await returning.restore(saved);
   assert.deepEqual(server.paths, [
     `/sessions/${sessionId}/timing`,
     `/sessions/${sessionId}/restore`,
@@ -189,20 +257,20 @@ test("a running save sends its missing pause late, and the time away counts", as
 
 test("a leaving pause that did arrive is replayed, so no time away is added", async (t) => {
   const server = createServer(t);
-  const { page, saved, sessionId } = await leaveWhileRunning(server);
+  const { page, saved, sessionId } = await leaveWhileRunning(server, t);
   // The keepalive pause reached the server as the page left.
   await page.session.pauseGame();
   server.advance(90_000);
 
-  const returning = openPage(server);
-  const restored = await returning.session.restoreGame(saved);
+  const returning = openPage(server, t);
+  const restored = await returning.restore(saved);
   assert.deepEqual(restored.timing, { revision: 2, phase: "paused", elapsedMs: 30_000 });
   assert.deepEqual(await storedTiming(server, sessionId), restored.timing);
 });
 
 test("a paused save the server holds as running stays local", async (t) => {
   const server = createServer(t);
-  const page = openPage(server);
+  const page = openPage(server, t);
   const { id: sessionId } = await page.session.issueGame(config);
   await page.session.resumeGame();
   page.session.recordInput(advance);
@@ -212,9 +280,9 @@ test("a paused save the server holds as running stays local", async (t) => {
   // The resume reached the server; the page died before saving again.
   await page.session.resumeGame();
 
-  const returning = openPage(server);
+  const returning = openPage(server, t);
   server.paths.length = 0;
-  assert.equal(await returning.session.restoreGame(saved), null);
+  assert.equal(await returning.restore(saved), null);
   // A paused save is not a running one: it asks once, and no pause is invented.
   assert.deepEqual(server.paths, [`/sessions/${sessionId}/restore`]);
   assert.equal(returning.errors[0].status, 409);
@@ -225,15 +293,15 @@ test("a paused save the server holds as running stays local", async (t) => {
 
 test("a running save behind the server's revision stays local", async (t) => {
   const server = createServer(t);
-  const { page, saved, sessionId } = await leaveWhileRunning(server);
+  const { page, saved, sessionId } = await leaveWhileRunning(server, t);
   // Another tab paused and resumed this session after the save was written.
   page.session.recordInput(advance);
   await page.session.pauseGame();
   await page.session.resumeGame();
 
-  const returning = openPage(server);
+  const returning = openPage(server, t);
   server.paths.length = 0;
-  assert.equal(await returning.session.restoreGame(saved), null);
+  assert.equal(await returning.restore(saved), null);
   assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
   assert.equal(returning.errors[0].status, 409);
   assert.equal(returning.session.hasIssuedGame(), false);
@@ -246,14 +314,14 @@ test("a running save behind the server's revision stays local", async (t) => {
 
 test("a late pause refused because the server holds a different prefix stays local", async (t) => {
   const server = createServer(t);
-  const { page, saved, sessionId } = await leaveWhileRunning(server);
+  const { page, saved, sessionId } = await leaveWhileRunning(server, t);
   // The leaving pause arrived carrying an entry the save never recorded.
   page.session.recordInput(advance);
   await page.session.pauseGame();
 
-  const returning = openPage(server);
+  const returning = openPage(server, t);
   server.paths.length = 0;
-  assert.equal(await returning.session.restoreGame(saved), null);
+  assert.equal(await returning.restore(saved), null);
   assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
   assert.equal(returning.errors[0].status, 409);
   assert.equal(returning.session.hasIssuedGame(), false);
@@ -261,40 +329,40 @@ test("a late pause refused because the server holds a different prefix stays loc
 
 test("an expired session stays local whichever clock notices", async (t) => {
   const server = createServer(t);
-  const { saved } = await leaveWhileRunning(server);
+  const { saved } = await leaveWhileRunning(server, t);
 
   // The server's clock has passed the expiry the browser's has not reached.
   server.advance(SESSION_TTL_MS);
-  const late = openPage(server);
-  assert.equal(await late.session.restoreGame(saved), null);
+  const late = openPage(server, t);
+  assert.equal(await late.restore(saved), null);
   assert.equal(late.errors[0].code, "session-expired");
   assert.equal(late.session.hasIssuedGame(), false);
 
   // The browser's own clock says the save has expired: nothing is sent.
-  const expired = openPage(server);
+  const expired = openPage(server, t);
   server.paths.length = 0;
   const stale = structuredClone(saved);
   stale.descriptor.expiresAt = new Date(Date.now() - 1).toISOString();
-  assert.equal(await expired.session.restoreGame(stale), null);
+  assert.equal(await expired.restore(stale), null);
   assert.deepEqual(server.paths, []);
   assert.equal(expired.errors[0].code, "session-expired");
 });
 
 test("a late pause or a restore lost in transit stays local", async (t) => {
   const server = createServer(t);
-  const { saved, sessionId } = await leaveWhileRunning(server);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
 
   server.dropPath = (path) => path.endsWith("/timing");
-  const pauseLost = openPage(server);
+  const pauseLost = openPage(server, t);
   server.paths.length = 0;
-  assert.equal(await pauseLost.session.restoreGame(saved), null);
+  assert.equal(await pauseLost.restore(saved), null);
   assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
   assert.ok(pauseLost.errors[0] instanceof TypeError);
   assert.equal(pauseLost.session.hasIssuedGame(), false);
 
   server.dropPath = (path) => path.endsWith("/restore");
-  const restoreLost = openPage(server);
-  assert.equal(await restoreLost.session.restoreGame(saved), null);
+  const restoreLost = openPage(server, t);
+  assert.equal(await restoreLost.restore(saved), null);
   assert.ok(restoreLost.errors[0] instanceof TypeError);
   assert.equal(restoreLost.session.hasIssuedGame(), false);
   // The pause did land, so the server's clock is stopped for a later attempt.
@@ -303,8 +371,8 @@ test("a late pause or a restore lost in transit stays local", async (t) => {
 
 test("a puzzle replaced during the late pause sends no restore", async (t) => {
   const server = createServer(t);
-  const { saved, sessionId } = await leaveWhileRunning(server);
-  const returning = openPage(server);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  const returning = openPage(server, t);
   let release;
   const held = new Promise((resolve) => {
     release = resolve;
@@ -315,11 +383,93 @@ test("a puzzle replaced during the late pause sends no restore", async (t) => {
     return request(path, payload, options);
   };
   server.paths.length = 0;
-  const pending = returning.session.restoreGame(saved);
+  const pending = returning.restore(saved);
   returning.session.dropSession();
   release();
   assert.equal(await pending, null);
   assert.deepEqual(server.paths, []);
   assert.deepEqual(returning.errors, []);
   assert.equal((await storedTiming(server, sessionId)).phase, "running");
+});
+
+test("a second page on a running save stays local while the playing page publishes", async (t) => {
+  const server = createServer(t);
+  const { page: playing, saved, sessionId } = await leaveWhileRunning(server, t, { stay: true });
+  server.advance(10_000);
+
+  const second = openPage(server, t);
+  server.paths.length = 0;
+  assert.equal(await second.restore(saved), null);
+  // No pause is sent for a session another page owns; the restore alone is refused.
+  assert.deepEqual(server.paths, [`/sessions/${sessionId}/restore`]);
+  assert.equal(second.errors[0].status, 409);
+  assert.equal(second.session.hasIssuedGame(), false);
+  assert.equal((await storedTiming(server, sessionId)).phase, "running");
+
+  server.advance(5_000);
+  playing.session.recordInput(advance);
+  const completion = await playing.session.claimCompletion().finish("event-two-pages-0001");
+  assert.equal(completion.elapsedMs, 45_000);
+});
+
+test("once the playing page goes, the next page to load sends the pause", async (t) => {
+  const server = createServer(t);
+  const { page: playing, saved, sessionId } = await leaveWhileRunning(server, t, { stay: true });
+  assert.equal(await openPage(server, t).restore(saved), null);
+
+  await playing.leave();
+  server.advance(60_000);
+  const next = openPage(server, t);
+  server.paths.length = 0;
+  const restored = await next.restore(saved);
+  assert.deepEqual(server.paths, [
+    `/sessions/${sessionId}/timing`,
+    `/sessions/${sessionId}/restore`,
+  ]);
+  assert.deepEqual(restored.timing, { revision: 2, phase: "paused", elapsedMs: 90_000 });
+  // The page that restored it owns it now: a third page sends no pause of its own.
+  server.paths.length = 0;
+  await openPage(server, t).restore(saved);
+  assert.deepEqual(server.paths, [`/sessions/${sessionId}/restore`]);
+  assert.deepEqual(await storedTiming(server, sessionId), restored.timing);
+});
+
+test("a browser that cannot say who owns the session sends no pause", async (t) => {
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  for (const locks of [null, { request: () => Promise.reject(new Error("SecurityError")) }]) {
+    const unknown = openPage(server, t, { locks });
+    server.paths.length = 0;
+    assert.equal(await unknown.restore(saved), null);
+    assert.deepEqual(server.paths, [`/sessions/${sessionId}/restore`]);
+    assert.equal(unknown.session.hasIssuedGame(), false);
+  }
+  assert.equal((await storedTiming(server, sessionId)).phase, "running");
+});
+
+test("a page holds one session's lock at a time, and waits its turn for a taken one", async (t) => {
+  const first = createPageLocks(navigator.locks);
+  const second = createPageLocks(navigator.locks);
+  t.after(first.release);
+  t.after(second.release);
+  assert.equal(await first.hold("lock-a"), true);
+  assert.equal(await first.hold("lock-a"), true, "holding it again is a no-op");
+  assert.equal(await second.hold("lock-a", { ifAvailable: true }), false);
+
+  // A paused save restored while another page holds the lock waits for that page.
+  let waited = false;
+  const waiting = second.hold("lock-a").then((held) => {
+    waited = held;
+  });
+  // Moving to a new session lets the old one go.
+  assert.equal(await first.hold("lock-b"), true);
+  await waiting;
+  assert.equal(waited, true);
+  const third = createPageLocks(navigator.locks);
+  assert.equal(await third.hold("lock-b", { ifAvailable: true }), false);
+  first.release();
+  // The manager frees a released lock asynchronously; a queued request sees it go.
+  await navigator.locks.request("lock-b", () => {});
+  assert.equal(await third.hold("lock-b", { ifAvailable: true }), true);
+  third.release();
 });
