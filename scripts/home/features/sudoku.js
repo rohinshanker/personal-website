@@ -41,6 +41,7 @@
   const sudokuAquariumLayer = byId("sudoku-aquarium-layer");
   const sudokuLoadingMeter = byId("sudoku-loading-meter");
   const sudokuLoadingFill = byId("sudoku-loading-fill");
+  const sudokuLoadingLabel = byId("sudoku-loading-label");
   const sudokuPlay = byId("sudoku-play");
   const sudokuGeneratorSource = byId("sudoku-generator-source");
   const sudokuGrid = byId("sudoku-grid");
@@ -110,6 +111,20 @@
   const SUDOKU_LOAD_MIN_MS = 1300;
 
   const SUDOKU_LOAD_READY_POLL_MS = 90;
+
+  // How long an opened window holds Play for a saved puzzle's restore, counted
+  // from the first open. Issuance gets the same three seconds before a board falls
+  // back to a local puzzle, and the loader already spends 1.3 of them.
+  const SUDOKU_RESTORE_WAIT_MS = 3000;
+
+  const SUDOKU_LOADING_LABEL = "Loading";
+
+  const SUDOKU_RESTORE_WAITING_LABEL = "Restoring saved puzzle";
+
+  // The clock on screen drops a fraction of a second at every pause, so a few
+  // seconds can part it from the server's without the player having left. Time
+  // the server adds on a restore is announced from this much.
+  const SUDOKU_TIME_AWAY_NOTICE_SECONDS = 5;
 
   const SUDOKU_PLAY_BURST_MS = 820;
 
@@ -251,17 +266,20 @@
   let sudokuGame = null;
 
   /**
-   * Logical changes applied to the board on screen that no attached proof covers.
+   * The saved puzzle's restore while the server has not answered it.
    *
-   * Whether the board has been played on cannot be read off the board itself.
-   * `moves` counts entries and pencil marks only, so accepting the Errors warning,
-   * changing the hint mode or turning notes on all leave it at zero, and an entry
-   * that was undone leaves it back at zero — yet every one of those is recorded as
-   * an input and will be replayed by the verifier. So the count is kept here, at
-   * the one place every applied change passes through, and it is cleared only when
-   * the board is replaced by one the proof does account for.
+   * Any logical change applied meanwhile is one the restored proof does not
+   * describe, and whether the board was played on cannot be read off the board:
+   * turning Notes on and off again leaves it unchanged yet records two inputs. So
+   * no change is applied until the restore settles, and Play waits for it.
    */
-  let sudokuAppliedMoves = 0;
+  let sudokuPendingRestore = null;
+
+  let sudokuRestoreWaitTimerId = null;
+
+  // What the status line says when Play reveals a restored board the server
+  // charged time away to. Play consumes it.
+  let sudokuRestoreNotice = "";
 
   let sudokuCellElements = [];
 
@@ -703,11 +721,10 @@
    * a given, a digit already there, an exhausted allowance.
    */
   const applySudokuMove = (action) => {
-    if (sudokuPendingDifficulty !== null) return false;
+    if (sudokuPendingDifficulty !== null || sudokuPendingRestore) return false;
     if (!sudokuGame || !sudokuRules.canApply(sudokuGame, action)) return false;
     const before = { values: sudokuGame.values, notes: sudokuGame.notes.slice() };
     sudokuRules.transition(sudokuGame, action, createBudget(SUDOKU_MOVE_WORK));
-    sudokuAppliedMoves += 1;
     sudokuStats.recordInput(action);
     projectSudokuGame();
     refreshChangedSudokuCells(before);
@@ -872,11 +889,12 @@
    * Rebuilds the engine state for a restored puzzle, and keeps its verified
    * identity only when the server really will restore that issued game.
    *
-   * Restoring is a request, so it settles later: the puzzle is playable from the
-   * save immediately, and the issued board is adopted only once the server has
-   * agreed, and only while this is still the puzzle on screen. An arbitrary
-   * offline save stays completely playable; it simply cannot acquire provenance it
-   * never had, which is the whole point of binding a result to an issued board.
+   * Restoring is a request, so it settles later. Until it does, no logical change
+   * is applied and Play waits, for `SUDOKU_RESTORE_WAIT_MS` at most; the issued
+   * board is adopted only if the server agrees while this is still the puzzle on
+   * screen. An arbitrary offline save stays completely playable; it simply cannot
+   * acquire provenance it never had, which is the whole point of binding a result
+   * to an issued board.
    */
   const adoptRestoredSudokuGame = (savedState) => {
     const restoredBoard = {
@@ -894,7 +912,6 @@
       checksUsed: sudokuState.checksUsed,
     };
     sudokuGame = sudokuRules.initial(restoredBoard);
-    sudokuAppliedMoves = 0;
     // A save can claim to be finished, and an old one can claim it of a board that
     // plainly is not. The claim is taken only where the grid supports it; the
     // completion latch is kept either way, so a save can never publish twice.
@@ -909,40 +926,61 @@
     if (!sudokuState.statsSessionEligible) return;
     const pending = sudokuStats.restoreGame(savedState.verified);
     if (!pending) return;
-    // Logical changes are applied to the board in place, so neither the board
-    // object nor the puzzle id moves when a mode is switched or a warning is
-    // accepted: the count of applied changes is what sees it. Without it, a reply
-    // that arrived after the player turned Notes on replaced their board with one
-    // rebuilt from the old replay, because the cells still matched.
-    const owned = {
-      game: sudokuGame,
-      puzzleId: sudokuState.puzzleId,
-      appliedMoves: sudokuAppliedMoves,
-    };
-    const ownsBoard = () => sudokuGame === owned.game && sudokuState.puzzleId === owned.puzzleId;
+    const restore = { bufferedInputs: savedState.verified?.bufferedInputs };
+    sudokuPendingRestore = restore;
     Promise.resolve(pending).then(
-      (descriptor) => {
-        // A new puzzle since the request went out owns the session now, and its proof
-        // is not this stale reply's to let go of.
-        if (!ownsBoard()) return;
-        if (
-          sudokuAppliedMoves !== owned.appliedMoves ||
-          !adoptIssuedSudokuReplay(descriptor, savedState.verified?.bufferedInputs)
-        ) {
-          releaseUnadoptedSudokuProof();
-        }
-      },
-      () => {
-        if (ownsBoard()) releaseUnadoptedSudokuProof();
-      },
+      (descriptor) => settleSudokuRestore(restore, descriptor),
+      () => settleSudokuRestore(restore, null),
     );
+  };
+
+  /** Lets Play and the board go again, and says Loading where it said Restoring. */
+  const endSudokuRestoreWait = () => {
+    sudokuPendingRestore = null;
+    sudokuRestoreNotice = "";
+    clearTimeout(sudokuRestoreWaitTimerId);
+    sudokuRestoreWaitTimerId = null;
+    if (sudokuLoadingLabel) sudokuLoadingLabel.textContent = SUDOKU_LOADING_LABEL;
+  };
+
+  const settleSudokuRestore = (restore, descriptor) => {
+    // The wait gave up on this restore, or a new puzzle replaced it: the session
+    // belongs to whatever came next, and this reply has nothing to let go of.
+    if (sudokuPendingRestore !== restore) return;
+    endSudokuRestoreWait();
+    if (!adoptIssuedSudokuReplay(descriptor, restore.bufferedInputs)) {
+      releaseUnadoptedSudokuProof();
+    }
+  };
+
+  /** The wait is over without an answer: the puzzle carries on as a local one. */
+  const abandonSudokuRestore = () => {
+    endSudokuRestoreWait();
+    releaseUnadoptedSudokuProof();
+  };
+
+  /**
+   * Holds Play on the loader while the restore is outstanding. The bound runs
+   * from the first open, so reopening does not extend it, and an offline browser
+   * does not wait for a reply that cannot come.
+   */
+  const holdSudokuPlayForRestore = () => {
+    if (!sudokuPendingRestore) return;
+    if (navigator.onLine === false) {
+      abandonSudokuRestore();
+      return;
+    }
+    if (sudokuLoadingLabel) sudokuLoadingLabel.textContent = SUDOKU_RESTORE_WAITING_LABEL;
+    if (sudokuRestoreWaitTimerId === null) {
+      sudokuRestoreWaitTimerId = window.setTimeout(abandonSudokuRestore, SUDOKU_RESTORE_WAIT_MS);
+    }
   };
 
   /**
    * Replays the restored session's recorded inputs over the board the server
    * issued, so the puzzle on screen is the one the verifier derives its result
    * from rather than a save that merely resembles it. Anything the server did not
-   * agree to restore — a running autosave with no acknowledged pause, an expired
+   * agree to restore — a late pause it refused, a stale revision, an expired
    * session, a board it never issued — leaves the attempt local-only.
    */
   const adoptIssuedSudokuReplay = (descriptor, savedReplay) => {
@@ -970,7 +1008,14 @@
     // The frontend session key the adapter returned stays on the live state: the
     // board is replaced here, never the object that owns the key.
     sudokuGame = restored;
-    sudokuAppliedMoves = 0;
+    // The server's time is the one published. When the leaving pause never
+    // arrived it charged the time away, so the clock moves up to it and says so.
+    const addedSeconds =
+      Math.floor(descriptor.timing.elapsedMs / 1000) - sudokuState.elapsedSeconds;
+    if (addedSeconds > 0) sudokuState.elapsedSeconds += addedSeconds;
+    if (addedSeconds >= SUDOKU_TIME_AWAY_NOTICE_SECONDS) {
+      sudokuRestoreNotice = `Time away counted: +${formatSudokuTime(addedSeconds)}`;
+    }
     renderSudoku();
     scheduleSudokuSave();
     return true;
@@ -1369,15 +1414,24 @@
   const finishSudokuLoadingSequence = () => {
     sudokuState.loadingStartedAt = 0;
     setSudokuBootState("ready");
-    requestAnimationFrame(() => {
-      if (sudokuPlay && isSudokuWindowVisible()) sudokuPlay.focus();
-    });
+    if (!sudokuPlay) return;
+    // Play fades in, and a button at the hidden start of its fade refuses focus
+    // without a word, which left focus on the taskbar. It is focused once the
+    // fade has run, unless Play was pressed or the window closed meanwhile.
+    Promise.all(sudokuPlay.getAnimations().map((animation) => animation.finished)).then(
+      () => {
+        if (sudokuApp.classList.contains("is-sudoku-ready") && isSudokuWindowVisible()) {
+          sudokuPlay.focus();
+        }
+      },
+      () => {},
+    );
   };
 
   // Play is offered on readiness, never on a timer alone.
   const sudokuProgressLoader = createProgressLoader({
     progressCap: 98,
-    isReady: () => sudokuPuzzleReady,
+    isReady: () => sudokuPuzzleReady && !sudokuPendingRestore,
     shouldContinue: () => isSudokuWindowVisible() && !sudokuState.playing,
     nextProgress: ({ elapsedMs, durationMs, progress }) => {
       const targetProgress = (elapsedMs / durationMs) * 100;
@@ -1410,6 +1464,7 @@
     if (sudokuPuzzleReady) topUpSudokuPuzzlePool(sudokuState.difficulty);
     else if (sudokuPendingDifficulty === null) loadSudokuDifficulty(sudokuState.difficulty);
     setSudokuBootState("loading");
+    holdSudokuPlayForRestore();
     const loading = sudokuProgressLoader.start({
       duration: sudokuState.loadingDuration,
       initialDelay: 120 + Math.random() * 180,
@@ -1468,7 +1523,8 @@
     sudokuState.playing = true;
     setSudokuLoadingProgress(100);
     setSudokuBootState("playing");
-    setSudokuStatus(sudokuState.solved ? "Solved" : "Ready");
+    setSudokuStatus(sudokuState.solved ? "Solved" : sudokuRestoreNotice || "Ready");
+    sudokuRestoreNotice = "";
     startSudokuTimer();
     const firstOpenCell = selectedSudokuCell() || sudokuCells().find((cell) => !cell.readOnly);
     requestAnimationFrame(() => {
@@ -2499,13 +2555,11 @@
       selectedIndex: -1,
     };
     sudokuGame = nextGame;
-    sudokuAppliedMoves = 0;
     sudokuPendingDifficulty = null;
     if (descriptor) {
       // Carry Notes through the issued engine as a recorded move, so its replay
       // starts in exactly the same mode as the playable board.
       if (previousNoteMode) applySudokuMove({ op: "setNoteMode", enabled: true });
-      sudokuAppliedMoves = 0;
     }
     sudokuPuzzleReady = true;
     renderSudoku();
@@ -2546,7 +2600,8 @@
     }
     pauseSudokuTimer();
     sudokuStats.dropSession();
-    // Invalidate restored-engine ownership before an old restore can settle.
+    // A new puzzle owns its own session: an old restore settling later is ignored.
+    endSudokuRestoreWait();
     sudokuGame = null;
     sudokuPendingDifficulty = normalizedDifficulty;
     updateSudokuDifficultyButtons();

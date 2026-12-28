@@ -52,7 +52,7 @@ const createSudokuEngineRealm = async (extra = [], tail = []) => {
       "const recordedInputs = [];",
       "let sudokuPendingDifficulty = null;",
       "let sudokuGame = null;",
-      "let sudokuAppliedMoves = 0;",
+      "let sudokuPendingRestore = null;",
       "let sudokuState = {};",
       "const recordedEvents = [];",
       `const sudokuStats = {
@@ -623,7 +623,10 @@ test("a restored puzzle honours completion claims made by other tabs", async () 
       "const sudokuGrid = null;",
       "let sudokuCellElements = [];",
       "let sudokuGame = null;",
-      "let sudokuAppliedMoves = 0;",
+      "let sudokuPendingRestore = null;",
+      "let sudokuRestoreWaitTimerId = null;",
+      "let sudokuRestoreNotice = '';",
+      "const sudokuLoadingLabel = null;",
       "let sudokuState = { puzzleId: '', puzzle: '' };",
       "const restoreCalls = [];",
       `const sudokuStats = {
@@ -765,22 +768,19 @@ test("a restored puzzle keeps verified provenance only for the board the server 
     /const restored = sudokuStats\.restoreGame/,
     "A promise must never be compared against a descriptor.",
   );
+  // Logical changes are applied in place, so whether the board was played on
+  // cannot be read off it: no change is applied while the restore is pending.
+  assert.match(restoreSource, /sudokuPendingRestore = restore;/);
   assert.match(
     restoreSource,
-    /sudokuGame === owned\.game && sudokuState\.puzzleId === owned\.puzzleId;/,
-    "A puzzle replaced while the request was out owns the session now.",
+    /if \(sudokuPendingRestore !== restore\) return;/,
+    "A puzzle replaced, or a wait given up, owns the session now.",
   );
-  assert.match(restoreSource, /if \(!ownsBoard\(\)\) return;/);
-  // Logical changes are applied in place, so neither the board object nor the
-  // puzzle id moves when a mode is switched: only the count of applied changes
-  // sees it, and a reply that lands afterwards must not replace the board.
-  assert.match(restoreSource, /appliedMoves: sudokuAppliedMoves,/);
   assert.match(
     restoreSource,
-    /if \(\s+sudokuAppliedMoves !== owned\.appliedMoves \|\|\s+!adoptIssuedSudokuReplay\(descriptor, savedState\.verified\?\.bufferedInputs\)\s+\) \{\s+releaseUnadoptedSudokuProof\(\);/,
+    /if \(!adoptIssuedSudokuReplay\(descriptor, restore\.bufferedInputs\)\) \{\s+releaseUnadoptedSudokuProof\(\);/,
     "A restoration the server refuses, or one that no longer describes the board, has to leave the attempt local-only.",
   );
-  assert.match(restoreSource, /if \(ownsBoard\(\)\) releaseUnadoptedSudokuProof\(\);/);
 
   // Letting a proof go is also a fact about the save, or the next reload would
   // try to restore a proof this board never adopted.
@@ -833,14 +833,10 @@ test("a restored puzzle keeps verified provenance only for the board the server 
   );
   assert.match(
     moveSource,
-    /sudokuAppliedMoves \+= 1;\s+sudokuStats\.recordInput\(action\);/,
-    "Every recorded change has to be counted, or the guard reads a stale zero.",
+    /if \(sudokuPendingDifficulty !== null \|\| sudokuPendingRestore\) return false;/,
+    "No recorded change may land while a restore is pending.",
   );
-  assert.match(
-    restoreSource,
-    /sudokuGame = sudokuRules\.initial\(restoredBoard\);\s+sudokuAppliedMoves = 0;/,
-  );
-  assert.match(restoreSource, /sudokuGame = restored;\s+sudokuAppliedMoves = 0;/);
+  assert.match(issuedSource, /endSudokuRestoreWait\(\);/);
   const adoptSource = sourceBetween(
     main,
     "const adoptSudokuPuzzle = (difficulty, generated, descriptor = null, issuedGame = null) => {",
@@ -1127,4 +1123,26 @@ test("Sudoku never leaks correctness feedback while a player enters digits", asy
   );
   assert.match(feedbackSource, /classList\.remove\("is-invalid"\)/);
   assert.doesNotMatch(feedbackSource, /sudokuState\.solution|getSudokuCellValue/);
+});
+
+test("no move is applied or recorded while a saved puzzle's restore is pending", async () => {
+  const context = await createSudokuEngineRealm(
+    [],
+    ["globalThis.holdRestoreForTest = (held) => { sudokuPendingRestore = held ? {} : null; };"],
+  );
+  context.startForTest();
+  context.holdRestoreForTest(true);
+  for (const action of [
+    { op: "setNoteMode", enabled: true },
+    { op: "select", index: 2 },
+    { op: "check" },
+  ]) {
+    assert.equal(context.playForTest(action), false, action.op);
+  }
+  assert.equal(context.gameForTest().noteMode, false);
+  assert.deepEqual(plainObject(context.inputsForTest()), []);
+
+  context.holdRestoreForTest(false);
+  assert.equal(context.playForTest({ op: "setNoteMode", enabled: true }), true);
+  assert.deepEqual(plainObject(context.inputsForTest()), [{ op: "setNoteMode", enabled: true }]);
 });

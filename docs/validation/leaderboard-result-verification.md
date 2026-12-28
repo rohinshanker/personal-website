@@ -114,11 +114,7 @@ in [game-stats-refresh-control.md](game-stats-refresh-control.md).
 and returns the original descriptor only for an unconsumed, unexpired ready or
 server-acknowledged paused session at the exact stored prefix. It never issues a
 replacement game. The controller rebuilds the original initial state and replay
-and verifies that values/notes match the saved board before adopting it. Every
-applied logical change while the request is pending also invalidates adoption,
-even if cells still match. Keep the player's complete current board, release the
-unadopted proof, and persist the local-only save. A stale response cannot detach
-a newer puzzle's proof.
+and verifies that values/notes match the saved board before adopting it.
 
 A save whose descriptor says `running` never had its leaving pause acknowledged
 (a crash, a force-quit, no network). `restoreGame` first sends that pause
@@ -127,15 +123,30 @@ charges everything since its last acknowledgment, the time away included; the
 browser asserts no time. A leaving pause that did arrive carried the same
 evidence, so the server replays it and adds nothing. A refused or failed late
 pause sends no restore. A save that says `paused` while the server runs, a stale
-revision, an expired session and a request lost in transit all end local-only
-(`tests/sudoku-restore-late-pause.test.mjs` runs the browser adapter against the
-Worker on SQLite).
+revision, an expired session and a request lost in transit all end local-only.
+On adoption the Sudoku clock moves up to the server's acknowledged time, never
+down, and five seconds or more added reads `Time away counted: +MM:SS` when Play
+reveals the board.
+
+While a restore is pending no logical change is applied: `applySudokuMove`
+refuses, and the loader holds Play under `Restoring saved puzzle`, a
+`role="status"` label. The hold lasts at most 3 seconds from the first open, and
+none when `navigator.onLine` is false; then the proof is released and the
+puzzle carries on local-only. Starting a new puzzle ends the wait and owns its
+own session. A reply for a restore that is no longer pending is ignored, so a
+stale response cannot detach a newer puzzle's proof. Releasing keeps the
+player's complete board and persists the local-only save.
 
 Expired proofs, refused restores, arbitrary local saves, and offline games
-remain playable and locally recorded. They
-cannot gain verified provenance by requesting a new proof at completion.
-Legacy unconsumed/unexpired same-configuration session reuse retains its original
-issue timestamp; new verified boards do not share that reusable proof.
+remain playable and locally recorded. They cannot gain verified provenance by
+requesting a new proof at completion. Only Sudoku saves and restores a verified
+game. Legacy unconsumed/unexpired same-configuration session reuse retains its
+original issue timestamp; new verified boards do not share that reusable proof.
+
+Tests: `tests/sudoku-restore-late-pause.test.mjs` (browser adapter against the
+Worker on SQLite), `tests/game-replay-session.test.mjs`, and
+`tests/ui/sudoku-restore-wait.spec.mjs` (fake clock; waiting, bound, offline,
+new puzzle, late pause, four review viewports).
 
 ## Execution limits and CPU qualification
 

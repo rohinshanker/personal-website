@@ -93,7 +93,8 @@ async function controller(
         throw Error('Unexpected session path: ' + path);
       },
     }) : null;
-    let sudokuAppliedMoves = 0;
+    let sudokuPendingRestore = null;
+    const endSudokuRestoreWait = () => {};
     let sudokuPuzzleReady = true;
     let sudokuPuzzleRequestToken = 0;
     let sudokuPendingDifficulty = null;

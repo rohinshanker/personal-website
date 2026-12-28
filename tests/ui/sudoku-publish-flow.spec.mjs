@@ -1814,8 +1814,8 @@ test("a carried note mode survives late issuance as a recorded action", async ({
 
 /**
  * Holds the restore reply for the one issued session, answering ahead of the API
- * mock so the test can play on the restored board while the server is still
- * deciding whether it will restore it.
+ * mock. Play waits for the reply for three seconds at most, so a held reply
+ * outlasts the wait and the test plays on a local board before it lands.
  */
 const holdSudokuRestore = (page) => {
   const held = { requests: 0, release: () => {} };
@@ -1862,10 +1862,10 @@ const readSudokuSave = (page) =>
   }, SUDOKU_STORAGE_KEY);
 
 /**
- * Changes made while the restore reply is outstanding. None of them moves the
- * board object or the puzzle id, and the last one leaves the cells and the modes
- * exactly as they were — so only the count of applied changes can tell that the
- * old replay no longer describes this board.
+ * Changes made after the wait gave up on the restore and before its reply lands.
+ * None of them moves the board object or the puzzle id, and the last one leaves
+ * the cells and the modes exactly as they were, so the reply must not be adopted
+ * however well the cells still match.
  */
 const heldRestoreInteractions = Object.freeze([
   Object.freeze({
@@ -1900,7 +1900,9 @@ const heldRestoreInteractions = Object.freeze([
 ]);
 
 heldRestoreInteractions.forEach((interaction) => {
-  test(`a held restore keeps the played board when ${interaction.label}`, async ({ page }) => {
+  test(`a restore that outlasts the wait keeps the played board when ${interaction.label}`, async ({
+    page,
+  }) => {
     const scenario = scenarios[0];
     const { api, openSudokuAndPlay, puzzleId } = await prepareRestorableSudokuPause(page, scenario);
 
@@ -1921,9 +1923,9 @@ heldRestoreInteractions.forEach((interaction) => {
       })
       .toEqual({
         difficulty: "easy",
-        // The restored proof describes the board as it was before the reload, so
-        // it is let go rather than used to replace the board in front of the
-        // player. The puzzle stays playable and the clock keeps running.
+        // The wait let the proof go before the player moved, and the late reply
+        // does not replace the board in front of them. The puzzle stays playable
+        // and the clock keeps running.
         hasStatsSession: false,
         playing: true,
         statsSessionEligible: true,
@@ -2003,7 +2005,7 @@ test("a stale restore reply does not detach a newer puzzle's proof", async ({ pa
 });
 
 viewports.forEach((viewport) => {
-  test(`a board kept through a held Sudoku restore renders at ${viewport.name}`, async ({
+  test(`a board kept through a Sudoku restore that outlasts the wait renders at ${viewport.name}`, async ({
     page,
   }, testInfo) => {
     const scenario = scenarios[0];
