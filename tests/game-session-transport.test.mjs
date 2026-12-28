@@ -430,7 +430,7 @@ test("retries stop when the session expires or the game is dropped", async (t) =
 });
 
 test("dropping a game ends an in-flight timing request without a retry", async (t) => {
-  const clock = mockClock(t);
+  mockClock(t);
   const server = await createStrictServer();
   const original = server.request;
   // As fetch does: an aborted signal rejects the request in flight.
@@ -890,7 +890,7 @@ test("a wall clock moved forward does not refuse a timely resume retry", async (
 });
 
 test("a resume whose retry could only start past two seconds fails at once", async (t) => {
-  const clock = mockClock(t);
+  mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = createSession(server);
   await session.issueGame(config);
