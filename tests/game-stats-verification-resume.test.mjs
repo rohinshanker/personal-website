@@ -497,6 +497,7 @@ const loadRecordFlow = () => {
       "const calls = [];",
       "const normalizeGameStatsEvent = (value) => value ? { ...value } : null;",
       "const normalizeGameStatsEventProfile = (value) => value ? { ...value } : null;",
+      "const isGameStatsPublishableProfile = (value) => Boolean(value);",
       "const gameStatsEventBeatsPersonalRecord = () => false;",
       "const gameStatsEventQualifiesForLeaderboard = () => false;",
       "const beginGameStatsMetricCorrection = () => null;",

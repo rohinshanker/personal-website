@@ -5,6 +5,7 @@ import {
   MAX_REACTIONS_PER_WINDOW,
   MAX_SOCIAL_POST_REACTION_LIST,
   MAX_SOCIAL_POST_REACTIONS,
+  RATE_LIMIT_WINDOW_MS,
   SOCIAL_POST_IDS,
 } from "../workers/game-stats/src/constants.mjs";
 import { hmacDigest } from "../workers/game-stats/src/security.mjs";
@@ -318,10 +319,15 @@ test("rate-limits reactions per keyed address hash and never stores a raw IP", a
   }
   const limited = await harness.react(kanori, "like");
   assert.equal(limited.status, 429);
-  assert.deepEqual(await readJson(limited), {
+  // Every hourly limit names when its hour ends, in the body and the header.
+  const { retryAfterMs, ...refusal } = await readJson(limited);
+  assert.deepEqual(refusal, {
     ok: false,
     error: "Too many game stats requests",
+    code: "rate-limited",
   });
+  assert.ok(retryAfterMs > 0 && retryAfterMs <= RATE_LIMIT_WINDOW_MS);
+  assert.equal(limited.headers.get("Retry-After"), String(Math.ceil(retryAfterMs / 1000)));
 
   const alumo = await harness.registerProfile("player-0002", "Alumo", { ip: "198.51.100.9" });
   const otherAddress = await harness.react(alumo, "like", { ip: "198.51.100.9" });

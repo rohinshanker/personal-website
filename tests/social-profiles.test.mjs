@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   ADMINISTRATOR_PROFILE,
   MAX_SOCIAL_PROFILE_REGISTRATIONS_PER_WINDOW,
+  RATE_LIMIT_WINDOW_MS,
   SOCIAL_PROFILE_NAME_BLOCKLIST,
 } from "../workers/game-stats/src/constants.mjs";
 import { hmacDigest, sha256Digest } from "../workers/game-stats/src/security.mjs";
@@ -192,7 +193,15 @@ test("rate-limits registrations per keyed address hash", async () => {
   }
   const limited = await harness.register(registration("player-limited"));
   assert.equal(limited.status, 429);
-  assert.deepEqual(await readJson(limited), { ok: false, error: "Too many game stats requests" });
+  // Every hourly limit names when its hour ends, in the body and the header.
+  const { retryAfterMs, ...refusal } = await readJson(limited);
+  assert.deepEqual(refusal, {
+    ok: false,
+    error: "Too many game stats requests",
+    code: "rate-limited",
+  });
+  assert.ok(retryAfterMs > 0 && retryAfterMs <= RATE_LIMIT_WINDOW_MS);
+  assert.equal(limited.headers.get("Retry-After"), String(Math.ceil(retryAfterMs / 1000)));
   assert.equal(harness.profileRow("player-limited"), undefined);
 
   const otherAddress = await harness.register(registration("player-other"), {
