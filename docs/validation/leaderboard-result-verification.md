@@ -129,16 +129,19 @@ game, and its stored record is forgotten; this is an accepted limitation.
 A resume is also every game's clock start. The Worker starts or restarts its
 clock when the resume arrives, and inputs made before the acknowledgment join
 afterwards uncharged. So no send of a resume, first or retried, starts later
-than 2 s after play resumed: after the page requested it, or after its session
-was issued if that came later. The check runs before every send, after the
-timing queue, the prefix hash and each retry wait, so a slow pause ahead of it
-or a late retry timer cannot stretch it. That allows the 250 ms and 1 s retries
+than 2 s after the page requested it, a time read once at the request and on
+the page's monotonic clock, so a system time change cannot move it. A resume
+requested before its session exists is not extended: that play could never be
+charged, so it ends local-only. The check runs before every send, after the
+timing queue, the prefix hash and each retry wait, so a slow pause ahead of it,
+late promise processing or a late retry timer cannot stretch it. That allows the 250 ms and 1 s retries
 of a fast failure. A resume past its 2 s, or whose next retry could only start
 past them, is not sent, and the proof is dropped as before retries existed. A
 send in flight can still take up to the 8 s request timeout, as one request
 always could. A finish that needs the resume of a paused game measures it from
 the finish request. Pause, finish and continuation keep the 30 s budget,
-because a late one only charges the player more time.
+because a late one only charges the player more time. Every retry budget runs
+on the monotonic clock; session expiry stays on wall time.
 
 `POST /sessions` has 10 s for the whole start, retries included. Waits in the
 409 build-retry loop are not charged. An offline browser starts local-only at
@@ -186,7 +189,8 @@ as the page would have. An answer only a resuming page received never lifts
 the check, across any number of reloads. Reset Local Stats ends a running pass:
 no record loaded before it is resumed or queued. A resumed result is queued
 only while its record is still stored, so a reset in another tab cancels it
-without a notice. Two tabs that resume the same record get the same receipt,
+without a notice. A record whose result is already in the publishing queue is
+forgotten, saved locally or not; the queued entry publishes it. Two tabs that resume the same record get the same receipt,
 and the event ID keeps publication idempotent. A page that closes while its
 finish still waits on the timing queue leaves no body; the result stays local
 and the player is told once, an accepted limitation.
