@@ -699,3 +699,129 @@ test("a pause, which only charges more time, keeps the longer retry budget", asy
   assert.equal((await pause)?.phase, "paused");
   assert.equal(requestsTo(pausing, "/timing").length, 3);
 });
+
+// The two seconds run from when play resumed, not from the resume's first
+// send: a queue, a hash or a late retry timer cannot stretch them.
+test("a resume queued behind a pause whose answer is lost is not sent after two seconds", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = await startedSession(server);
+  const held = server.hold("/timing", "pause");
+  server.failNext("/timing", httpError(503));
+  const pausing = session.pauseGame();
+  await held.sent.promise;
+  const resuming = session.resumeGame();
+  session.recordInput({ op: "uncharged" });
+  await advance(t, 3000);
+  held.release.resolve();
+  await advance(t, 1000);
+  assert.equal((await pausing)?.phase, "paused");
+  assert.equal(await resuming, null);
+  assert.deepEqual(server.timingCalls(), [
+    ["resume", 0],
+    ["pause", 1],
+    ["pause", 1],
+  ]);
+  assert.equal(session.hasIssuedGame(), false);
+  assert.equal(errors[0].details.stage, "timing");
+  assert.equal(errors[0].error.code, "request-timeout");
+  await assert.rejects(session.claimCompletion().finish("event-resume-queued"), {
+    code: "request-timeout",
+  });
+  assert.equal(requestsTo(server, "/finish").length, 0);
+});
+
+test("a resume queued for under two seconds behind a retried pause is sent", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = await startedSession(server);
+  const held = server.hold("/timing", "pause");
+  server.failNext("/timing", httpError(503));
+  const pausing = session.pauseGame();
+  await held.sent.promise;
+  const resuming = session.resumeGame();
+  session.recordInput({ op: "charged" });
+  await advance(t, 1000);
+  held.release.resolve();
+  await advance(t, 1000);
+  assert.equal((await pausing)?.phase, "paused");
+  assert.equal((await resuming)?.phase, "running");
+  assert.deepEqual(errors, []);
+  await session.claimCompletion().finish("event-resume-queued-briefly");
+  assert.deepEqual(server.finishInputs(), ["edit", "charged"]);
+});
+
+test("a retry timer that runs late does not send a resume past two seconds", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  await session.issueGame(config);
+  server.failNext("/timing", httpError(503));
+  const resuming = session.resumeGame();
+  await settleUntil(() => requestsTo(server, "/timing").length === 1);
+  await settle();
+  // The 250 ms retry timer fires five seconds late, as a throttled tab's can.
+  t.mock.timers.tick(5000);
+  await settle();
+  assert.equal(await resuming, null);
+  assert.equal(requestsTo(server, "/timing").length, 1);
+  assert.equal(errors[0].error.status, 503);
+  assert.equal(session.hasIssuedGame(), false);
+});
+
+test("a finish that needs a resume after a slow pause is not sent past two seconds", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session } = await startedSession(server);
+  const held = server.hold("/timing", "pause");
+  server.failNext("/timing", httpError(503));
+  const pausing = session.pauseGame();
+  await held.sent.promise;
+  session.recordInput({ op: "while-paused" });
+  const outcome = session
+    .claimCompletion()
+    .finish("event-resume-implicit")
+    .then(
+      () => "sent",
+      (error) => error.code,
+    );
+  await advance(t, 3000);
+  held.release.resolve();
+  await advance(t, 1000);
+  assert.equal((await pausing)?.phase, "paused");
+  assert.equal(await outcome, "request-timeout");
+  assert.deepEqual(
+    server.timingCalls().map(([operation]) => operation),
+    ["resume", "pause", "pause"],
+  );
+  assert.equal(requestsTo(server, "/finish").length, 0);
+});
+
+test("a resume requested before its session is issued is measured from the issue", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  const held = server.hold("/sessions", undefined);
+  const issuing = session.issueGame(config);
+  await held.sent.promise;
+  const resuming = session.resumeGame();
+  await advance(t, 5000);
+  held.release.resolve();
+  await advance(t, 500);
+  assert.ok(await issuing);
+  assert.equal((await resuming)?.phase, "running");
+  assert.deepEqual(errors, []);
+});
+
+test("a resume whose retry could only start past two seconds fails at once", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  await session.issueGame(config);
+  server.failNext("/timing", httpError(503, { retryAfterMs: 2500 }));
+  const resuming = session.resumeGame();
+  await settleUntil(() => errors.length > 0);
+  assert.equal(errors[0].error.status, 503);
+  assert.equal(session.hasIssuedGame(), false);
+  assert.equal(await resuming, null);
+});
