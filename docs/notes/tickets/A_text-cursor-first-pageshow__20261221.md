@@ -1,10 +1,10 @@
-# O_text-cursor-first-pageshow__20261221 — Open
+# A_text-cursor-first-pageshow__20261221 — Active
 
 - Scope: The text cursor is lost when the pointer rests on text while a page finishes loading, on every page that loads `scripts/home/text-selection-cursor.js` (Home, Modeling, the Video Editor).
-- Status: open
+- Status: active
 - Opened: 2026-12-21
-- Updated: 2026-12-21
-- Current State: Not started. The owner asked for a ticket for future implementation on 2026-12-21 ("t2 can have a ticket opened for future implementation"), after an agent reported the finding. Not in the 2026-12-21 push.
+- Updated: 2026-12-27
+- Current State: In progress. The owner asked on 2026-12-21 for a ticket for future implementation ("t2 can have a ticket opened for future implementation") and on 2026-12-27 for the fix and a commit ("use this session as a coordinator to complete the minesweeper ticket + text cursor fix, commit those when they are done"). A writer agent builds it on local branch `agent/audit-text-cursor`, cut from `agent/leaderboard-audit-and-cursor`. Nothing is pushed.
 - Verification: None yet. The cause was reproduced on 2026-12-21 while repairing `tests/ui/video-editor.spec.mjs`: with the editor's cursor images delayed by 100 ms or more, 30 of 30 runs lost the text cursor on a resting pointer.
 - Cleanup: Resolve when the fix ships. Add the rule to `docs/validation/custom-cursors.md`, then delete this ticket and its queue row.
 
