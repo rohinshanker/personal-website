@@ -158,8 +158,11 @@
   /**
    * Sends a built finish payload through its continuations to the receipt.
    * Takes only what a stored verification keeps, so a later page can resume it.
-   * The finish is sent with keepalive when it fits, so it can still arrive,
-   * and freeze the finish time, after the page closes.
+   * The Worker binds a job to the exact body text, so the body is sent in
+   * canonical key order: the same content always sends the same bytes, from
+   * the live page or from storage. The finish is sent with keepalive when it
+   * fits, so it can still arrive, and freeze the finish time, after the page
+   * closes. `onAcknowledged()` runs once the Worker has answered the finish.
    */
   const finishIssuedGame = async ({
     game,
@@ -168,13 +171,16 @@
     expiresAt,
     continuationLimit,
     payload,
+    onAcknowledged,
   }) => {
     const canContinue = () => Date.parse(expiresAt) > Date.now();
     const send = (path, body, options) =>
       sendWithRetries(() => request(path, body, options), { canContinue });
+    const body = cloneState(payload);
     const keepalive =
-      new TextEncoder().encode(JSON.stringify(payload)).byteLength <= KEEPALIVE_BODY_LIMIT_BYTES;
-    let response = await send(`/sessions/${sessionId}/finish`, payload, { keepalive });
+      new TextEncoder().encode(JSON.stringify(body)).byteLength <= KEEPALIVE_BODY_LIMIT_BYTES;
+    let response = await send(`/sessions/${sessionId}/finish`, body, { keepalive });
+    onAcknowledged?.();
     let continuations = 0;
     while (response.progress) {
       const progress = response.progress;
@@ -183,7 +189,7 @@
         throw new GameRuleError("replay-limit", "Game verification continuation limit exceeded");
       }
       response = await send(`/sessions/${sessionId}/finish/continue`, {
-        session: payload.session,
+        session: body.session,
         progress: { id: progress.id, token: progress.token },
       });
     }
@@ -195,7 +201,7 @@
       !completion.id ||
       !completion.token ||
       completion.expiresAt !== expiresAt ||
-      completion.event?.id !== payload.eventId ||
+      completion.event?.id !== body.eventId ||
       completion.event?.game !== game ||
       !Number.isSafeInteger(completion.event.metric) ||
       completion.event.metric < 0
@@ -604,9 +610,10 @@
         descriptor: entry.descriptor ? cloneState(entry.descriptor) : null,
         /**
          * `onRequest(verification)` receives what finishIssuedGame needs to
-         * resume this finish, just before the first request leaves.
+         * resume this finish, just before the first request leaves, and
+         * `onAcknowledged()` runs once the Worker has answered it.
          */
-        finish(eventId, { terminalTick, onRequest } = {}) {
+        finish(eventId, { terminalTick, onRequest, onAcknowledged } = {}) {
           const identity = canonicalJson({
             eventId,
             ...(terminalTick === undefined ? {} : { terminalTick }),
@@ -662,14 +669,14 @@
             ) {
               throw new GameRuleError("replay-limit", "Game replay body limit exceeded");
             }
-            const verification = {
+            const verification = cloneState({
               sessionId: entry.descriptor.id,
               expiresAt: entry.descriptor.expiresAt,
               continuationLimit: entry.descriptor.limits.continuations,
               payload,
-            };
+            });
             onRequest?.(cloneState(verification));
-            return finishIssuedGame({ game, request, ...verification });
+            return finishIssuedGame({ game, request, ...verification, onAcknowledged });
           })();
           return finishPromise;
         },

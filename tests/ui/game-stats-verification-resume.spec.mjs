@@ -16,7 +16,7 @@ const VERIFICATION_STORAGE_KEY = "personalSiteGameStatsVerificationsV1";
 const SEEDED_FLAG = "verification-resume-spec-seeded";
 const profile = Object.freeze({
   id: "player-verification-resume",
-  name: "Resume Player",
+  name: "Lumira",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
@@ -150,7 +150,7 @@ const openMinesweeper = async (page) => {
 };
 
 /** Seeds the profile once, so a reload keeps what the first load stored. */
-const preparePage = async (page, viewport) => {
+const preparePage = async (page, viewport, { savedProfile = profile } = {}) => {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.setFixedTime(FROZEN_INSTANT);
@@ -160,10 +160,10 @@ const preparePage = async (page, viewport) => {
       if (sessionStorage.getItem(flag)) return;
       localStorage.clear();
       localStorage.setItem("rohin-os-motion-notice-dismissed", "yes");
-      localStorage.setItem(profileKey, JSON.stringify(savedProfile));
+      if (savedProfile) localStorage.setItem(profileKey, JSON.stringify(savedProfile));
       sessionStorage.setItem(flag, "yes");
     },
-    { flag: SEEDED_FLAG, profileKey: PROFILE_STORAGE_KEY, savedProfile: profile },
+    { flag: SEEDED_FLAG, profileKey: PROFILE_STORAGE_KEY, savedProfile },
   );
   await installGameStatsBackend(page, { apiBaseUrl: API_BASE_URL });
   const api = await installApi(page);
@@ -173,18 +173,39 @@ const preparePage = async (page, viewport) => {
 
 /**
  * Wins the fixture board and stops the page while the Worker is still
- * verifying it: the continuation that would return the completion is held.
+ * verifying it. By default the Worker answers the finish and the continuation
+ * that would return the completion is held; `holdFinish` holds the finish
+ * itself, so the page never hears that the time was frozen.
  * @returns the stored verification record and the hold to release later.
  */
-const winAndInterrupt = async (page, api, minesweeper) => {
-  const held = api.hold();
+const winAndInterrupt = async (page, api, minesweeper, { holdFinish = false } = {}) => {
+  let held = null;
+  if (holdFinish) {
+    held = Promise.withResolvers();
+    const gate = held.promise;
+    let first = true;
+    await page.route(`${API_BASE_URL}/sessions/*/finish`, async (route) => {
+      if (!first) return route.fallback();
+      first = false;
+      await gate;
+      // The held finish answers a page that has since reloaded.
+      await route.abort().catch(() => {});
+    });
+  } else {
+    held = api.hold();
+  }
   for (const action of verifiedMinesweeperFixtures.validWin.replay) {
     await minesweeper.locator(`.ms-cell[data-index="${action.cell}"]`).click();
   }
   await expect(minesweeper.locator("#ms-reset")).toHaveAttribute("data-face", "win");
-  await expect.poll(() => api.verified.continuations.length).toBe(1);
+  if (holdFinish) {
+    await expect.poll(() => api.requests.filter((path) => path.endsWith("/finish")).length).toBe(1);
+  } else {
+    await expect.poll(() => api.verified.continuations.length).toBe(1);
+  }
   const [record] = await readStorage(page, VERIFICATION_STORAGE_KEY);
   expect(record).toMatchObject({
+    acknowledged: !holdFinish,
     localSaved: true,
     event: { game: "minesweeper", type: "win", difficulty: "beginner", metricKind: "seconds" },
     finish: { sessionId: api.verified.boardFor("minesweeper").id },
@@ -215,14 +236,17 @@ for (const viewport of [REVIEW_VIEWPORT.mobile, REVIEW_VIEWPORT.desktop]) {
   }, testInfo) => {
     const { api, minesweeper } = await preparePage(page, viewport);
     const { held, record } = await winAndInterrupt(page, api, minesweeper);
-
-    api.verified.setMetric("minesweeper", record.event.metric);
+    // The Worker answered the finish before the reload, so its time was frozen
+    // then and publishes without the latency allowance.
+    const metric = record.event.metric + 3;
+    api.verified.setMetric("minesweeper", metric);
 
     await reload(page, held);
     await expect.poll(() => api.events.length).toBe(1);
     expect(api.events[0]).toEqual({
       event: {
         ...record.event,
+        metric,
         occurredAt: expect.any(String),
         profile: { id: profile.id, name: profile.name, icon: profile.icon },
       },
@@ -260,7 +284,7 @@ for (const viewport of [REVIEW_VIEWPORT.mobile, REVIEW_VIEWPORT.desktop]) {
     page,
   }, testInfo) => {
     const { api, minesweeper } = await preparePage(page, viewport);
-    const { held, record } = await winAndInterrupt(page, api, minesweeper);
+    const { held, record } = await winAndInterrupt(page, api, minesweeper, { holdFinish: true });
     // Past the two seconds of request latency a resumed time may add.
     api.verified.setMetric("minesweeper", record.event.metric + 3);
 
@@ -270,7 +294,8 @@ for (const viewport of [REVIEW_VIEWPORT.mobile, REVIEW_VIEWPORT.desktop]) {
     await expect(status).toHaveText(
       "Saved on this device. The page closed before this game's time was confirmed, so the result can't be published.",
     );
-    expect(api.verified.continuations).toHaveLength(2);
+    expect(api.verified.finishes).toHaveLength(1);
+    expect(api.verified.continuations).toHaveLength(1);
     expect(api.events).toHaveLength(0);
     expect(await readStorage(page, VERIFICATION_STORAGE_KEY)).toBeNull();
     await settleRender(page);
@@ -326,4 +351,29 @@ test("Reset Local Stats before the next load leaves nothing to publish", async (
   expect(api.events).toHaveLength(0);
   const status = (await openLeaderboard(page)).locator("[data-game-stats-sync-status]");
   await expect(status).toHaveText("Global stats are up to date.");
+});
+
+test("a win whose name prompt was open at a reload is saved and published without a name", async ({
+  page,
+}) => {
+  const { api, minesweeper } = await preparePage(page, REVIEW_VIEWPORT.desktop, {
+    savedProfile: null,
+  });
+  for (const action of verifiedMinesweeperFixtures.validWin.replay) {
+    await minesweeper.locator(`.ms-cell[data-index="${action.cell}"]`).click();
+  }
+  const dialog = page.getByRole("dialog", { name: "Leaderboard Profile" });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => api.verified.continuations.length).toBe(1);
+  const [record] = await readStorage(page, VERIFICATION_STORAGE_KEY);
+  expect(record).toMatchObject({ localSaved: false, acknowledged: true });
+  expect(await readStorage(page, STATS_STORAGE_KEY)).toBeNull();
+
+  await page.reload({ waitUntil: "load" });
+  await expect.poll(() => api.events.length).toBe(1);
+  expect(api.events[0].event).toMatchObject({ id: record.event.id, profile: null });
+  expect((await readStorage(page, STATS_STORAGE_KEY)).totals.minesweeper.wins.beginner).toBe(1);
+  await expect.poll(() => readStorage(page, VERIFICATION_STORAGE_KEY)).toBeNull();
+  await expect(dialog).toBeHidden();
+  expect(await readStorage(page, PROFILE_STORAGE_KEY)).toBeNull();
 });

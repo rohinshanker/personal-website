@@ -85,14 +85,20 @@ const receiptFor = (record, metric = 7, overrides = {}) => ({
   },
 });
 
-const load = ({ onLine = true } = {}) => {
+/**
+ * The verification store, the resume pass and the page's own recorder over
+ * stubbed local stats. `profile` is the stored player profile, if any.
+ */
+const load = ({ onLine = true, profile = null } = {}) => {
   const storage = createStorage();
   const answers = [];
   const requests = [];
   const context = vm.createContext({
     localStorage: storage,
     window: { navigator: { onLine } },
-    finishIssuedGame,
+    // The page has one realm; rules.js rejects objects built in the vm's.
+    finishIssuedGame: (options) =>
+      finishIssuedGame({ ...options, payload: plain(options.payload) }),
     isTransientRequestFailure,
     requestIssuedGameStatsApi: async (path, payload, options) => {
       requests.push({ path, payload, options });
@@ -115,6 +121,25 @@ const load = ({ onLine = true } = {}) => {
       "const queueGameStatsSubmission = (event, session, completion) => gameStatsSubmissionQueue.push({ event, session, completion });",
       "const setGameStatsSyncState = (state, { message = '', localResult = false } = {}) => states.push({ state, message, localResult });",
       "const syncQueuedGameStats = () => { syncs += 1; };",
+      `let gameStatsProfile = ${JSON.stringify(profile)};`,
+      "const gameStatsLocalState = { eventIds: [], applied: [], bestTimes: [], leaderboards: {}, playerRecords: {}, totals: { sudoku: { bestTimes: {} } } };",
+      "const gameStatsGlobalState = {};",
+      "const prompts = []; const handoffs = [];",
+      "const normalizeGameStatsEventProfile = (value) => value ? { ...value } : null;",
+      "const isGameStatsPublishableProfile = (value) => Boolean(value?.name);",
+      "const gameStatsEventBeatsPersonalRecord = () => true;",
+      "const gameStatsEventQualifiesForLeaderboard = () => true;",
+      "const beginGameStatsMetricCorrection = () => null;",
+      "const finishGameStatsMetricCorrection = () => {};",
+      "const applyGameStatsEventToData = (data, event) => { if (data.eventIds.includes(event.id)) return false; data.eventIds.push(event.id); data.applied.push(event.id); return true; };",
+      "const updateGameStatsSudokuBestTime = (data, difficulty, seconds) => data.bestTimes.push([difficulty, seconds]);",
+      "const saveGameStatsLocalState = () => {};",
+      "const playGameStatsRecordHandoff = (game) => { handoffs.push(game); return Promise.resolve(); };",
+      "const getGameStatsSession = () => null;",
+      "const requestGameStatsProfile = async () => { prompts.push('prompt'); return null; };",
+      "let gameStatsSyncState = 'ready';",
+      "const reportGameStatsSessionFailure = (result) => states.push({ state: 'session-failure', message: String(result?.status), localResult: true });",
+      extract(source, "const recordGameStatsEvent =", "\n\nconst formatGameStatsCounter"),
       extract(
         source,
         "const gameStatsActiveVerificationIds = new Set();",
@@ -127,6 +152,8 @@ const load = ({ onLine = true } = {}) => {
       ),
       "globalThis.api = { loadGameStatsVerifications, saveGameStatsVerifications, rememberGameStatsVerification, updateGameStatsVerification, forgetGameStatsVerification, resumeGameStatsVerifications };",
       "globalThis.read = () => ({ queue: gameStatsSubmissionQueue, states, syncs });",
+      "globalThis.local = () => ({ applied: gameStatsLocalState.applied, bestTimes: gameStatsLocalState.bestTimes, prompts, handoffs });",
+      "globalThis.seedApplied = (id) => gameStatsLocalState.eventIds.push(id);",
       "globalThis.reset = () => { gameStatsLocalResetGeneration += 1; localStorage.removeItem(GAME_STATS_VERIFICATION_STORAGE_KEY); };",
       "globalThis.activate = (id) => gameStatsActiveVerificationIds.add(id);",
     ].join("\n"),
@@ -258,7 +285,6 @@ const notices = {
 
 test("a result that cannot resume stays local and is reported once", async () => {
   const cases = [
-    { name: "never saved locally", record: recordFor("event-resume-a", { localSaved: false }) },
     {
       name: "expired",
       record: recordFor("event-resume-b", { expiresAt: new Date(Date.now() - 1).toISOString() }),
@@ -324,7 +350,7 @@ test("a result that cannot resume stays local and is reported once", async () =>
     } else {
       assert.deepEqual(states, [], entry.name);
     }
-    if (!entry.record.localSaved || entry.state === "session-expired" || !entry.record.finish) {
+    if (entry.state === "session-expired" || !entry.record.finish) {
       assert.equal(harness.requests.length, entry.answer ? 1 : 0, entry.name);
     }
   }
@@ -432,6 +458,175 @@ test("a refusal that arrives after Reset Local Stats is not reported", async () 
   assert.deepEqual(plain(harness.context.read()), { queue: [], states: [], syncs: 0 });
 });
 
+const held = (harness, answer) => {
+  const gate = Promise.withResolvers();
+  harness.answers.push(() => gate.promise.then(answer));
+  return gate.resolve;
+};
+
+test("Reset Local Stats ends the whole pass, and one in another tab cancels a pending result", async () => {
+  // Reset while the first of two records is verifying: neither publishes,
+  // and the second is never sent.
+  const harness = load();
+  const first = recordFor("event-reset-first");
+  const second = recordFor("event-reset-second");
+  harness.store([first, second]);
+  const release = held(harness, () => receiptFor(first));
+  harness.answers.push(receiptFor(second));
+  const pass = harness.context.api.resumeGameStatsVerifications();
+  await new Promise(setImmediate);
+  harness.context.reset();
+  release();
+  await pass;
+  assert.deepEqual(plain(harness.context.read()), { queue: [], states: [], syncs: 0 });
+  assert.equal(harness.requests.length, 1);
+
+  // Another tab's reset removes the shared store but not this page's
+  // generation: a record no longer stored is dropped without a notice.
+  const otherTab = load();
+  const record = recordFor("event-reset-other-tab");
+  otherTab.store([record]);
+  const answer = held(otherTab, () => receiptFor(record));
+  const resuming = otherTab.context.api.resumeGameStatsVerifications();
+  await new Promise(setImmediate);
+  otherTab.storage.removeItem(STORAGE_KEY);
+  answer();
+  await resuming;
+  assert.deepEqual(plain(otherTab.context.read()), { queue: [], states: [], syncs: 0 });
+});
+
+test("a finish the Worker answered before the page closed skips the latency allowance", async () => {
+  const harness = load();
+  const record = { ...recordFor("event-resume-acknowledged"), acknowledged: true };
+  harness.store([record]);
+  harness.answers.push(receiptFor(record, 10));
+  await harness.context.api.resumeGameStatsVerifications();
+  assert.equal(harness.context.read().queue[0]?.event.metric, 10);
+
+  // A resume that is answered and then closed again keeps the answer.
+  const closing = load();
+  const unanswered = recordFor("event-resume-acknowledging");
+  closing.store([unanswered]);
+  closing.answers.push(
+    { progress: { id: "progress-resume-2", token: "progress-proof-2" } },
+    () => new Promise(() => {}),
+  );
+  void closing.context.api.resumeGameStatsVerifications();
+  for (let turn = 0; turn < 4; turn += 1) await new Promise(setImmediate);
+  assert.equal(closing.requests.length, 2);
+  assert.equal(closing.stored()[0].acknowledged, true);
+});
+
+const sudokuEvent = (id) =>
+  withoutProfile(
+    eventFor(id, { game: "sudoku", difficulty: "easy", hintBucket: "noHints", metric: 7 }),
+  );
+const unsavedRecord = (id, options = {}) => ({
+  ...recordFor(id, { localSaved: false, event: sudokuEvent(id), ...options }),
+  options: { sudokuNoHintsSeconds: 7 },
+});
+
+test("a win whose name prompt was still open is recorded on return as if the prompt was skipped", async () => {
+  const harness = load();
+  const record = unsavedRecord("event-unsaved-anonymous");
+  harness.store([record]);
+  harness.answers.push(receiptFor(record, 8));
+  await harness.context.api.resumeGameStatsVerifications();
+  assert.deepEqual(plain(harness.context.local()), {
+    applied: [record.event.id],
+    bestTimes: [["easy", 7]],
+    prompts: [],
+    handoffs: [],
+  });
+  const { queue, states, syncs } = plain(harness.context.read());
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].event.profile, null);
+  assert.equal(queue[0].event.metric, 8);
+  assert.equal(queue[0].completion.id, `completion-${record.event.id}`);
+  assert.equal(states.at(-1).state, "publishing");
+  assert.equal(syncs, 1);
+  assert.equal(harness.stored(), null);
+
+  // A publishable profile stored by then names the result.
+  const named = load({ profile: { id: "player-named", name: "Named", icon: "icon.ico" } });
+  const namedRecord = unsavedRecord("event-unsaved-named");
+  named.store([namedRecord]);
+  named.answers.push(receiptFor(namedRecord));
+  await named.context.api.resumeGameStatsVerifications();
+  assert.equal(named.context.read().queue[0].event.profile.name, "Named");
+  assert.deepEqual(plain(named.context.local().prompts), []);
+
+  // A result this browser already counted is not counted or published again.
+  const counted = load();
+  const countedRecord = unsavedRecord("event-unsaved-counted");
+  counted.store([countedRecord]);
+  counted.context.seedApplied(countedRecord.event.id);
+  counted.answers.push(receiptFor(countedRecord));
+  await counted.context.api.resumeGameStatsVerifications();
+  assert.deepEqual(plain(counted.context.local().applied), []);
+  assert.equal(counted.context.read().queue.length, 0);
+  assert.equal(counted.stored(), null);
+});
+
+test("an unsaved win that cannot publish is saved locally and settles like a saved one", async () => {
+  // A transient failure saves the result and keeps its record, now saved,
+  // for the next load, which publishes it once without counting it again.
+  const transient = load();
+  const record = unsavedRecord("event-unsaved-transient");
+  transient.store([record]);
+  transient.answers.push(Object.assign(new Error("Unavailable"), { status: 503 }));
+  transient.answers.push(Object.assign(new Error("Unavailable"), { status: 503 }));
+  transient.answers.push(
+    Object.assign(new Error("Rate limited"), { status: 429, retryAfterMs: 3_600_000 }),
+  );
+  await transient.context.api.resumeGameStatsVerifications();
+  assert.deepEqual(plain(transient.context.local().applied), [record.event.id]);
+  assert.deepEqual(plain(transient.context.read()), { queue: [], states: [], syncs: 0 });
+  const kept = transient.stored();
+  assert.equal(kept[0].localSaved, true);
+  const nextLoad = load();
+  nextLoad.store(kept);
+  nextLoad.context.seedApplied(record.event.id);
+  nextLoad.answers.push(receiptFor(record));
+  await nextLoad.context.api.resumeGameStatsVerifications();
+  assert.deepEqual(plain(nextLoad.context.local().applied), []);
+  assert.equal(nextLoad.context.read().queue.length, 1);
+
+  // No request body, or a time later than shown: saved, and said once.
+  const cases = [
+    { record: unsavedRecord("event-unsaved-stub", { finish: false }), message: notices.unverified },
+    { record: unsavedRecord("event-unsaved-late"), receipt: 10, message: notices.late },
+  ];
+  for (const entry of cases) {
+    const harness = load();
+    harness.store([entry.record]);
+    if (entry.receipt) harness.answers.push(receiptFor(entry.record, entry.receipt));
+    await harness.context.api.resumeGameStatsVerifications();
+    assert.deepEqual(plain(harness.context.local().applied), [entry.record.event.id]);
+    const { queue, states } = plain(harness.context.read());
+    assert.deepEqual(queue, []);
+    assert.deepEqual(states, [{ state: "ready", message: entry.message, localResult: true }]);
+    assert.equal(harness.stored(), null);
+  }
+
+  // Reset here, or another tab's reset, during its verification: nothing publishes.
+  for (const cancel of ["reset", "other-tab"]) {
+    const harness = load();
+    const pending = unsavedRecord(`event-unsaved-${cancel}`);
+    harness.store([pending]);
+    const release = held(harness, () => receiptFor(pending));
+    const pass = harness.context.api.resumeGameStatsVerifications();
+    await new Promise(setImmediate);
+    if (cancel === "reset") harness.context.reset();
+    else harness.storage.removeItem(STORAGE_KEY);
+    release();
+    await pass;
+    const { queue, states } = plain(harness.context.read());
+    assert.deepEqual(queue, [], cancel);
+    assert.deepEqual(states, [], cancel);
+  }
+});
+
 const loadHooks = ({ descriptor = { expiresAt: "2026-12-28T00:00:00.000Z" } } = {}) => {
   const context = vm.createContext({});
   vm.runInContext(
@@ -449,12 +644,18 @@ const loadHooks = ({ descriptor = { expiresAt: "2026-12-28T00:00:00.000Z" } } = 
       "const recordGameStatsEvent = (event, key, options) => { calls.push(['record', event.id, Object.keys(options)]); return Promise.resolve(); };",
       "const rememberGameStatsVerification = (record) => calls.push(['remember', record]);",
       "const updateGameStatsVerification = (id, patch) => calls.push(['update', id, patch]);",
+      extract(
+        source,
+        "const pickGameStatsResumeOptions =",
+        "\n\nconst normalizeGameStatsVerification",
+      ),
       extract(source, "const createGameStatsHooks =", "\n\nwindow.homeGameStats"),
       "const hooks = createGameStatsHooks('minesweeper', { statsSession: '' });",
       "hooks.issueGame({ difficulty: 'beginner' });",
-      "globalThis.win = () => hooks.recordEvent({ type: 'win', metric: 7 }, { terminalTick: 3 });",
+      "globalThis.win = () => hooks.recordEvent({ type: 'win', metric: 7 }, { terminalTick: 3, sudokuNoHintsSeconds: 7, snakePreviousHighScore: 'x', onCanonicalMetric: () => {} });",
       "globalThis.read = () => ({ calls, finishOptions });",
       "globalThis.request = (verification) => finishOptions.onRequest(verification);",
+      "globalThis.acknowledge = () => finishOptions.onAcknowledged();",
     ].join("\n"),
     context,
   );
@@ -466,8 +667,27 @@ test("a claimed win is stored before its finish and gains its payload as the fin
   await context.win();
   const event = { id: "event-hook-verification", type: "win", metric: 7, game: "minesweeper" };
   assert.deepEqual(plain(context.read().calls), [
-    ["remember", { event, expiresAt: "2026-12-28T00:00:00.000Z", localSaved: false }],
-    ["record", event.id, ["terminalTick", "completionPromise"]],
+    [
+      "remember",
+      {
+        event,
+        expiresAt: "2026-12-28T00:00:00.000Z",
+        localSaved: false,
+        // Only plain recorder options are kept for a later page.
+        options: { sudokuNoHintsSeconds: 7 },
+      },
+    ],
+    [
+      "record",
+      event.id,
+      [
+        "terminalTick",
+        "sudokuNoHintsSeconds",
+        "snakePreviousHighScore",
+        "onCanonicalMetric",
+        "completionPromise",
+      ],
+    ],
   ]);
   assert.equal(context.read().finishOptions.terminalTick, 3);
   context.request({ sessionId: "session-hook-001" });
@@ -475,6 +695,12 @@ test("a claimed win is stored before its finish and gains its payload as the fin
     "update",
     event.id,
     { finish: { sessionId: "session-hook-001" } },
+  ]);
+  context.acknowledge();
+  assert.deepEqual(plain(context.read().calls.at(-1)), [
+    "update",
+    event.id,
+    { acknowledged: true },
   ]);
 
   // A claim on a board that was never issued has nothing to resume.
