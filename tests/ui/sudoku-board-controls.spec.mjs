@@ -392,7 +392,7 @@ const openHomeDesktopWithProfile = async (page, viewport) => {
       "personalSitePlayerProfileV1",
       JSON.stringify({
         id: "player-sudoku-board-controls",
-        name: "Board Controls Tester",
+        name: "Mirelu",
         icon: "assets/app-icons/ico/user_card.ico",
         rerollCount: 0,
       }),

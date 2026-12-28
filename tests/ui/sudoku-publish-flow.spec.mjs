@@ -38,7 +38,7 @@ const PUBLISH_TIMEOUT_MS = 30_000;
 
 const profile = Object.freeze({
   id: "player-sudoku-publish",
-  name: "Sudoku Publisher",
+  name: "Lumira",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
@@ -735,12 +735,12 @@ const expectGlobalSudokuResult = async (statsWindow, scenario) => {
   if (scenario.hintBucket === "noHints") {
     await expect(rows.nth(1)).toHaveAttribute(
       "aria-label",
-      "Rank 2: Sudoku Publisher, 120 seconds, your entry",
+      "Rank 2: Lumira, 120 seconds, your entry",
     );
     await expect(rows.nth(2)).toHaveAttribute("aria-label", "Rank 3: Nia, 180 seconds");
     await expect(personalRecord).toHaveAttribute(
       "aria-label",
-      "Your no-hints record: #2, Sudoku Publisher, 120 seconds",
+      "Your no-hints record: #2, Lumira, 120 seconds",
     );
     await expect(personalRecord.locator(".game-stats-metric--text")).toHaveText("02:00");
   } else {
@@ -1364,7 +1364,7 @@ test("a solved Sudoku puzzle records once after undo, reload, and New Game", asy
   ).toBeVisible();
   await expect(easyPanel.locator(".game-stats-sudoku-local-best-row")).toHaveAttribute(
     "aria-label",
-    "Your no-hints record: #2, Sudoku Publisher, 120 seconds",
+    "Your no-hints record: #2, Lumira, 120 seconds",
   );
   await expectStatsWindowContained(page, statsWindow);
 });

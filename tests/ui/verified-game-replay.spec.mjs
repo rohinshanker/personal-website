@@ -38,7 +38,7 @@ const SUDOKU_CONFIG = Object.freeze({ difficulty: "easy" });
 
 const profile = Object.freeze({
   id: "player-verified-games",
-  name: "Replay Verifier",
+  name: "Difu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

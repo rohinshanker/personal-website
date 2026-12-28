@@ -13,7 +13,7 @@ const WARNING_TEXT =
 const CHECK_COUNTER_TEXT = (count) => `${count}/3 allowed checks used to place on leaderboard`;
 const profile = Object.freeze({
   id: "player-sudoku-check-controls",
-  name: "Sudoku Controls Tester",
+  name: "Kanori",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

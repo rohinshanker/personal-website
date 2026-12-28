@@ -18,7 +18,7 @@ const GAME_STATS_SYNC_QUEUE_STORAGE_KEY = "personalSiteGameStatsSyncQueueV1";
 const PROFILE_STORAGE_KEY = "personalSitePlayerProfileV1";
 const profile = Object.freeze({
   id: "player-build-mismatch",
-  name: "Build Tester",
+  name: "Tavoni",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

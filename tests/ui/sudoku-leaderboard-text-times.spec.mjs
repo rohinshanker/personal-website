@@ -10,7 +10,7 @@ const workerStatsUrl = new RegExp(`^${API_BASE_URL}/stats(?:\\?|$)`);
 
 const profile = Object.freeze({
   id: "player-sudoku-test",
-  name: "Sudoku Timekeeper",
+  name: "Cedo",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
