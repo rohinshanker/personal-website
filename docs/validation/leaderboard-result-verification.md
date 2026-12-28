@@ -136,7 +136,9 @@ issue timestamp; new verified boards do not share that reusable proof.
 | One action | 20,000 work; 16 KiB canonical input |
 | One batch | 32 operations; 40,000 work; 64 KiB canonical input; 512 KiB checkpoint-clone preparation |
 | Stored checkpoint | 256 KiB |
-| Job/IP-hour continuations | 8,192 |
+| Continuations/job; continuations/IP-hour | 8,192; 16,384 |
+| Timing and finish attempts/IP-hour | 960 |
+| Publications/IP-hour | Snake 120; other games share 120 |
 | Timing revisions | 900 |
 | New sessions/IP-hour | 120 |
 

@@ -10,7 +10,7 @@ const workerStatsUrl = new RegExp(`^${API_BASE_URL}/stats(?:\\?|$)`);
 
 const profile = Object.freeze({
   id: "player-solitaire-test",
-  name: "Solitaire Winner",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
@@ -186,7 +186,7 @@ for (const viewport of viewports) {
     await expect(globalRows.nth(0)).toHaveAttribute("aria-label", "Rank 1: Aria, 7 wins");
     await expect(globalRows.nth(1)).toHaveAttribute(
       "aria-label",
-      "Rank 2: Solitaire Winner, 4 wins, your entry",
+      "Rank 2: Balu, 4 wins, your entry",
     );
     await expect(globalRows.nth(2)).toHaveAttribute("aria-label", "Rank 3: Nia, 2 wins");
     expect((await globalRows.allTextContents()).join(" ")).not.toContain("N/A");
@@ -195,10 +195,7 @@ for (const viewport of viewports) {
       "rgb(0, 128, 0)",
     );
     await expect(leaderboard.getByText("Your Record", { exact: true })).toBeVisible();
-    await expect(localRow).toHaveAttribute(
-      "aria-label",
-      "Your Solitaire record: #2, Solitaire Winner, 4 wins",
-    );
+    await expect(localRow).toHaveAttribute("aria-label", "Your Solitaire record: #2, Balu, 4 wins");
     await expect(localRow.locator(".game-stats-leaderboard-template-rank")).toHaveText("#2");
     await expect(localRow.locator(".game-stats-leaderboard-template-rank")).toHaveAttribute(
       "aria-label",
@@ -238,10 +235,7 @@ for (const viewport of viewports) {
     const localRow = stats.locator(".game-stats-solitaire-local-wins-row");
     const rank = localRow.locator(".game-stats-leaderboard-template-rank");
 
-    await expect(localRow).toHaveAttribute(
-      "aria-label",
-      "Your Solitaire record: #—, Solitaire Winner, 0 wins",
-    );
+    await expect(localRow).toHaveAttribute("aria-label", "Your Solitaire record: #—, Balu, 0 wins");
     await expect(rank).toHaveText("#—");
     await expect(rank).toHaveAttribute("aria-label", "No global rank");
     await expect(localRow.locator(".game-stats-metric img")).toHaveCount(3);
@@ -268,10 +262,7 @@ test("Solitaire replaces the first dummy slot with the verified current player",
   );
 
   await expect(globalRows).toHaveCount(3);
-  await expect(globalRows.nth(0)).toHaveAttribute(
-    "aria-label",
-    "Rank 1: Solitaire Winner, 1 win, your entry",
-  );
+  await expect(globalRows.nth(0)).toHaveAttribute("aria-label", "Rank 1: Balu, 1 win, your entry");
   await expect(globalRows.nth(1)).toHaveAttribute("aria-label", "Rank 2: N/A, 0 wins");
   await expect(globalRows.nth(2)).toHaveAttribute("aria-label", "Rank 3: N/A, 0 wins");
 });

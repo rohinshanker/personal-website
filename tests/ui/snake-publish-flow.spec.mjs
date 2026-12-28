@@ -17,7 +17,7 @@ const PROFILE_STORAGE_KEY = "personalSitePlayerProfileV1";
 const SNAKE_HIGH_SCORE_KEY = "personalSiteSnakeHighScores";
 const profile = Object.freeze({
   id: "player-snake-publish",
-  name: "Snake Publisher",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
@@ -511,12 +511,9 @@ for (const viewport of viewports) {
     await expect(globalRows10.nth(1)).toHaveAttribute("aria-label", "Rank 2: Nia, 4 points");
     await expect(globalRows10.nth(2)).toHaveAttribute(
       "aria-label",
-      "Rank 3: Snake Publisher, 0 points, your entry",
+      "Rank 3: Balu, 0 points, your entry",
     );
-    await expect(currentRecord).toHaveAttribute(
-      "aria-label",
-      "Your record: #3, Snake Publisher, 0 points",
-    );
+    await expect(currentRecord).toHaveAttribute("aria-label", "Your record: #3, Balu, 0 points");
     await expect(panel10.locator('[aria-label="Global games played on 10×10: 3"]')).toBeVisible();
 
     for (const size of ["16", "20", "24"]) {
@@ -534,7 +531,7 @@ for (const viewport of viewports) {
       }
       await expect(panel.locator(".game-stats-snake-local-best-row")).toHaveAttribute(
         "aria-label",
-        "Your record: #—, Snake Publisher, 0 points",
+        "Your record: #—, Balu, 0 points",
       );
     }
 
@@ -646,7 +643,7 @@ test("a rejected Snake result stays local and never fabricates global stats", as
   await expect(panel10.locator('[aria-label="Global games played on 10×10: 2"]')).toBeVisible();
   await expect(panel10.locator(".game-stats-snake-local-best-row")).toHaveAttribute(
     "aria-label",
-    "Your record: #—, Snake Publisher, 0 points",
+    "Your record: #—, Balu, 0 points",
   );
 
   expectPublishedRequestContract(api);

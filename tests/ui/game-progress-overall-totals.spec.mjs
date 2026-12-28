@@ -7,7 +7,7 @@ const PROFILE_STORAGE_KEY = "personalSitePlayerProfileV1";
 const GAME_STATS_STORAGE_KEY = "personalSiteGameStatsV1";
 const PROFILE = Object.freeze({
   id: "player-overall-progress",
-  name: "Overall Progress",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

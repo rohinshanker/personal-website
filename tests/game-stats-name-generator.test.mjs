@@ -23,13 +23,15 @@ const getCooldownSecondsSource = (source) => {
 
 const getProfileRollStateSource = (source) => {
   const stateStart = source.indexOf("const getGameStatsNameRollCooldownSeconds = () =>");
-  const stateEnd = source.indexOf("\nconst getGameStatsProfileNameFromIcon", stateStart);
+  const stateEnd = source.indexOf("\nconst updateGameProfileIconOptionSelection", stateStart);
   assert.ok(stateStart >= 0 && stateEnd > stateStart, "Missing profile name-roll state runtime");
   return source.slice(stateStart, stateEnd);
 };
 
 const getIconPickerSource = (source) => {
-  const pickerStart = source.indexOf("const getGameStatsProfileNameFromIcon = (filename) =>");
+  const pickerStart = source.indexOf(
+    "const updateGameProfileIconOptionSelection = (selectedButton) =>",
+  );
   const pickerEnd = source.indexOf("\nconst resolveGameStatsProfilePrompt", pickerStart);
   assert.ok(pickerStart >= 0 && pickerEnd > pickerStart, "Missing profile icon-picker runtime");
   return source.slice(pickerStart, pickerEnd);
@@ -115,6 +117,10 @@ const createNameGeneratorRuntime = (source, responses) => {
     "const GAME_STATS_NAME_GENERATOR_TIMEOUT_MS = 8000;",
     "const GAME_STATS_NAME_SUGGESTION_COUNT = 5;",
     'const GAME_STATS_PROFILE_EDITOR_MODES = Object.freeze({ create: "create", icon: "icon" });',
+    source.slice(
+      source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+      source.indexOf("const isGameStatsPublishableProfile"),
+    ),
     getNameGeneratorSource(source),
     "globalThis.fetchGeneratedName = fetchGameStatsName;",
     "globalThis.fetchGeneratedNames = fetchGameStatsNameSuggestions;",
@@ -178,7 +184,7 @@ test("the profile name generator rejects unavailable, malformed, and failed Sky 
   await assert.rejects(runtime.fetchGeneratedName(), /network unavailable/);
 });
 
-test("a failed roll keeps API Error inside the name field and allows saving", async () => {
+test("a failed suggestion producer leaves the name empty and blocks saving", async () => {
   const source = await readHomeScript("gameStats");
   const runtime = {
     Date: { now: () => 50_000 },
@@ -210,6 +216,10 @@ test("a failed roll keeps API Error inside the name field and allows saving", as
     "const gameProfileSave = { disabled: true };",
     'const gameProfileRerollCount = { textContent: "" };',
     'const fetchGameStatsNameSuggestions = async () => { throw new Error("network unavailable"); };',
+    source.slice(
+      source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+      source.indexOf("const isGameStatsPublishableProfile"),
+    ),
     getProfileRollStateSource(source),
     "globalThis.rollName = rollGameStatsDraftName;",
     "globalThis.profileState = () => ({ name: gameStatsDraftProfile.name, output: gameProfileName.value, saveDisabled: gameProfileSave.disabled, rerollCount: gameProfileRerollCount.textContent });",
@@ -218,14 +228,14 @@ test("a failed roll keeps API Error inside the name field and allows saving", as
 
   assert.equal(await runtime.rollName(), false);
   assert.deepEqual(JSON.parse(JSON.stringify(runtime.profileState())), {
-    name: "API Error",
-    output: "API Error",
-    saveDisabled: false,
+    name: "",
+    output: "",
+    saveDisabled: true,
     rerollCount: "10 left",
   });
 });
 
-test("icon selection replaces API Error only and keeps successful names unchanged", async () => {
+test("icon selection never replaces any profile name", async () => {
   const source = await readHomeScript("gameStats");
   const runtime = {
     document: {
@@ -288,7 +298,7 @@ test("icon selection replaces API Error only and keeps successful names unchange
     selectedIndexes: [0],
   });
   assert.deepEqual(JSON.parse(JSON.stringify(runtime.profile())), {
-    name: "address book user",
+    name: "API Error",
     icon: "assets/app-icons/ico/address_book_user.ico",
     profileStateUpdates: 1,
   });
@@ -361,6 +371,10 @@ test("a user reroll has a fixed three-second cooldown and blocks duplicate fetch
     "const gameProfileSave = { disabled: false };",
     'const gameProfileRerollCount = { textContent: "" };',
     'const fetchGameStatsNameSuggestions = async () => { fetchCount += 1; return ["Rolan", "Sera", "Tovin", "Ayla", "Nemi"]; };',
+    source.slice(
+      source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+      source.indexOf("const isGameStatsPublishableProfile"),
+    ),
     getProfileRollStateSource(source),
     "globalThis.getCooldownSeconds = getGameStatsNameRollCooldownSeconds;",
     "globalThis.rollName = rollGameStatsDraftName;",
@@ -425,6 +439,10 @@ test("name suggestions preserve the selected favorite while replacing the five-c
     'const gameProfileRerollCount = { textContent: "" };',
     'const batches = [["Ayla", "Bryn", "Cora", "Dara", "Eryn"], ["Fawn", "Galen", "Hali", "Iven", "Jora"], null];',
     'const fetchGameStatsNameSuggestions = async () => { const batch = batches.shift(); if (!batch) throw new Error("offline"); return batch; };',
+    source.slice(
+      source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+      source.indexOf("const isGameStatsPublishableProfile"),
+    ),
     getProfileRollStateSource(source),
     "globalThis.rollName = rollGameStatsDraftName;",
     "globalThis.clickSuggestion = (index) => gameProfileNameOptions.children[index].listeners.click();",
@@ -476,7 +494,7 @@ test("profile rolling uses five Sky API choices in a persistent Windows-style pi
   assert.match(source, /const GAME_STATS_NAME_ROLL_COOLDOWN_MS = 3000;/);
   assert.match(source, /const GAME_STATS_NAME_SUGGESTION_COUNT = 5;/);
   assert.match(source, /const fetchGameStatsNameSuggestions = async \(\) =>/);
-  assert.match(source, /suggestions\.length !== GAME_STATS_NAME_SUGGESTION_COUNT/);
+  assert.match(source, /isGameStatsGeneratedName\(name\)/);
   assert.match(source, /let gameStatsDraftNameSuggestions = \[\];/);
   assert.match(source, /const getGameStatsNameRollCooldownSeconds = \(\) =>/);
   assert.match(source, /const startGameStatsNameRollCooldown = \(\) =>/);
@@ -494,13 +512,10 @@ test("profile rolling uses five Sky API choices in a persistent Windows-style pi
   assert.match(source, /const setGameProfileNameSuggestionsVisible = \(visible\) =>/);
   assert.match(source, /const selectGameStatsDraftName = \(name\) =>/);
   assert.match(source, /const renderGameProfileNameSuggestions = \(\) =>/);
-  assert.match(source, /gameStatsDraftProfile\.name = GAME_STATS_API_ERROR_NAME;/);
+  assert.match(source, /gameStatsDraftProfile\.name = "";/);
   assert.match(source, /gameProfileRerollCount\.textContent = `\$\{remaining\} left`;/);
   assert.doesNotMatch(source, /gameStatsNameRollError|Could not generate a name\. Try Reroll\./);
-  assert.match(
-    source,
-    /if \(gameStatsDraftProfile\.name === GAME_STATS_API_ERROR_NAME\) \{[\s\S]*?getGameStatsProfileNameFromIcon\(icon\.filename\);/,
-  );
+  assert.doesNotMatch(source, /getGameStatsProfileNameFromIcon/);
   assert.match(
     source,
     /updateGameProfileRerollState\(\);[\s\S]*?updateGameProfileIconOptionSelection\(button\);/,

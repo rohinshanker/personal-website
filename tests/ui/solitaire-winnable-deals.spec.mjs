@@ -144,7 +144,7 @@ const installSeed = async (page, includeProfile = false) => {
           "personalSitePlayerProfileV1",
           JSON.stringify({
             id: "player-solitaire-winnable",
-            name: "Deal Verifier",
+            name: "Balu",
             icon: "assets/app-icons/ico/user_card.ico",
             rerollCount: 0,
           }),

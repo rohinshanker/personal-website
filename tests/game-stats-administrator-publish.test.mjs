@@ -78,6 +78,11 @@ const loadSyncHarness = async ({ submissions, eventResponses, proof }) => {
       "let proofClears = 0;",
       "let confirmedEvents = [];",
       "const isGameStatsBackendConfigured = () => true;",
+      extractSource(
+        source,
+        "const GAME_STATS_PROFILE_NAME_BLOCKLIST =",
+        "const GAME_STATS_SKY_NAME_GENERATOR_URL",
+      ),
       "const normalizeGameStatsEventProfile = (profile) => ({ id: profile.id, name: profile.name, icon: profile.icon });",
       'const isGameStatsAdministratorProfile = (profile) => profile?.id === "player-rohin-neko" && profile.name === "rohin ^.^" && profile.icon === "assets/neko-assets/sprites/yawn1.png";',
       "const getAdministratorEventHeaders = (profile) => isGameStatsAdministratorProfile(profile) && administratorProof ? { Authorization: `Bearer ${administratorProof}` } : {};",

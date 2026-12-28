@@ -9,6 +9,7 @@ import {
   MAX_EVENTS_PER_WINDOW,
   MAX_REPLAY_BODY_BYTES,
   MAX_SESSIONS_PER_WINDOW,
+  MAX_SNAKE_EVENTS_PER_WINDOW,
   MAX_VERIFICATION_ACTION_BYTES,
   MAX_VERIFICATION_ACTION_WORK,
   MAX_VERIFICATION_ATTEMPTS_PER_WINDOW,
@@ -1934,8 +1935,8 @@ export const publishVerifiedCompletion = async (request, env, rawEvent, rawCompl
   await enforceRateLimit(
     env,
     await hmacDigest(requireSecurityConfig(env).ipHashSecret, getClientIp(request)),
-    "events",
-    MAX_EVENTS_PER_WINDOW,
+    event.game === "snake" ? "events-snake" : "events",
+    event.game === "snake" ? MAX_SNAKE_EVENTS_PER_WINDOW : MAX_EVENTS_PER_WINDOW,
   );
   const insertParams = [
     ...eventToInsertParams(event),

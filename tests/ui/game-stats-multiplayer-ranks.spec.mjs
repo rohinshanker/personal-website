@@ -28,7 +28,7 @@ const PLAYERS = Object.freeze(
   Array.from({ length: 12 }, (_, index) =>
     Object.freeze({
       id: `player-ranked-${String(index + 1).padStart(2, "0")}`,
-      name: `Ranked Player ${String(index + 1).padStart(2, "0")}`,
+      name: `Baba${"bcdfghjklmnp"[index]}a`,
       icon: PROFILE_ICON,
       rerollCount: 0,
     }),
@@ -37,13 +37,13 @@ const PLAYERS = Object.freeze(
 const RANKED_PROFILE = PLAYERS[7];
 const UNPLAYED_PROFILE = Object.freeze({
   id: "player-unplayed",
-  name: "Unplayed Player",
+  name: "Cedo",
   icon: PROFILE_ICON,
   rerollCount: 0,
 });
 const EMPTY_WORLD_PROFILE = Object.freeze({
   id: "player-empty-world",
-  name: "Empty World Player",
+  name: "Difu",
   icon: PROFILE_ICON,
   rerollCount: 0,
 });

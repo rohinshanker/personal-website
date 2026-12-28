@@ -29,7 +29,7 @@ ON CONFLICT(bucket) DO UPDATE SET
     ELSE game_stats_rate_limits.window_started_at
   END,
   expires_at = excluded.expires_at
-RETURNING request_count
+RETURNING request_count, window_started_at
 `;
 
 const textEncoder = new TextEncoder();
@@ -145,7 +145,16 @@ export const enforceRateLimit = async (
     .bind(`${operation}:${ipHash}`, windowStartedAt, expiresAt, resetThreshold, resetThreshold)
     .first();
   if (!row || Number(row.request_count) > limit) {
-    throw new HttpError(429, "Too many game stats requests");
+    throw new HttpError(429, "Too many game stats requests", {
+      code: "rate-limited",
+      retryAfterMs: Math.max(
+        1,
+        Math.min(
+          windowMs,
+          Date.parse(row?.window_started_at || windowStartedAt) + windowMs - now.getTime(),
+        ),
+      ),
+    });
   }
 };
 

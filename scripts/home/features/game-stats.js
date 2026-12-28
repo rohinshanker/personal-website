@@ -138,7 +138,37 @@
     rerollCount: 0,
   });
 
-  const GAME_STATS_API_ERROR_NAME = "API Error";
+  const GAME_STATS_PROFILE_NAME_BLOCKLIST = Object.freeze([
+    "anus",
+    "boner",
+    "dago",
+    "homo",
+    "kike",
+    "nazi",
+    "paki",
+    "pedo",
+    "penis",
+    "pube",
+    "pubes",
+    "rape",
+    "rapes",
+    "semen",
+    "sodomy",
+    "vagina",
+  ]);
+
+  const isGameStatsGeneratedName = (name) => {
+    if (typeof name !== "string" || !/^[A-Z][a-z]{3,7}$/.test(name)) return false;
+    const lower = name.toLowerCase();
+    if (GAME_STATS_PROFILE_NAME_BLOCKLIST.includes(lower)) return false;
+    return [...lower].every(
+      (letter, index) =>
+        index === 0 || "aeiou".includes(letter) !== "aeiou".includes(lower[index - 1]),
+    );
+  };
+
+  const isGameStatsPublishableProfile = (profile) =>
+    isGameStatsAdministratorProfile(profile) || isGameStatsGeneratedName(profile?.name);
 
   const GAME_STATS_SKY_NAME_GENERATOR_URL =
     "https://perchance.org/api/downloadGenerator?generatorName=sky-cotl-namegen&listsOnly=true";
@@ -735,6 +765,12 @@
     const completion = normalizeGameStatsSession(rawSubmission.completion, { allowExpired: true });
     return {
       event,
+      ...(Number.isSafeInteger(rawSubmission.publicationNotBefore) &&
+      rawSubmission.publicationNotBefore > 0
+        ? { publicationNotBefore: rawSubmission.publicationNotBefore }
+        : {}),
+      ...(rawSubmission.hourlyRetryUsed === true ? { hourlyRetryUsed: true } : {}),
+      ...(rawSubmission.hourlyRetryStopped === true ? { hourlyRetryStopped: true } : {}),
       session: normalizeGameStatsSession(rawSubmission.session, { allowExpired: true }),
       ...(completion ? { completion } : {}),
       proofRejections:
@@ -1058,9 +1094,15 @@
   };
 
   const saveGameStatsProfile = (profile) => {
-    if (gameStatsProfile) return gameStatsProfile;
+    if (gameStatsProfile && isGameStatsPublishableProfile(gameStatsProfile))
+      return gameStatsProfile;
     const normalizedProfile = normalizeGameStatsProfile(profile);
-    if (!normalizedProfile) return null;
+    if (!normalizedProfile || !isGameStatsPublishableProfile(normalizedProfile)) return null;
+    for (const submission of gameStatsSubmissionQueue) {
+      if (submission.event.profile?.id === normalizedProfile.id)
+        submission.event.profile = normalizedProfile;
+    }
+    saveGameStatsSubmissionQueue();
     clearGameStatsGlobalPlayerScope();
     gameStatsProfile = normalizedProfile;
     writeJsonStorage(() => localStorage, GAME_STATS_PROFILE_STORAGE_KEY, gameStatsProfile);
@@ -1487,7 +1529,20 @@
     createGameStatsSkyName(await fetchGameStatsSkyNameGrammar());
 
   const fetchGameStatsNameSuggestions = async () => {
-    const grammar = await fetchGameStatsSkyNameGrammar();
+    let grammar;
+    try {
+      grammar = await fetchGameStatsSkyNameGrammar();
+    } catch {
+      grammar = {
+        vowels: [..."aeiou"],
+        consonants: [..."bcdfghjklmnpqrstvwxyz"],
+        patterns: Array.from({ length: 10 }, (_, index) =>
+          Array.from({ length: 4 + Math.floor(index / 2) }, (_, part) =>
+            (part + index) % 2 ? "vowels" : "consonants",
+          ),
+        ),
+      };
+    }
     const suggestions = [];
     const attempts = GAME_STATS_NAME_SUGGESTION_COUNT * 8;
     for (
@@ -1496,10 +1551,11 @@
       index += 1
     ) {
       const name = createGameStatsSkyName(grammar);
-      if (!suggestions.includes(name)) suggestions.push(name);
+      if (isGameStatsGeneratedName(name) && !suggestions.includes(name)) suggestions.push(name);
     }
-    if (suggestions.length !== GAME_STATS_NAME_SUGGESTION_COUNT) {
-      throw new Error("Name generator did not provide enough unique names.");
+    for (const name of ["Balu", "Cedo", "Difu", "Fago", "Gavi"]) {
+      if (suggestions.length === GAME_STATS_NAME_SUGGESTION_COUNT) break;
+      if (!suggestions.includes(name)) suggestions.push(name);
     }
     return suggestions;
   };
@@ -1669,7 +1725,9 @@
       gameProfileRerollLabel.textContent = cooldownSeconds > 0 ? `${cooldownSeconds}s` : "Reroll";
     }
     if (gameProfileSave) {
-      gameProfileSave.disabled = gameStatsNameRollInFlight || !gameStatsDraftProfile.name.trim();
+      gameProfileSave.disabled =
+        gameStatsNameRollInFlight ||
+        (!isGameStatsProfileIconEditor() && !isGameStatsGeneratedName(gameStatsDraftProfile.name));
     }
     if (gameProfileRerollCount) {
       gameProfileRerollCount.textContent = `${remaining} left`;
@@ -1712,7 +1770,7 @@
     } catch {
       if (!gameStatsDraftProfile || rollId !== gameStatsNameRollId) return false;
       if (!isReroll || !gameStatsDraftProfile.name.trim()) {
-        gameStatsDraftProfile.name = GAME_STATS_API_ERROR_NAME;
+        gameStatsDraftProfile.name = "";
         gameStatsDraftNameSuggestions = [];
         renderGameProfileNameSuggestions();
       }
@@ -1730,13 +1788,6 @@
       }
     }
   };
-
-  const getGameStatsProfileNameFromIcon = (filename) =>
-    String(filename || "")
-      .replace(/\.ico$/i, "")
-      .replace(/[_-]+/g, " ")
-      .trim()
-      .slice(0, 32);
 
   const updateGameProfileIconOptionSelection = (selectedButton) => {
     gameProfileIconGallery?.querySelectorAll(".game-profile-icon-option").forEach((option) => {
@@ -1776,11 +1827,6 @@
       button.append(image, label);
       button.addEventListener("click", () => {
         gameStatsDraftProfile.icon = icon.src;
-        if (gameStatsDraftProfile.name === GAME_STATS_API_ERROR_NAME) {
-          if (!isGameStatsProfileIconEditor()) {
-            gameStatsDraftProfile.name = getGameStatsProfileNameFromIcon(icon.filename);
-          }
-        }
         updateGameProfileRerollState();
         updateGameProfileIconOptionSelection(button);
       });
@@ -1816,7 +1862,8 @@
   };
 
   const requestGameStatsProfile = async () => {
-    if (gameStatsProfile) return gameStatsProfile;
+    if (gameStatsProfile && isGameStatsPublishableProfile(gameStatsProfile))
+      return gameStatsProfile;
     if (!gameProfilePrompt || gameStatsProfilePromptResolve || gameStatsDraftProfile) return null;
     const defaultIcon =
       GAME_STATS_ICON_MANIFEST.find((icon) => icon.src === GAME_STATS_DEFAULT_ICON)?.src ||
@@ -1827,9 +1874,9 @@
     stopGameStatsNameRollCooldown();
     setGameStatsProfileEditorMode(GAME_STATS_PROFILE_EDITOR_MODES.create);
     gameStatsDraftProfile = {
-      id: createGameStatsEventId().replace(/^local-/, "player-"),
+      id: gameStatsProfile?.id || createGameStatsEventId().replace(/^local-/, "player-"),
       name: "",
-      icon: defaultIcon,
+      icon: gameStatsProfile?.icon || defaultIcon,
       rerollCount: 0,
     };
     gameStatsDraftNameSuggestions = [];
@@ -1849,6 +1896,10 @@
   };
 
   const openGameProgressProfileIconPicker = () => {
+    if (gameStatsProfile && !isGameStatsPublishableProfile(gameStatsProfile)) {
+      void requestGameStatsProfile();
+      return true;
+    }
     if (
       !gameStatsProfile ||
       !gameProfilePrompt ||
@@ -1877,7 +1928,8 @@
   };
 
   const createGameProgressProfile = async () => {
-    if (gameStatsProfile) return gameStatsProfile;
+    if (gameStatsProfile && isGameStatsPublishableProfile(gameStatsProfile))
+      return gameStatsProfile;
     const profile = await requestGameStatsProfile();
     renderGameProgressWindow();
     return profile;
@@ -2149,8 +2201,11 @@
     let rejectedCount = 0;
     let transientFailureCount = 0;
     let retryAfterMs = 0;
+    let hourlyWakeAt = Infinity;
+    const blockedBuckets = new Map();
     let waitingForAdministratorAuthorizationCount = 0;
     let waitingForSessionCount = 0;
+    let waitingForName = false;
     const remainingSubmissions = [];
     const hasQueuedSubmissions = gameStatsSubmissionQueue.length > 0;
     let publishedSubmission = false;
@@ -2175,6 +2230,26 @@
         // No proof is ever attached to a non-canonical protected identity and the
         // Worker always rejects it, so asking for credentials could never help.
         rejectedCount += 1;
+        continue;
+      }
+      if (!isGameStatsPublishableProfile(submission.event.profile)) {
+        waitingForName = true;
+        remainingSubmissions.push(submission);
+        continue;
+      }
+      const bucket = submission.event.game === "snake" ? "snake" : "other";
+      const notBefore = Math.max(
+        submission.publicationNotBefore || 0,
+        blockedBuckets.get(bucket) || 0,
+      );
+      if (notBefore > Date.now()) {
+        submission.publicationNotBefore = notBefore;
+        hourlyWakeAt = Math.min(
+          hourlyWakeAt,
+          submission.hourlyRetryStopped ? Infinity : notBefore,
+          Date.parse(publicationProof.expiresAt),
+        );
+        remainingSubmissions.push(submission);
         continue;
       }
       const administratorHeaders = getAdministratorEventHeaders(submission.event.profile);
@@ -2233,6 +2308,18 @@
           // Any other 403 is a rejected game session, not a lost proof. Keep the
           // proof, stop asking for credentials, and keep the result locally.
         }
+        if (status === 429 && error?.code === "rate-limited" && error.retryAfterMs > 0) {
+          const wakeAt = Date.now() + error.retryAfterMs;
+          blockedBuckets.set(bucket, wakeAt);
+          submission.publicationNotBefore = wakeAt;
+          if (submission.hourlyRetryUsed) submission.hourlyRetryStopped = true;
+          if (!submission.hourlyRetryUsed) {
+            submission.hourlyRetryUsed = true;
+            hourlyWakeAt = Math.min(hourlyWakeAt, wakeAt, Date.parse(publicationProof.expiresAt));
+          }
+          remainingSubmissions.push(submission);
+          continue;
+        }
         if (status >= 400 && status < 500 && ![408, 425, 429].includes(status)) {
           rejectedCount += 1;
         } else {
@@ -2245,6 +2332,7 @@
 
     gameStatsSubmissionQueue = remainingSubmissions;
     saveGameStatsSubmissionQueue();
+    if (waitingForName) void requestGameStatsProfile();
     if (publishedSubmission || !transientFailureCount) {
       gameStatsPublicationRetryUsed = false;
     }
@@ -2264,11 +2352,25 @@
       transientFailureCount > 0 &&
       !waitingForAdministratorAuthorizationCount &&
       scheduleGameStatsPublicationRetry(retryAfterMs);
+    if (Number.isFinite(hourlyWakeAt) && !retryScheduled) {
+      gameStatsPublicationRetryTimer = window.setTimeout(
+        () => {
+          gameStatsPublicationRetryTimer = null;
+          void syncQueuedGameStats();
+        },
+        Math.max(1, hourlyWakeAt - Date.now()),
+      );
+    }
     const failedState = retryScheduled ? "retry-scheduled" : "request-failed";
     if (!globalStatsAvailable) {
       setGameStatsSyncState(
         waitingForAdministratorAuthorizationCount ? "auth-request-failed" : failedState,
       );
+    } else if (waitingForName) {
+      setGameStatsSyncState("ready", {
+        message: "Results are saved. Choose a new leaderboard name to publish them.",
+        localResult: true,
+      });
     } else if (waitingForSessionCount) {
       setGameStatsSyncState("ready", {
         message:
@@ -2281,6 +2383,11 @@
     } else if (rejectedCount) {
       setGameStatsSyncState("ready", {
         message: "Local stats are saved, but a result could not pass server verification.",
+        localResult: true,
+      });
+    } else if (Number.isFinite(hourlyWakeAt)) {
+      setGameStatsSyncState("ready", {
+        message: `Results are waiting for the hourly limit. Sending at ${new Date(hourlyWakeAt).toLocaleTimeString()}.`,
         localResult: true,
       });
     } else if (gameStatsSubmissionQueue.length) {
@@ -4183,13 +4290,14 @@
       const profile = normalizeGameStatsProfile({
         ...gameStatsDraftProfile,
       });
-      if (!profile) {
+      if (!profile || !isGameStatsPublishableProfile(profile)) {
         gameProfileReroll?.focus();
         return;
       }
       const savedProfile = saveGameStatsProfile(profile);
       if (!savedProfile) return;
       resolveGameStatsProfilePrompt(savedProfile);
+      void syncQueuedGameStats();
     });
   }
 

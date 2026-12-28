@@ -3,7 +3,7 @@ import { routeHomeScript } from "./helpers/home-script-routes.mjs";
 
 const profile = Object.freeze({
   id: "player-record-handoff-test",
-  name: "Record Tester",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

@@ -2,6 +2,7 @@ import {
   MAX_EVENT_BODY_BYTES,
   MAX_PENDING_EVENT_ACKNOWLEDGMENTS,
   MAX_RETRY_AFTER_MS,
+  RATE_LIMIT_WINDOW_MS,
   STATS_API_PROTOCOL,
   STATS_CACHE_TTL_SECONDS,
 } from "./constants.mjs";
@@ -232,7 +233,15 @@ export const errorResponse = (request, env, error) => {
   const message = error instanceof HttpError ? error.message : "Internal server error";
   const retryAfterMs =
     error instanceof HttpError && Number.isSafeInteger(error.retryAfterMs)
-      ? Math.max(0, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS))
+      ? Math.max(
+          0,
+          Math.min(
+            error.retryAfterMs,
+            status === 429 && error.code === "rate-limited"
+              ? RATE_LIMIT_WINDOW_MS
+              : MAX_RETRY_AFTER_MS,
+          ),
+        )
       : 0;
   const code = error instanceof HttpError && error.code ? error.code : "";
   return jsonResponse(

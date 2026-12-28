@@ -15,7 +15,7 @@ const PROFILE_STORAGE_KEY = "personalSitePlayerProfileV1";
 const ADMINISTRATOR_PROOF_STORAGE_KEY = "personalSiteAdministratorProofV1";
 const profile = Object.freeze({
   id: "player-solitaire-publish",
-  name: "Solitaire Publisher",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });
@@ -565,15 +565,12 @@ test("a verified Solitaire win publishes and refreshes the global leaderboard", 
   );
   await expect(leaderboard.getByText("Global Top 3", { exact: true })).toBeVisible();
   await expect(globalRows).toHaveCount(3);
-  await expect(globalRows.nth(0)).toHaveAttribute(
-    "aria-label",
-    "Rank 1: Solitaire Publisher, 5 wins, your entry",
-  );
+  await expect(globalRows.nth(0)).toHaveAttribute("aria-label", "Rank 1: Balu, 5 wins, your entry");
   await expect(globalRows.nth(1)).toHaveAttribute("aria-label", "Rank 2: Aria, 2 wins");
   await expect(globalRows.nth(2)).toHaveAttribute("aria-label", "Rank 3: Nia, 0 wins");
   await expect(currentRecord).toHaveAttribute(
     "aria-label",
-    "Your Solitaire record: #1, Solitaire Publisher, 5 wins",
+    "Your Solitaire record: #1, Balu, 5 wins",
   );
   await expect(
     leaderboard.locator('.game-stats-solitaire-global-wins [aria-label="Global wins: 7"]'),

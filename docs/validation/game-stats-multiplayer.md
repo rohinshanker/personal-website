@@ -110,3 +110,15 @@ manifest-listed session IDs, preservation of every pre-existing non-test row
 and rate-bucket identity, `PRAGMA quick_check = ok`, and public `/stats`
 responses containing no run prefix. Shared rate counters may advance during
 the smoke run and should expire normally instead of being rolled back.
+
+## Public profile name validity
+
+Ordinary names contain four to eight ASCII letters, title case, with vowels
+(`aeiou`) and consonants strictly alternating in either order, excluding the
+Worker's whole-name blocklist. The browser mirrors this rule; parity coverage
+runs both implementations over the same cases. The protected Administrator
+identity retains its existing exception. Perchance remains the first generator;
+when unreachable, a local generator uses the same alternating grammar. Generated
+suggestions are validated before selection and save. Invalid historical names
+hold queued publications and open the existing name dialog for explicit repair;
+profile IDs are preserved. Icon filenames never supply profile names.

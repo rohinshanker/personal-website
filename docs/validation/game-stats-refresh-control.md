@@ -163,3 +163,20 @@ completed-Solitaire publication flow also exercises the reauthentication dialog
 at 375×812, 768×1024, 1280×800, and 1440×900, plus the rejected-session and
 rejected-proof guard states at 375×812 and 1280×800. The review artifact
 additionally renders at 768×1024 and 1440×900.
+
+### Hourly publication waits
+
+A rate-limit 429 carrying `code: "rate-limited"` and `retryAfterMs` holds its
+publication bucket until the supplied time. Snake and the other three games
+have separate buckets. A pass stops sending a refused bucket while continuing
+the other bucket. The not-before time and retry state persist in the queue.
+One automatic hourly retry is allowed per result; other transient errors retain
+the existing single retry and 60-second cap. An old Worker without the new
+fields retains the existing behavior. A wait wakes by receipt expiry and uses
+the existing expired-result copy if expiry wins.
+
+The polite status row says: `Results are waiting for the hourly limit. Sending
+at <local time>.` Results held for an invalid profile say: `Results are saved.
+Choose a new leaderboard name to publish them.` The existing profile dialog
+requests the replacement; saving preserves the profile ID and updates its
+queued results, then resumes publication. No saved profile is renamed silently.

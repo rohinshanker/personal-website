@@ -9,7 +9,7 @@ const RETRY_DELAY_MS = 5000;
 const RETRY_MAX_DELAY_MS = 60_000;
 const QUEUE_LIMIT = 100;
 const ADMINISTRATOR_PROFILE = Object.freeze({ id: "player-rohin-neko" });
-const PLAYER_PROFILE = Object.freeze({ id: "player-retry", name: "Retry Tester" });
+const PLAYER_PROFILE = Object.freeze({ id: "player-retry", name: "Balu" });
 
 const extractSource = (source, startMarker, endMarker) => {
   const start = source.indexOf(startMarker);
@@ -150,6 +150,11 @@ const loadSyncHarness = async ({
       "};",
       "const readGameStatsApiJson = async (response) => response.json();",
       "const normalizeGameStatsData = (payload) => ({ ...payload });",
+      extractSource(
+        source,
+        "const GAME_STATS_PROFILE_NAME_BLOCKLIST =",
+        "const GAME_STATS_SKY_NAME_GENERATOR_URL",
+      ),
       "const normalizeGameStatsEventProfile = (profile) => profile ? { id: profile.id } : null;",
       "const reconcileConfirmedGameStatsEvents = (data) => data;",
       "const markGameStatsEventConfirmed = () => {};",

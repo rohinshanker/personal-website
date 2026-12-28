@@ -25,7 +25,7 @@ test("Game Progress keeps a saved profile immutable and gives new profiles ten r
   assert.match(home, /id="game-profile-reroll-count" aria-live="polite">10 left</);
   assert.match(
     source,
-    /const saveGameStatsProfile = \(profile\) => \{\n  if \(gameStatsProfile\) return gameStatsProfile;/,
+    /const saveGameStatsProfile = \(profile\) => \{\n  if \(gameStatsProfile && isGameStatsPublishableProfile\(gameStatsProfile\)\)\s+return gameStatsProfile;/,
   );
   assert.match(source, /const createGameProgressProfile = async \(\) => \{/);
   assert.match(
@@ -58,10 +58,7 @@ test("Game Progress changes only the icon of a saved profile", async () => {
   assert.match(source, /gameProfileNameCredit\.hidden = iconOnly;/);
   assert.match(source, /createButton\.textContent = "Change Icon";/);
   assert.match(source, /if \(gameStatsProfile\) \{[\s\S]*?openGameProgressProfileIconPicker\(\);/);
-  assert.match(
-    source,
-    /!isGameStatsProfileIconEditor\(\) &&[\s\S]*?gameStatsDraftProfile\.name === GAME_STATS_API_ERROR_NAME/,
-  );
+  assert.doesNotMatch(source, /getGameStatsProfileNameFromIcon/);
 });
 
 test("Game Progress reset clears only local aggregate, profile, and Snake record data", async () => {

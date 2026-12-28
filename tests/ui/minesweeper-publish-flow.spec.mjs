@@ -17,7 +17,7 @@ const STATS_STORAGE_KEY = "personalSiteGameStatsV1";
 const QUEUE_STORAGE_KEY = "personalSiteGameStatsSyncQueueV1";
 const profile = Object.freeze({
   id: "player-minesweeper-publish",
-  name: "Minesweeper Publisher",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
   rerollCount: 0,
 });

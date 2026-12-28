@@ -22,7 +22,7 @@ const ADMINISTRATOR_PROFILE = Object.freeze({
 });
 const PLAYER_PROFILE = Object.freeze({
   id: "player-refresh-control",
-  name: "Refresh Tester",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
 });
 /** The publish the Worker refuses until an Administrator proof arrives. */

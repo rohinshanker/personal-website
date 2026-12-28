@@ -601,6 +601,11 @@ test("queue sync strips profile metadata, removes legacy entries, refreshes, and
       "  gameStatsSyncMessage = message || (state === 'ready' ? 'Global stats are up to date.' : state);",
       "  renderGameStatsWindows();",
       "};",
+      source.slice(
+        source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+        source.indexOf("const GAME_STATS_SKY_NAME_GENERATOR_URL"),
+      ),
+      "const isGameStatsAdministratorProfile = () => false;",
       syncSource,
       "globalThis.syncQueuedGameStatsForTest = syncQueuedGameStats;",
       "globalThis.readSyncState = () => ({ gameStatsSubmissionQueue, gameStatsGlobalState, gameStatsSyncMessage, gameStatsSyncState, gameStatsSyncInProgress, eventRequests, statsPaths, saveCalls, renderCalls });",
@@ -681,6 +686,11 @@ test("an overlapping sync coalesces and discards a response for the prior profil
       "  gameStatsSyncMessage = message || state;",
       "  renderGameStatsWindows();",
       "};",
+      source.slice(
+        source.indexOf("const GAME_STATS_PROFILE_NAME_BLOCKLIST ="),
+        source.indexOf("const GAME_STATS_SKY_NAME_GENERATOR_URL"),
+      ),
+      "const isGameStatsAdministratorProfile = () => false;",
       syncSource,
       "globalThis.syncQueuedGameStatsForTest = syncQueuedGameStats;",
       "globalThis.resolveNextStatsResponse = () => pendingStatsResponses.shift()?.();",

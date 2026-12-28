@@ -8,6 +8,7 @@ import {
   MAX_INLINE_SNAKE_ELIGIBILITY_WAIT_MS,
   MAX_RETRY_AFTER_MS,
   MAX_SESSIONS_PER_WINDOW,
+  MAX_SNAKE_EVENTS_PER_WINDOW,
   MIN_SNAKE_SESSION_DURATION_MS,
   SESSION_EVENT_START_GRACE_MS,
   SESSION_TTL_MS,
@@ -277,7 +278,12 @@ export const validateSession = async (request, env, event, rawSession) => {
     throw new HttpError(400, "Game result is outside its session window");
   }
   await requireSessionEligibility(event, sessionIssuedAt);
-  await enforceRateLimit(env, ipHash, "events", MAX_EVENTS_PER_WINDOW);
+  await enforceRateLimit(
+    env,
+    ipHash,
+    event.game === "snake" ? "events-snake" : "events",
+    event.game === "snake" ? MAX_SNAKE_EVENTS_PER_WINDOW : MAX_EVENTS_PER_WINDOW,
+  );
   if (session.consumed_at) {
     const existing = await selectExistingEvent(env, event.id);
     if (existing) {

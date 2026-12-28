@@ -31,9 +31,10 @@ export const SNAKE_RESUME_COUNTDOWN_MS = 900;
 export const SNAKE_TICK_MS = 118;
 export const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_SESSIONS_PER_WINDOW = 120;
-export const MAX_EVENTS_PER_WINDOW = 24;
-export const MAX_VERIFICATION_ATTEMPTS_PER_WINDOW = 240;
-export const MAX_VERIFICATION_CONTINUATIONS_PER_WINDOW = 8192;
+export const MAX_EVENTS_PER_WINDOW = MAX_SESSIONS_PER_WINDOW;
+export const MAX_SNAKE_EVENTS_PER_WINDOW = MAX_SESSIONS_PER_WINDOW;
+export const MAX_VERIFICATION_ATTEMPTS_PER_WINDOW = 960;
+export const MAX_VERIFICATION_CONTINUATIONS_PER_WINDOW = 16_384;
 export const MAX_VERIFICATION_JOB_CONTINUATIONS = 8192;
 // Worst-case Snake ticks + inputs take 6,233 32-operation batches. A timing
 // boundary can split one batch and needs its own authenticated checkpoint, so

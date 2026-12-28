@@ -1343,3 +1343,37 @@ change:
 - [Turnstile testing](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
 - [GitHub secret scanning](https://docs.github.com/en/code-security/how-tos/secure-your-secrets/detect-secret-leaks/enable-secret-scanning)
 - [GitHub push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection)
+
+## Hourly publication and verification allowances
+
+Both legacy and verified publications use `events-snake` (120/address/hour) for
+Snake and `events` (120/address/hour) shared by Minesweeper, Solitaire and Sudoku.
+The shared session allowance remains 120. The proposed 60 shared publications
+would block 120 otherwise permitted non-Snake sessions, so both buckets allow 120.
+No migration is needed: the existing key is `operation:ipHash`.
+
+For each of Minesweeper, Solitaire, Snake and Sudoku, ordinary play allows one
+initial resume, six further pause/resume operations and one finish: 120 × 8 =
+960 timing/finish attempts per hour. Continuations allow 16,384 per hour, twice
+the old allowance, while the per-job cap remains 8,192. An hour of continuous
+Snake is about 30,500 ticks, about 954 batches of 32, leaving substantial room
+for input and timing-boundary batches. Extreme timing or replay workloads can
+wait for the next window through the timing/finish retry contract; these are
+ordinary-play allowances, not 120 simultaneous worst-case six-hour replays.
+Cached pages retain their old retry behavior against the new Worker; deploy
+the Worker before the page.
+
+Each refused rate-limit operation returns `code: "rate-limited"`, the remaining
+whole milliseconds in its original window (1–3,600,000), and `Retry-After` rounded
+up to seconds. All other errors retain the 60-second cap.
+
+There is **no finite worst-case database write count per address per hour**, either
+before or after this change: refused attempts also upsert a counter. These limits
+bound accepted work, not incoming request writes. For accepted verified work, a
+conservative statement budget is session ×2; timing ×3; finish ×4;
+continuation ×4 (including finalization); publication ×3. Before: at most
+120×2 + 240×4 + 8,192×4 + 24×3 = 34,040 statements. After: at most
+120×2 + 960×4 + 16,384×4 + 240×3 = 70,336 statements.
+The publication bound includes both buckets and receipts carried from previous
+hours. This is a loose upper bound, not a claim that all maxima are simultaneously
+attainable; social/profile/authentication operations are separate and unchanged.

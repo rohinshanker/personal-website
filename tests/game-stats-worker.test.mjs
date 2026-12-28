@@ -2755,7 +2755,7 @@ test("publishes a Snake result whose client IP changed after its session was iss
 test("rate-limits session creation with an HMAC-derived bucket", async () => {
   const env = createEnv();
   assert.equal(MAX_SESSIONS_PER_WINDOW, 120);
-  assert.equal(MAX_EVENTS_PER_WINDOW, 24);
+  assert.equal(MAX_EVENTS_PER_WINDOW, 120);
   assert.equal(SESSION_TTL_MS, 6 * 60 * 60 * 1000);
   for (let index = 0; index < MAX_SESSIONS_PER_WINDOW; index += 1) {
     const response = await worker.fetch(

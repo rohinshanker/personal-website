@@ -132,13 +132,14 @@ const expectIconPickerScrollStateUnchanged = (before, after) => {
 
 for (const viewport of viewports) {
   test(`Game Progress changes only the icon at ${viewport.name}`, async ({ page }) => {
+    const validProfile = { ...PROFILE, name: "Balu" };
     await page.setViewportSize(viewport);
     await page.addInitScript(
       ({ profile, storageKey }) => {
         Math.random = () => 0.999999;
         localStorage.setItem(storageKey, JSON.stringify(profile));
       },
-      { profile: PROFILE, storageKey: PROFILE_STORAGE_KEY },
+      { profile: validProfile, storageKey: PROFILE_STORAGE_KEY },
     );
     await page.goto("/home.html");
     await page.locator('.taskbar-icon[data-app="game-progress"]').click();
@@ -329,7 +330,7 @@ for (const viewport of viewports) {
     await dialog.getByRole("button", { name: "Save Icon" }).click();
 
     await expect(dialog).toBeHidden();
-    await expect(app.locator(".game-progress-profile-name")).toHaveText(PROFILE.name);
+    await expect(app.locator(".game-progress-profile-name")).toHaveText(validProfile.name);
     await expect(app.locator(".game-progress-profile-row .game-stats-player-icon")).toHaveAttribute(
       "src",
       nextIcon,
@@ -338,6 +339,10 @@ for (const viewport of viewports) {
       (storageKey) => JSON.parse(localStorage.getItem(storageKey) || "null"),
       PROFILE_STORAGE_KEY,
     );
-    expect(storedProfile).toMatchObject({ id: PROFILE.id, name: PROFILE.name, icon: nextIcon });
+    expect(storedProfile).toMatchObject({
+      id: PROFILE.id,
+      name: validProfile.name,
+      icon: nextIcon,
+    });
   });
 }
