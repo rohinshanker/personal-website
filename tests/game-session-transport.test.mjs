@@ -245,6 +245,14 @@ const settle = async () => {
   for (let round = 0; round < 8; round += 1) await flush();
 };
 
+/**
+ * Settles until `condition()` holds, within a bound. A timing body hashes its
+ * prefix with crypto.subtle, which a fixed number of turns may not cover.
+ */
+const settleUntil = async (condition) => {
+  for (let round = 0; round < 200 && !condition(); round += 1) await flush();
+};
+
 const mockClock = (t) => t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
 
 /** Advances the mocked clock in steps, settling the page's work after each. */
@@ -277,7 +285,7 @@ test("a transient timing failure is retried with the identical request", async (
     const { session, errors } = await startedSession(server);
     server.failNext("/timing", fault);
     const pausing = session.pauseGame();
-    await settle();
+    await settleUntil(() => requestsTo(server, "/timing").length >= 2);
     assert.equal(requestsTo(server, "/timing").length, 2);
     await advance(t, 250);
     assert.equal((await pausing)?.phase, "paused");
