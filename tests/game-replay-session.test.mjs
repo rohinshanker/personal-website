@@ -221,7 +221,7 @@ test("request failure keeps gameplay local and cannot later invent timing eviden
   const pauseFailure = await harness({
     intercept: (path, body) =>
       path.endsWith("/timing") && body.operation === "pause"
-        ? Promise.reject(new Error("lost pause"))
+        ? Promise.reject(Object.assign(new Error("lost pause"), { status: 400 }))
         : undefined,
   });
   await pauseFailure.session.issueGame(config);

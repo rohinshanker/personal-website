@@ -67,6 +67,126 @@
     return descriptor;
   };
 
+  // A lost connection, a timeout, a server error, or 408/425/429 may succeed
+  // on an identical retry. The Worker makes exact timing and finish retries
+  // idempotent; every other refusal is final.
+  const TRANSIENT_HTTP_STATUSES = Object.freeze([408, 425, 429]);
+
+  const isTransientRequestFailure = (error) => {
+    if (!error || error instanceof GameRuleError) return false;
+    if (["unconfigured", "offline"].includes(error.code)) return false;
+    const status = Number(error.status) || 0;
+    return status === 0 || status >= 500 || TRANSIENT_HTTP_STATUSES.includes(status);
+  };
+
+  // The Worker freezes a finish time when /finish first arrives, so the first
+  // retries are quick; later ones back off. No retry starts after the budget.
+  const REQUEST_RETRY_DELAYS_MS = Object.freeze([250, 1000, 3000, 8000]);
+
+  const REQUEST_RETRY_BUDGET_MS = 30_000;
+
+  const waitFor = (delayMs, signal) =>
+    new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener?.("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, delayMs);
+      signal?.addEventListener?.("abort", done, { once: true });
+    });
+
+  /**
+   * Sends one request until it succeeds or fails for good. A retry waits at
+   * least the Worker's `retryAfterMs`; a wait that would end past the budget,
+   * an aborted signal or a false `canContinue()` ends the attempts with the
+   * last error.
+   */
+  const sendWithRetries = async (
+    send,
+    { signal = null, canContinue = () => true, budgetMs = REQUEST_RETRY_BUDGET_MS, spentMs } = {},
+  ) => {
+    const startedAt = Date.now();
+    const spent = spentMs || (() => Date.now() - startedAt);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await send();
+      } catch (error) {
+        const delay = Math.max(
+          REQUEST_RETRY_DELAYS_MS[attempt] ?? Number.POSITIVE_INFINITY,
+          Number(error?.retryAfterMs) || 0,
+        );
+        if (
+          !isTransientRequestFailure(error) ||
+          signal?.aborted ||
+          !canContinue() ||
+          spent() + delay > budgetMs
+        ) {
+          throw error;
+        }
+        await waitFor(delay, signal);
+        if (signal?.aborted || !canContinue()) throw error;
+      }
+    }
+  };
+
+  const assertProgressReceipt = (progress) => {
+    if (
+      !/^[a-z0-9-]{8,80}$/.test(progress.id || "") ||
+      typeof progress.token !== "string" ||
+      !progress.token ||
+      progress.token.length > 2048
+    ) {
+      throw new GameRuleError("invalid-response", "Invalid verification progress receipt");
+    }
+  };
+
+  /**
+   * Sends a built finish payload through its continuations to the receipt.
+   * Takes only what a stored verification keeps, so a later page can resume it.
+   */
+  const finishIssuedGame = async ({
+    game,
+    request,
+    sessionId,
+    expiresAt,
+    continuationLimit,
+    payload,
+  }) => {
+    const canContinue = () => Date.parse(expiresAt) > Date.now();
+    const send = (path, body) => sendWithRetries(() => request(path, body), { canContinue });
+    let response = await send(`/sessions/${sessionId}/finish`, payload);
+    let continuations = 0;
+    while (response.progress) {
+      const progress = response.progress;
+      assertProgressReceipt(progress);
+      if (++continuations > continuationLimit) {
+        throw new GameRuleError("replay-limit", "Game verification continuation limit exceeded");
+      }
+      response = await send(`/sessions/${sessionId}/finish/continue`, {
+        session: payload.session,
+        progress: { id: progress.id, token: progress.token },
+      });
+    }
+    const completion = cloneState(response.completion);
+    if (
+      !completion ||
+      typeof completion.id !== "string" ||
+      typeof completion.token !== "string" ||
+      !completion.id ||
+      !completion.token ||
+      completion.expiresAt !== expiresAt ||
+      completion.event?.id !== payload.eventId ||
+      completion.event?.game !== game ||
+      !Number.isSafeInteger(completion.event.metric) ||
+      completion.event.metric < 0
+    ) {
+      throw new GameRuleError("invalid-response", "Invalid game completion receipt");
+    }
+    assertInteger(completion.elapsedMs, 0, 6 * 60 * 60 * 1000, "finished time");
+    return completion;
+  };
+
   /**
    * One controller's issued game. Explicit request injection keeps authentication,
    * HTTP errors and local recording with Game Stats; this owner keeps the replay.
@@ -257,16 +377,21 @@
           return cloneState(timing);
         }
         const inputCount = entry.inputs.length;
-        const response = await request(
-          `/sessions/${entry.descriptor.id}/timing`,
-          {
-            session: proof(entry),
-            operation,
-            expectedRevision: timing.revision,
-            inputCount,
-            inputHash: await replayHash(entry.inputs),
-          },
-          { signal: entry.controller.signal, keepalive: operation === "pause" },
+        const body = {
+          session: proof(entry),
+          operation,
+          expectedRevision: timing.revision,
+          inputCount,
+          inputHash: await replayHash(entry.inputs),
+        };
+        const signal = entry.controller.signal;
+        const response = await sendWithRetries(
+          () =>
+            request(`/sessions/${entry.descriptor.id}/timing`, body, {
+              signal,
+              keepalive: operation === "pause",
+            }),
+          { signal, canContinue: () => entry.eligible && !expired(entry) },
         );
         const next = normalizeIssuedTiming(response.timing);
         if (
@@ -472,49 +597,14 @@
             ) {
               throw new GameRuleError("replay-limit", "Game replay body limit exceeded");
             }
-            let response = await request(`/sessions/${entry.descriptor.id}/finish`, payload);
-            let continuations = 0;
-            while (response.progress) {
-              const progress = response.progress;
-              if (
-                !/^[a-z0-9-]{8,80}$/.test(progress.id || "") ||
-                typeof progress.token !== "string" ||
-                !progress.token ||
-                progress.token.length > 2048
-              ) {
-                throw new GameRuleError(
-                  "invalid-response",
-                  "Invalid verification progress receipt",
-                );
-              }
-              if (++continuations > entry.descriptor.limits.continuations) {
-                throw new GameRuleError(
-                  "replay-limit",
-                  "Game verification continuation limit exceeded",
-                );
-              }
-              response = await request(`/sessions/${entry.descriptor.id}/finish/continue`, {
-                session: proof(entry),
-                progress: { id: progress.id, token: progress.token },
-              });
-            }
-            const completion = cloneState(response.completion);
-            if (
-              !completion ||
-              typeof completion.id !== "string" ||
-              typeof completion.token !== "string" ||
-              !completion.id ||
-              !completion.token ||
-              completion.expiresAt !== entry.descriptor.expiresAt ||
-              completion.event?.id !== eventId ||
-              completion.event?.game !== game ||
-              !Number.isSafeInteger(completion.event.metric) ||
-              completion.event.metric < 0
-            ) {
-              throw new GameRuleError("invalid-response", "Invalid game completion receipt");
-            }
-            assertInteger(completion.elapsedMs, 0, 6 * 60 * 60 * 1000, "finished time");
-            return completion;
+            return finishIssuedGame({
+              game,
+              request,
+              sessionId: entry.descriptor.id,
+              expiresAt: entry.descriptor.expiresAt,
+              continuationLimit: entry.descriptor.limits.continuations,
+              payload,
+            });
           })();
           return finishPromise;
         },
@@ -535,6 +625,8 @@
   };
 
   window.homeGameSession = Object.freeze({
+    isTransientRequestFailure,
+    finishIssuedGame,
     replayHash,
     normalizeIssuedTiming,
     normalizeIssuedGame,

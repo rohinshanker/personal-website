@@ -45,10 +45,11 @@ const descriptorFor = async (overrides = {}) => {
  * time, a pause commits its prefix, and a resume must present exactly that
  * prefix. `hold(path, operation)` returns a deferred that delays one answer.
  */
-const createStrictServer = async ({ descriptor, faults = [] } = {}) => {
+const createStrictServer = async ({ descriptor } = {}) => {
   const issued = descriptor || (await descriptorFor());
   const requests = [];
   const holds = [];
+  const faults = [];
   let revision = 0;
   let phase = "ready";
   let prefix = null;
@@ -71,15 +72,18 @@ const createStrictServer = async ({ descriptor, faults = [] } = {}) => {
       revision += 1;
       return { ok: true, timing: { revision, phase, elapsedMs: 1000 } };
     }
-    if (path.endsWith("/finish")) {
-      if (phase === "paused" && payload.inputs.length !== prefix.count) throw httpError(409);
+    if (path.endsWith("/finish") || path.endsWith("/finish/continue")) {
+      if (path.endsWith("/finish") && phase === "paused" && payload.inputs.length !== prefix.count)
+        throw httpError(409);
+      const eventId =
+        payload.eventId || requests.find((entry) => entry.path.endsWith("/finish")).payload.eventId;
       return {
         completion: {
           id: "completion-transport-001",
           token: "synthetic-completion-proof",
           expiresAt: issued.expiresAt,
           elapsedMs: 9000,
-          event: { id: payload.eventId, game: "sudoku", metric: 9 },
+          event: { id: eventId, game: "sudoku", metric: 9 },
         },
       };
     }
@@ -95,8 +99,11 @@ const createStrictServer = async ({ descriptor, faults = [] } = {}) => {
       hold.sent.resolve();
       await hold.release.promise;
     }
-    const fault = faults.shift();
-    if (fault) throw fault;
+    const fault = faults.find((entry) => !entry.used && path.endsWith(entry.suffix));
+    if (fault) {
+      fault.used = true;
+      throw fault.error;
+    }
     return answer(path, payload);
   };
   return {
@@ -109,6 +116,10 @@ const createStrictServer = async ({ descriptor, faults = [] } = {}) => {
         .map(({ payload }) => [payload.operation, payload.inputCount]),
     finishInputs: () =>
       requests.find(({ path }) => path.endsWith("/finish"))?.payload.inputs.map(({ op }) => op),
+    /** Fails the next requests whose path ends with `suffix`, one error each. */
+    failNext: (suffix, ...errors) => {
+      for (const error of errors) faults.push({ suffix, error, used: false });
+    },
     hold: (path, operation) => {
       const entry = { path, operation, used: false, sent: deferred(), release: deferred() };
       holds.push(entry);
@@ -227,4 +238,187 @@ test("a skipped pause releases the inputs it held", async () => {
     second.session.exportGame().inputs.map(({ op }) => op),
     ["after"],
   );
+});
+
+/** Lets queued promises, hashing and microtasks run between clock steps. */
+const settle = async () => {
+  for (let round = 0; round < 8; round += 1) await flush();
+};
+
+const mockClock = (t) => t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+
+/** Advances the mocked clock in steps, settling the page's work after each. */
+const advance = async (t, ms, step = 50) => {
+  for (let passed = 0; passed < ms; passed += step) {
+    t.mock.timers.tick(Math.min(step, ms - passed));
+    await settle();
+  }
+};
+
+const startedSession = async (server, options) => {
+  const fixture = createSession(server, options);
+  await fixture.session.issueGame(config);
+  await fixture.session.resumeGame();
+  fixture.session.recordInput({ op: "edit" });
+  return fixture;
+};
+
+const requestsTo = (server, suffix) => server.requests.filter(({ path }) => path.endsWith(suffix));
+
+test("a transient timing failure is retried with the identical request", async (t) => {
+  mockClock(t);
+  for (const fault of [
+    new TypeError("Failed to fetch"),
+    httpError(503),
+    httpError(408),
+    httpError(425),
+  ]) {
+    const server = await createStrictServer();
+    const { session, errors } = await startedSession(server);
+    server.failNext("/timing", fault);
+    const pausing = session.pauseGame();
+    await settle();
+    assert.equal(requestsTo(server, "/timing").length, 2);
+    await advance(t, 250);
+    assert.equal((await pausing)?.phase, "paused");
+    const [, failed, retried] = requestsTo(server, "/timing");
+    assert.deepEqual(retried.payload, failed.payload);
+    assert.equal(retried.options.keepalive, true);
+    assert.deepEqual(errors, []);
+    assert.equal(session.hasIssuedGame(), true);
+  }
+});
+
+test("finish and continuation retries keep their first attempts quick and identical", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const continued = { progress: { id: "progress-transport-1", token: "progress-proof-1" } };
+  const original = server.request;
+  let finishes = 0;
+  server.request = async (path, payload, options) => {
+    if (path.endsWith("/finish") && ++finishes === 2) {
+      server.requests.push({ path, payload: structuredClone(payload), options });
+      return continued;
+    }
+    return original(path, payload, options);
+  };
+  const { session } = await startedSession(server);
+  server.failNext("/finish", new TypeError("Failed to fetch"));
+  server.failNext("/finish/continue", httpError(502), httpError(429, { retryAfterMs: 2000 }));
+  const finishing = session.claimCompletion().finish("event-transport-retry");
+  await settle();
+  assert.equal(requestsTo(server, "/finish").length, 1);
+  await advance(t, 200);
+  assert.equal(requestsTo(server, "/finish").length, 1);
+  await advance(t, 50);
+  assert.equal(requestsTo(server, "/finish").length, 2);
+  // The continuation failed with a 502, then a 429 asking for two seconds,
+  // which outlasts the second backoff step.
+  assert.equal(requestsTo(server, "/finish/continue").length, 1);
+  await advance(t, 250);
+  assert.equal(requestsTo(server, "/finish/continue").length, 2);
+  await advance(t, 1950);
+  assert.equal(requestsTo(server, "/finish/continue").length, 2);
+  await advance(t, 50);
+  assert.equal((await finishing).id, "completion-transport-001");
+  const [first, second] = requestsTo(server, "/finish");
+  assert.deepEqual(second.payload, first.payload);
+  const continuations = requestsTo(server, "/finish/continue");
+  assert.equal(continuations.length, 3);
+  assert.deepEqual(continuations[2].payload, continuations[0].payload);
+  assert.deepEqual(continuations[0].payload.progress, continued.progress);
+});
+
+test("other refusals are final and retries stop at their bounds", async (t) => {
+  mockClock(t);
+  for (const status of [400, 403, 404, 409, 413]) {
+    const server = await createStrictServer();
+    const { session, errors } = await startedSession(server);
+    server.failNext("/timing", httpError(status));
+    assert.equal(await session.pauseGame(), null);
+    assert.equal(requestsTo(server, "/timing").length, 2);
+    assert.equal(errors[0].error.status, status);
+  }
+  for (const status of [409, 422]) {
+    const server = await createStrictServer();
+    const { session } = await startedSession(server);
+    server.failNext("/finish", httpError(status));
+    await assert.rejects(session.claimCompletion().finish("event-final"), { status });
+    assert.equal(requestsTo(server, "/finish").length, 1);
+  }
+
+  // Four retries at 250 ms, 1 s, 3 s and 8 s, then the last error.
+  const persistent = await createStrictServer();
+  const { session } = await startedSession(persistent);
+  persistent.failNext("/finish", ...Array.from({ length: 6 }, () => httpError(503)));
+  const finishing = session.claimCompletion().finish("event-persistent");
+  const outcome = finishing.then(
+    () => "resolved",
+    (error) => error.status,
+  );
+  await advance(t, 13_000, 250);
+  assert.equal(await outcome, 503);
+  assert.equal(requestsTo(persistent, "/finish").length, 5);
+
+  // A Retry-After past the budget is not waited out.
+  const limited = await createStrictServer();
+  const limitedSession = await startedSession(limited);
+  limited.failNext("/finish", httpError(429, { retryAfterMs: 3_600_000 }));
+  await assert.rejects(limitedSession.session.claimCompletion().finish("event-limited"), {
+    status: 429,
+  });
+  assert.equal(requestsTo(limited, "/finish").length, 1);
+});
+
+test("retries stop when the session expires or the game is dropped", async (t) => {
+  mockClock(t);
+  const expiring = await createStrictServer({
+    descriptor: await descriptorFor({ expiresAt: new Date(Date.now() + 2000).toISOString() }),
+  });
+  const { session } = await startedSession(expiring);
+  expiring.failNext("/finish", httpError(503), httpError(503), httpError(503));
+  const outcome = session
+    .claimCompletion()
+    .finish("event-expiring")
+    .then(
+      () => "resolved",
+      (error) => error.status,
+    );
+  await advance(t, 6000);
+  assert.equal(await outcome, 503);
+  // 250 ms and 1 s fit before expiry; the 3 s wait ends after it.
+  assert.equal(requestsTo(expiring, "/finish").length, 3);
+
+  const dropped = await createStrictServer();
+  const game = await startedSession(dropped);
+  dropped.failNext("/timing", httpError(503));
+  const pausing = game.session.pauseGame();
+  await settle();
+  game.session.dropSession();
+  await advance(t, 1000);
+  assert.equal(await pausing, null);
+  assert.equal(requestsTo(dropped, "/timing").length, 2);
+});
+
+test("dropping a game ends an in-flight timing request without a retry", async (t) => {
+  mockClock(t);
+  const server = await createStrictServer();
+  const original = server.request;
+  // As fetch does: an aborted signal rejects the request in flight.
+  server.request = (path, payload, options = {}) =>
+    path.endsWith("/timing") && payload.operation === "pause"
+      ? new Promise((resolve, reject) => {
+          server.requests.push({ path, payload, options });
+          options.signal.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        })
+      : original(path, payload, options);
+  const { session } = await startedSession(server);
+  const pausing = session.pauseGame();
+  await settle();
+  session.dropSession();
+  await settle();
+  assert.equal(await pausing, null);
+  assert.equal(requestsTo(server, "/timing").length, 2);
 });
