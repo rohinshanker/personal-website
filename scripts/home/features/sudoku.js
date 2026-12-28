@@ -957,32 +957,54 @@
    * Holds the session's Web Lock for as long as this page owns the session.
    * Resolves true once it is held. With `ifAvailable`, a lock another page holds
    * resolves false at once; without it, the request waits for that page to go.
-   * A browser without Web Locks cannot say who owns a session, so it resolves
-   * false and the caller treats ownership as unknown.
+   * A repeated call for the same session shares a waiting request's outcome,
+   * except that `ifAvailable` answers now and so cannot wait on it: false.
+   * Releasing withdraws a waiting request. A browser without Web Locks cannot
+   * say who owns a session, so it resolves false and the caller treats
+   * ownership as unknown.
    */
   const holdSudokuSessionLock = (id, { ifAvailable = false } = {}) => {
-    if (sudokuSessionLock?.id === id) return Promise.resolve(true);
+    const current = sudokuSessionLock;
+    if (current?.id === id) {
+      return current.granted || !ifAvailable ? current.outcome : Promise.resolve(false);
+    }
     releaseSudokuSessionLock();
     if (typeof navigator.locks?.request !== "function") return Promise.resolve(false);
     let release;
     const held = new Promise((resolve) => {
       release = resolve;
     });
-    const record = { id, release };
+    // Web Locks take no signal with `ifAvailable`, which never waits anyway.
+    const withdrawal = ifAvailable ? null : new AbortController();
+    const record = {
+      id,
+      granted: false,
+      outcome: null,
+      release: () => {
+        withdrawal?.abort();
+        release();
+      },
+    };
     sudokuSessionLock = record;
-    return new Promise((resolve) => {
+    record.outcome = new Promise((resolve) => {
       navigator.locks
-        .request(`sudoku-session:${id}`, { ifAvailable }, (lock) => {
-          resolve(Boolean(lock));
-          if (lock) return held;
-          if (sudokuSessionLock === record) sudokuSessionLock = null;
-          return undefined;
-        })
+        .request(
+          `sudoku-session:${id}`,
+          withdrawal ? { signal: withdrawal.signal } : { ifAvailable },
+          (lock) => {
+            record.granted = Boolean(lock);
+            resolve(record.granted);
+            if (lock) return held;
+            if (sudokuSessionLock === record) sudokuSessionLock = null;
+            return undefined;
+          },
+        )
         .catch(() => {
           if (sudokuSessionLock === record) sudokuSessionLock = null;
           resolve(false);
         });
     });
+    return record.outcome;
   };
 
   const releaseSudokuSessionLock = () => {

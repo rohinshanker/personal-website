@@ -29,7 +29,7 @@ assert.ok(lockStart >= 0 && lockEnd > lockStart, "Sudoku holds a lock for its se
 
 /** One page's copy of Sudoku's lock helpers, over a lock manager or none. */
 const createPageLocks = (locks) => {
-  const context = vm.createContext({ navigator: locks ? { locks } : {} });
+  const context = vm.createContext({ AbortController, navigator: locks ? { locks } : {} });
   vm.runInContext(
     [
       "let sudokuSessionLock = null;",
@@ -601,5 +601,61 @@ test("a page holds one session's lock at a time, and waits its turn for a taken 
   // The manager frees a released lock asynchronously; a queued request sees it go.
   await navigator.locks.request("lock-b", () => {});
   assert.equal(await third.hold("lock-b", { ifAvailable: true }), true);
+  third.release();
+});
+
+/** The requests the lock manager holds and queues for one lock. */
+const lockState = async (name) => {
+  const { held, pending } = await navigator.locks.query();
+  return {
+    held: held.filter((lock) => lock.name === name).length,
+    pending: pending.filter((lock) => lock.name === name).length,
+  };
+};
+
+test("a waiting lock is not held yet, and a repeated call shares its outcome", async (t) => {
+  const first = createPageLocks(navigator.locks);
+  const second = createPageLocks(navigator.locks);
+  t.after(first.release);
+  t.after(second.release);
+  assert.equal(await first.hold("lock-queued"), true);
+  let granted = null;
+  const waiting = second.hold("lock-queued").then((held) => {
+    granted = held;
+  });
+  assert.deepEqual(await lockState("sudoku-session:lock-queued"), { held: 1, pending: 1 });
+
+  // An immediate claim cannot wait on the queued request, and it is not held yet.
+  assert.equal(await second.hold("lock-queued", { ifAvailable: true }), false);
+  assert.equal(granted, null);
+  // A repeated waiting call joins the request already queued instead of adding one.
+  const repeated = second.hold("lock-queued");
+  assert.deepEqual(await lockState("sudoku-session:lock-queued"), { held: 1, pending: 1 });
+
+  first.release();
+  assert.equal(await repeated, true);
+  await waiting;
+  assert.equal(granted, true);
+  assert.equal(await second.hold("lock-queued", { ifAvailable: true }), true);
+});
+
+test("releasing a waiting lock withdraws its request", async (t) => {
+  const first = createPageLocks(navigator.locks);
+  const second = createPageLocks(navigator.locks);
+  t.after(first.release);
+  t.after(second.release);
+  assert.equal(await first.hold("lock-withdrawn"), true);
+  const waiting = second.hold("lock-withdrawn");
+  assert.deepEqual(await lockState("sudoku-session:lock-withdrawn"), { held: 1, pending: 1 });
+
+  // Withdrawn, the request is never granted, even once the holder goes. (Node's
+  // manager keeps listing an aborted request as pending; Chromium drops it.)
+  second.release();
+  first.release();
+  assert.equal(await waiting, false);
+  await navigator.locks.request("sudoku-session:lock-withdrawn", () => {});
+  assert.deepEqual(await lockState("sudoku-session:lock-withdrawn"), { held: 0, pending: 0 });
+  const third = createPageLocks(navigator.locks);
+  assert.equal(await third.hold("lock-withdrawn", { ifAvailable: true }), true);
   third.release();
 });
