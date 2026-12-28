@@ -2795,14 +2795,18 @@
       : null;
     const metricCorrection = beginGameStatsMetricCorrection(event, Boolean(completionPromise));
     const applied = applyGameStatsEventToData(gameStatsLocalState, event);
-    if (!applied) {
+    // A resumed result its page counted, but closed before marking so, still
+    // needs its verification and publication; only the count is not repeated.
+    if (!applied && !resumed) {
       if (completionPromise) forgetGameStatsVerification(event.id);
       return;
     }
-    if (event.game === "sudoku" && event.hintBucket === "noHints") {
-      updateGameStatsSudokuBestTime(gameStatsLocalState, event.difficulty, sudokuNoHintsSeconds);
+    if (applied) {
+      if (event.game === "sudoku" && event.hintBucket === "noHints") {
+        updateGameStatsSudokuBestTime(gameStatsLocalState, event.difficulty, sudokuNoHintsSeconds);
+      }
+      saveGameStatsLocalState();
     }
-    saveGameStatsLocalState();
     // From here a page that closes leaves a saved local result to resume.
     if (completionPromise) updateGameStatsVerification(event.id, { event, localSaved: true });
     let recordHandoffPromise =

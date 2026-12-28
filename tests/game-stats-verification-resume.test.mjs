@@ -556,15 +556,22 @@ test("a win whose name prompt was still open is recorded on return as if the pro
   assert.equal(named.context.read().queue[0].event.profile.name, "Named");
   assert.deepEqual(plain(named.context.local().prompts), []);
 
-  // A result this browser already counted is not counted or published again.
+  // A result its page counted, but closed before marking so, is not counted
+  // again and still publishes.
   const counted = load();
   const countedRecord = unsavedRecord("event-unsaved-counted");
   counted.store([countedRecord]);
   counted.context.seedApplied(countedRecord.event.id);
   counted.answers.push(receiptFor(countedRecord));
   await counted.context.api.resumeGameStatsVerifications();
-  assert.deepEqual(plain(counted.context.local().applied), []);
-  assert.equal(counted.context.read().queue.length, 0);
+  assert.deepEqual(plain(counted.context.local()), {
+    applied: [],
+    bestTimes: [],
+    prompts: [],
+    handoffs: [],
+  });
+  assert.equal(counted.context.read().queue[0]?.event.id, countedRecord.event.id);
+  assert.equal(counted.context.read().queue.length, 1);
   assert.equal(counted.stored(), null);
 });
 
