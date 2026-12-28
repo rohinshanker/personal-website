@@ -22,6 +22,7 @@
   } = window.homeGameStats;
   const {
     clampWindowFullyIntoViewport,
+    getActiveWindow,
     getAppWindow,
     isWindowVisible,
     registerActiveWindowKeyHandler,
@@ -285,6 +286,10 @@
   // `{ id, release }`. Every page of the site sees it, and the browser frees it
   // when the page is closed, reloaded, navigated away or crashes.
   let sudokuSessionLock = null;
+
+  // Where focus was when the loader began. Play may take focus from there once
+  // it is offered, but not from a control the player has moved to since.
+  let sudokuFocusAtLoad = null;
 
   let sudokuCellElements = [];
 
@@ -1470,14 +1475,31 @@
     if (!sudokuPlay) return;
     // Play fades in, and a button at the hidden start of its fade refuses focus
     // without a word, which left focus on the taskbar. It is focused once the
-    // fade has run, unless Play was pressed or the window closed meanwhile.
+    // fade has run, unless Play was pressed, the window closed or the player
+    // went elsewhere meanwhile.
     Promise.all(sudokuPlay.getAnimations().map((animation) => animation.finished)).then(
       () => {
-        if (sudokuApp.classList.contains("is-sudoku-ready") && isSudokuWindowVisible()) {
+        if (
+          sudokuApp.classList.contains("is-sudoku-ready") &&
+          isSudokuWindowVisible() &&
+          sudokuOwnsInteraction()
+        ) {
           sudokuPlay.focus();
         }
       },
       () => {},
+    );
+  };
+
+  /**
+   * Sudoku is the active window, and focus has not moved since the loader began
+   * to a control outside it.
+   */
+  const sudokuOwnsInteraction = () => {
+    if (getActiveWindow() !== sudokuWindow) return false;
+    const focused = document.activeElement;
+    return (
+      focused === document.body || focused === sudokuFocusAtLoad || sudokuWindow.contains(focused)
     );
   };
 
@@ -1513,6 +1535,7 @@
     sudokuState.playing = false;
     setSudokuPaused(false);
     sudokuState.loadingDuration = SUDOKU_LOAD_MIN_MS;
+    sudokuFocusAtLoad = document.activeElement;
     // Reopening can reuse either the settled puzzle or its outstanding request.
     if (sudokuPuzzleReady) topUpSudokuPuzzlePool(sudokuState.difficulty);
     else if (sudokuPendingDifficulty === null) loadSudokuDifficulty(sudokuState.difficulty);

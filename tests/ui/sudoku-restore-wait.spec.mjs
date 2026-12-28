@@ -179,9 +179,15 @@ const pauseClockSoon = async (page) => {
   }
 };
 
-/** Opens the window and lets its loader reach the point where Play would be offered. */
-const openOnLoader = async (page) => {
-  await page.locator('.taskbar-icon[data-app="sudoku"]').evaluate((button) => button.click());
+/**
+ * Opens the window and lets its loader reach the point where Play would be
+ * offered. With `pointer`, the taskbar button is clicked as a player does and
+ * keeps focus; otherwise focus stays where it was.
+ */
+const openOnLoader = async (page, { pointer = false } = {}) => {
+  const taskbarButton = page.locator('.taskbar-icon[data-app="sudoku"]');
+  if (pointer) await taskbarButton.click();
+  else await taskbarButton.evaluate((button) => button.click());
   const win = page.locator('[data-app-window="sudoku"]');
   await win.evaluate((element) =>
     Promise.all(element.getAnimations().map((animation) => animation.finished)),
@@ -510,6 +516,90 @@ test("a second page on a running save sends no pause while the playing page keep
     errorResponses: [`409 ${ISSUED_API_BASE_URL}/sessions/${board.id}/restore`],
   });
 });
+
+/**
+ * Where the player goes while Play fades in, and where focus should then be.
+ * Play's fade is a real-time transition, so it is held in the page until the
+ * player has moved and only then allowed to finish.
+ */
+const MOVES_DURING_PLAY_FADE = [
+  // The taskbar button that opened the window keeps focus until Play takes it.
+  ["stays put", async () => {}, "#sudoku-play"],
+  [
+    "switches to another window",
+    async (page) => {
+      await page.locator('.desktop-icon[data-app="game-progress"]').click();
+      const progress = page.locator('[data-app-window="game-progress"]');
+      await expect(progress).toBeVisible();
+      await progress.locator('button.selector-item[data-view="game-progress-snake"]').click();
+    },
+    'button.selector-item[data-view="game-progress-snake"]',
+  ],
+  [
+    "clicks the desktop",
+    async (page) => {
+      const desktop = await page.locator(".desktop").boundingBox();
+      await page.mouse.click(desktop.x + desktop.width - 4, desktop.y + desktop.height - 4);
+    },
+    "body",
+  ],
+  [
+    "clicks the loader inside the window",
+    async (page) => {
+      const loader = await page.locator("#sudoku-loading-screen").boundingBox();
+      await page.mouse.click(loader.x + 8, loader.y + 8);
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    },
+    "#sudoku-play",
+  ],
+  [
+    "moves focus to the window's own title bar",
+    (page) => page.locator('[data-close="sudoku"]').focus(),
+    "#sudoku-play",
+  ],
+  ["moves focus to the taskbar", (page) => page.locator(".start-button").focus(), ".start-button"],
+];
+
+for (const [move, moveAway, expectedFocus] of MOVES_DURING_PLAY_FADE) {
+  test(`the player ${move} while Play fades in, and focus ends on ${expectedFocus}`, async ({
+    page,
+  }) => {
+    await prepareSavedPuzzle(page, REVIEW_VIEWPORTS[2]);
+    const held = await holdRestores(page);
+    await reloadHeld(page, held);
+    await openOnLoader(page, { pointer: true });
+    expect(await page.evaluate(() => document.activeElement.dataset.app)).toBe("sudoku");
+    await page.evaluate(() => {
+      const app = document.querySelector(".sudoku-app");
+      const play = document.getElementById("sudoku-play");
+      window.heldPlayFade = null;
+      new MutationObserver((records, observer) => {
+        if (!app.classList.contains("is-sudoku-ready")) return;
+        observer.disconnect();
+        window.heldPlayFade = play.getAnimations();
+        for (const animation of window.heldPlayFade) animation.pause();
+      }).observe(app, { attributeFilter: ["class"] });
+    });
+    held.release();
+    await untilPlayOffered(page);
+    expect(await page.evaluate(() => window.heldPlayFade?.length)).toBeGreaterThan(0);
+
+    await moveAway(page);
+    const focused = await page.evaluate(async () => {
+      for (const animation of window.heldPlayFade) animation.finish();
+      await Promise.all(window.heldPlayFade.map((animation) => animation.finished));
+      await Promise.resolve();
+      const active = document.activeElement;
+      return active === document.body ? "body" : active.id || active.className;
+    });
+    expect(focused).toBe(
+      await page.evaluate((selector) => {
+        const element = document.querySelector(selector);
+        return element === document.body ? "body" : element.id || element.className;
+      }, expectedFocus),
+    );
+  });
+}
 
 for (const viewport of REVIEW_VIEWPORTS) {
   test(`the restore wait renders and hands over by keyboard at ${viewport.name}`, async ({

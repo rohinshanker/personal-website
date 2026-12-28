@@ -212,7 +212,8 @@ original issue timestamp; new verified boards do not share that reusable proof.
 Tests: `tests/sudoku-restore-late-pause.test.mjs` (browser adapter against the
 Worker on SQLite), `tests/game-replay-session.test.mjs`, and
 `tests/ui/sudoku-restore-wait.spec.mjs` (fake clock; waiting, bound, offline,
-new puzzle, late pause, two pages on one save, four review viewports).
+new puzzle, late pause, two pages on one save, Play's focus, four review
+viewports).
 
 ## Execution limits and CPU qualification
 
