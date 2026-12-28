@@ -111,6 +111,10 @@
         error: null,
         claimed: false,
         pausedInputCount: null,
+        // Each requested pause holds later inputs out of the prefix it
+        // describes: {epoch, index} marks where its held inputs begin.
+        pauseEpoch: 0,
+        pauseMarks: [],
       };
       current = entry;
       state.statsSession = entry.key;
@@ -124,6 +128,16 @@
       }
       entry.inputs.push({ ...action, seq: entry.inputs.length + 1 });
       return true;
+    };
+
+    /** Appends held inputs up to the next unreleased pause, once timing runs. */
+    const releaseHeldInputs = (entry) => {
+      if (entry.descriptor?.timing.phase !== "running") return;
+      const count = entry.pauseMarks.length
+        ? entry.pauseMarks[0].index
+        : entry.bufferedInputs.length;
+      for (const mark of entry.pauseMarks) mark.index -= count;
+      for (const input of entry.bufferedInputs.splice(0, count)) if (!append(entry, input)) break;
     };
 
     // Only the three board games wait for issuance before the player can move.
@@ -197,7 +211,12 @@
           "Replay actions require an operation without a sequence",
         );
       }
-      if (!entry.descriptor || entry.descriptor.timing.phase !== "running") {
+      if (
+        !entry.descriptor ||
+        entry.descriptor.timing.phase !== "running" ||
+        entry.pauseMarks.length ||
+        entry.bufferedInputs.length
+      ) {
         const maximum = entry.descriptor?.limits.inputs || GAME_RULE_LIMITS[game].inputs;
         if (entry.inputs.length + entry.bufferedInputs.length >= maximum) {
           fail(entry, new GameRuleError("replay-limit", "Game replay input limit exceeded"));
@@ -209,55 +228,77 @@
       return append(entry, input);
     };
 
+    /**
+     * Sends one timing boundary for an entry. A pause runs with the epoch it
+     * was requested at; a resume releases every pause requested before it.
+     */
+    const runTiming = async (entry, operation, epoch) => {
+      await entry.pending;
+      if (!entry.descriptor || !entry.eligible || (!active(entry) && !entry.claimed)) return null;
+      const skipPause = () => {
+        entry.pauseMarks = entry.pauseMarks.filter((mark) => mark.epoch !== epoch);
+        releaseHeldInputs(entry);
+      };
+      // A completion owns the terminal prefix; an unsent pause must not replace it.
+      if (operation === "pause" && entry.claimed) {
+        skipPause();
+        return null;
+      }
+      try {
+        if (expired(entry)) throw new GameRuleError("session-expired", "Game session expired");
+        const timing = entry.descriptor.timing;
+        if (operation === "pause" && timing.phase !== "running") {
+          skipPause();
+          return cloneState(timing);
+        }
+        if (operation === "resume" && timing.phase === "running") {
+          entry.pauseMarks = entry.pauseMarks.filter((mark) => mark.epoch > epoch);
+          releaseHeldInputs(entry);
+          return cloneState(timing);
+        }
+        const inputCount = entry.inputs.length;
+        const response = await request(
+          `/sessions/${entry.descriptor.id}/timing`,
+          {
+            session: proof(entry),
+            operation,
+            expectedRevision: timing.revision,
+            inputCount,
+            inputHash: await replayHash(entry.inputs),
+          },
+          { signal: entry.controller.signal, keepalive: operation === "pause" },
+        );
+        const next = normalizeIssuedTiming(response.timing);
+        if (
+          next.revision <= timing.revision ||
+          next.phase !== (operation === "pause" ? "paused" : "running")
+        ) {
+          throw new GameRuleError("invalid-response", "Game timing acknowledgment is out of order");
+        }
+        entry.descriptor.timing = next;
+        entry.pausedInputCount = operation === "pause" ? inputCount : null;
+        if (operation === "resume") {
+          entry.pauseMarks = entry.pauseMarks.filter((mark) => mark.epoch > epoch);
+          releaseHeldInputs(entry);
+        }
+        return cloneState(next);
+      } catch (error) {
+        fail(entry, error);
+        return null;
+      }
+    };
+
     const changeTiming = (operation) => {
       const entry = current;
       if (!entry || !active(entry) || !entry.eligible) return Promise.resolve(null);
-      entry.timingQueue = entry.timingQueue.then(async () => {
-        await entry.pending;
-        if (!entry.descriptor || !entry.eligible || (!active(entry) && !entry.claimed)) return null;
-        // A completion owns the terminal prefix; an unsent pause must not replace it.
-        if (operation === "pause" && entry.claimed) return null;
-        try {
-          if (expired(entry)) throw new GameRuleError("session-expired", "Game session expired");
-          const timing = entry.descriptor.timing;
-          if (
-            (operation === "pause" && timing.phase !== "running") ||
-            (operation === "resume" && timing.phase === "running")
-          )
-            return cloneState(timing);
-          const inputCount = entry.inputs.length;
-          const response = await request(
-            `/sessions/${entry.descriptor.id}/timing`,
-            {
-              session: proof(entry),
-              operation,
-              expectedRevision: timing.revision,
-              inputCount,
-              inputHash: await replayHash(entry.inputs),
-            },
-            { signal: entry.controller.signal, keepalive: operation === "pause" },
-          );
-          const next = normalizeIssuedTiming(response.timing);
-          if (
-            next.revision <= timing.revision ||
-            next.phase !== (operation === "pause" ? "paused" : "running")
-          ) {
-            throw new GameRuleError(
-              "invalid-response",
-              "Game timing acknowledgment is out of order",
-            );
-          }
-          entry.descriptor.timing = next;
-          entry.pausedInputCount = operation === "pause" ? inputCount : null;
-          if (operation === "resume") {
-            for (const input of entry.bufferedInputs.splice(0)) if (!append(entry, input)) break;
-          }
-          return cloneState(next);
-        } catch (error) {
-          fail(entry, error);
-          return null;
-        }
-      });
+      // Marked now, not when the request leaves: an input recorded while this
+      // pause waits in the queue or is in flight must not join its prefix.
+      if (operation === "pause") {
+        entry.pauseEpoch += 1;
+        entry.pauseMarks.push({ epoch: entry.pauseEpoch, index: entry.bufferedInputs.length });
+      }
+      const epoch = entry.pauseEpoch;
+      entry.timingQueue = entry.timingQueue.then(() => runTiming(entry, operation, epoch));
       return entry.timingQueue;
     };
 
@@ -393,6 +434,15 @@
           finishPromise = (async () => {
             await entry.pending;
             await entry.timingQueue;
+            // Inputs held behind an acknowledged pause need the resume the
+            // player's next move would have sent before they can finish.
+            if (
+              entry.descriptor?.timing.phase === "paused" &&
+              entry.bufferedInputs.length &&
+              entry.eligible
+            ) {
+              await runTiming(entry, "resume", entry.pauseEpoch);
+            }
             if (!entry.descriptor || !entry.eligible || entry.error) {
               throw (
                 entry.error ||

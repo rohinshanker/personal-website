@@ -470,7 +470,7 @@ test("claiming skips an unsent pause without losing the terminal completion", as
   assert.equal(fixture.requests.filter(({ path }) => path.endsWith("/timing")).length, 1);
 });
 
-test("an in-flight pause can finish only its exact acknowledged terminal prefix", async () => {
+test("an in-flight pause finishes its acknowledged prefix and resumes for a later input", async () => {
   for (const additionalInput of [false, true]) {
     const pause = deferred();
     const sent = deferred();
@@ -480,6 +480,8 @@ test("an in-flight pause can finish only its exact acknowledged terminal prefix"
           sent.resolve();
           return pause.promise;
         }
+        if (path.endsWith("/timing") && payload.operation === "resume" && payload.expectedRevision)
+          return { timing: { revision: 3, phase: "running", elapsedMs: 2500 } };
         return undefined;
       },
     });
@@ -493,10 +495,26 @@ test("an in-flight pause can finish only its exact acknowledged terminal prefix"
     pause.resolve({ timing: { revision: 2, phase: "paused", elapsedMs: 2500 } });
     await pausing;
     if (additionalInput) {
-      await assert.rejects(completed, /not acknowledged/);
-      assert.equal(
-        fixture.requests.some(({ path }) => path.endsWith("/finish")),
-        false,
+      // The input after the pause request is held out of the paused prefix,
+      // so the finish resumes from that exact prefix before appending it.
+      await completed;
+      const timing = fixture.requests.filter(({ path }) => path.endsWith("/timing"));
+      assert.deepEqual(
+        timing.map(({ payload }) => [payload.operation, payload.inputCount]),
+        [
+          ["resume", 0],
+          ["pause", 1],
+          ["resume", 1],
+        ],
+      );
+      const finish = fixture.requests.find(({ path }) => path.endsWith("/finish")).payload;
+      assert.equal(finish.timingRevision, 3);
+      assert.deepEqual(
+        finish.inputs.map(({ op, seq }) => [op, seq]),
+        [
+          ["edit", 1],
+          ["undo", 2],
+        ],
       );
     } else {
       await completed;
