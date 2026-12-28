@@ -102,7 +102,7 @@ test("only rate-limit 429 responses bypass the sixty-second retry cap", async ()
 const syncHarness = (queue, respond) => {
   const states = [];
   const timers = [];
-  const now = Date.parse("2026-12-27T00:00:00Z");
+  let now = Date.parse("2026-12-27T00:00:00Z");
   const context = vm.createContext({
     Date: class extends Date {
       static now() {
@@ -117,7 +117,7 @@ const syncHarness = (queue, respond) => {
     gameStatsManualRefreshInProgress: false,
     isGameStatsSessionExpired: (proof) => Date.parse(proof.expiresAt) <= now,
     isGameStatsAdministratorProfile: () => false,
-    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile.name),
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
     getAdministratorEventHeaders: () => ({}),
     normalizeGameStatsEventProfile: (profile) => profile,
     fetchGameStatsApi: async (_, options) => respond(JSON.parse(options.body).event),
@@ -146,7 +146,15 @@ const syncHarness = (queue, respond) => {
     `${source.slice(start, end)}; globalThis.runPass = runGameStatsSyncPass;`,
     context,
   );
-  return { context, timers, states, run: () => context.runPass() };
+  return {
+    context,
+    timers,
+    states,
+    run: () => context.runPass(),
+    advance: (ms) => {
+      now += ms;
+    },
+  };
 };
 const submission = (id, game = "snake", name = "Balu") => ({
   event: { id, game, profile: { id: "player", name } },
@@ -188,14 +196,22 @@ test("an hourly refusal blocks its bucket, preserves another bucket, and survive
   assert.equal(reloaded.timers[0].delay, 3600000);
   assert.match(reloaded.states.at(-1)[1].message, /waiting for the hourly limit/);
 });
-test("invalid profile results remain queued and ask for a replacement name", async () => {
-  const harness = syncHarness([submission("one", "snake", "API Error")], () =>
-    assert.fail("invalid name sent"),
-  );
-  await harness.run();
-  assert.equal(harness.context.gameStatsSubmissionQueue.length, 1);
-  assert.ok(harness.states.some(([state]) => state === "name-dialog"));
-});
+for (const profile of [undefined, null, { id: "player", name: "API Error" }]) {
+  test(`an absent or invalid profile publishes anonymously without prompting: ${JSON.stringify(profile)}`, async () => {
+    const entry = submission("one");
+    entry.event.profile = profile;
+    const sent = [];
+    const harness = syncHarness([entry], (event) => {
+      sent.push(event);
+      return { eventId: event.id };
+    });
+    await harness.run();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].profile, null);
+    assert.equal(harness.context.gameStatsSubmissionQueue.length, 0);
+    assert.ok(!harness.states.some(([state]) => state === "name-dialog"));
+  });
+}
 test("hourly waits wake at receipt expiry and discard the expired result", async () => {
   const entry = submission("one");
   entry.completion.expiresAt = "2026-12-27T00:30:00Z";
@@ -203,6 +219,7 @@ test("hourly waits wake at receipt expiry and discard the expired result", async
   const harness = syncHarness([entry], () => assert.fail("waiting result sent"));
   await harness.run();
   assert.equal(harness.timers[0].delay, 1800000);
+  assert.doesNotMatch(harness.states.at(-1)[1].message, /Sending at/);
   entry.completion.expiresAt = "2026-12-26T23:00:00Z";
   await harness.run();
   assert.equal(harness.context.gameStatsSubmissionQueue.length, 0);
@@ -218,6 +235,33 @@ test("a second hourly refusal does not schedule another automatic publication", 
   });
   const harness = syncHarness([entry], () => refused);
   await harness.run();
-  assert.equal(harness.timers.length, 0);
+  assert.equal(harness.timers.length, 1);
+  assert.equal(harness.timers[0].delay, 21600000);
+  assert.doesNotMatch(harness.states.at(-1)[1].message, /Sending at/);
   assert.equal(harness.context.gameStatsSubmissionQueue[0].hourlyRetryStopped, true);
+});
+
+test("two Snake results stop the entire bucket after a refused automatic retry", async () => {
+  const sent = [];
+  const refused = Object.assign(new Error("wait"), {
+    status: 429,
+    code: "rate-limited",
+    retryAfterMs: 3600000,
+  });
+  const harness = syncHarness([submission("S1"), submission("S2")], (event) => {
+    sent.push(event.id);
+    return refused;
+  });
+  await harness.run();
+  harness.advance(3600000);
+  await harness.run();
+  assert.deepEqual(sent, ["S1", "S1"]);
+  assert.ok(harness.context.gameStatsSubmissionQueue.every((entry) => entry.hourlyRetryStopped));
+  assert.equal(harness.timers.at(-1).delay, 18000000);
+  assert.doesNotMatch(harness.states.at(-1)[1].message, /Sending at/);
+  for (let hour = 0; hour < 4; hour += 1) {
+    harness.advance(3600000);
+    await harness.run();
+  }
+  assert.deepEqual(sent, ["S1", "S1"]);
 });

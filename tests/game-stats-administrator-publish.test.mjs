@@ -83,7 +83,7 @@ const loadSyncHarness = async ({ submissions, eventResponses, proof }) => {
         "const GAME_STATS_PROFILE_NAME_BLOCKLIST =",
         "const GAME_STATS_SKY_NAME_GENERATOR_URL",
       ),
-      "const normalizeGameStatsEventProfile = (profile) => ({ id: profile.id, name: profile.name, icon: profile.icon });",
+      "const normalizeGameStatsEventProfile = (profile) => profile ? ({ id: profile.id, name: profile.name, icon: profile.icon }) : null;",
       'const isGameStatsAdministratorProfile = (profile) => profile?.id === "player-rohin-neko" && profile.name === "rohin ^.^" && profile.icon === "assets/neko-assets/sprites/yawn1.png";',
       "const getAdministratorEventHeaders = (profile) => isGameStatsAdministratorProfile(profile) && administratorProof ? { Authorization: `Bearer ${administratorProof}` } : {};",
       "const clearGameStatsAdministratorProof = () => { administratorProof = null; proofClears += 1; };",
@@ -328,7 +328,7 @@ test("a coded proof rejection clears the proof and renews sign-in exactly once",
   assert.equal(state.gameStatsSyncMessage, REJECTED_MESSAGE);
 });
 
-test("a queued result with a non-canonical protected identity is dropped without a request", async () => {
+test("a queued invalid-name protected identity publishes anonymously without credentials", async () => {
   const submission = createSubmission("event-non-canonical-identity");
   submission.event.profile.name = "not rohin";
   const context = await loadSyncHarness({
@@ -340,13 +340,15 @@ test("a queued result with a non-canonical protected identity is dropped without
   await context.syncForTest();
   const state = jsonClone(context.readForTest());
 
-  assert.deepEqual(state.eventRequests, [], "No credentials can repair the identity.");
+  assert.equal(state.eventRequests.length, 1);
+  assert.equal(state.eventRequests[0].body.event.profile, null);
+  assert.equal(state.eventRequests[0].authorization, "");
   assert.equal(state.authenticationRequests, 0);
   assert.equal(state.proofClears, 0);
   assert.equal(state.administratorProof, "valid.proof");
   assert.deepEqual(state.gameStatsSubmissionQueue, []);
   assert.equal(state.gameStatsSyncState, "ready");
-  assert.equal(state.gameStatsSyncMessage, REJECTED_MESSAGE);
+  assert.equal(state.gameStatsSyncMessage, "Global stats are up to date.");
 });
 
 test("a renewed proof publishes the queued protected result", async () => {

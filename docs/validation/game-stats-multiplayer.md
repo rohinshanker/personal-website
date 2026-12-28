@@ -119,6 +119,9 @@ Worker's whole-name blocklist. The browser mirrors this rule; parity coverage
 runs both implementations over the same cases. The protected Administrator
 identity retains its existing exception. Perchance remains the first generator;
 when unreachable, a local generator uses the same alternating grammar. Generated
-suggestions are validated before selection and save. Invalid historical names
-hold queued publications and open the existing name dialog for explicit repair;
-profile IDs are preserved. Icon filenames never supply profile names.
+suggestions are validated before selection and save. Invalid historical names count as no profile. A finished game asks for a name
+only when a new player would be asked. Saving preserves the player ID and icon;
+skipping or closing publishes anonymously. Non-qualifying games and older queued
+invalid profiles also publish anonymously. Sync never opens a name dialog.
+The Game Progress profile button permits explicit repair. Icon filenames never
+supply profile names.

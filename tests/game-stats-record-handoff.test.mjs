@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
+import { isSkyGeneratedName } from "../workers/game-stats/src/social-profile-names.mjs";
+
 import { readHomeScript } from "./helpers/home-scripts.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -70,7 +72,9 @@ const loadRecordPredicate = async () => {
   const start = source.indexOf("const getGameStatsLeaderboardSpec =");
   const end = source.indexOf("\n\nconst gameStatsEventQualifiesForData", start);
   assert.ok(start >= 0 && end > start, "record predicate source must be extractable");
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
   vm.runInContext(
     [
       source.slice(start, end),
@@ -92,12 +96,14 @@ const loadRecordFlowHarness = async ({ savedProfile = true, applyResult = true }
     "session failure reporter source must be extractable",
   );
   assert.ok(start >= 0 && end > start, "record flow source must be extractable");
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
   vm.runInContext(
     [
       `let gameStatsProfile = ${
         savedProfile
-          ? '{ id: "player-current", name: "Current", icon: "assets/app-icons/ico/user_card.ico" }'
+          ? '{ id: "player-current", name: "Balu", icon: "assets/app-icons/ico/user_card.ico" }'
           : "null"
       };`,
       "let gameStatsLocalResetGeneration = 0;",
@@ -137,7 +143,7 @@ const loadRecordFlowHarness = async ({ savedProfile = true, applyResult = true }
       "globalThis.readGetSessionCalls = () => getSessionCalls;",
       'globalThis.resolveSessionForTest = () => resolveSession({ session: { id: "session-current", token: "session-current-token", expiresAt: new Date(Date.now() + 60_000).toISOString() }, status: 201 });',
       "globalThis.resolveSessionFailureForTest = (status, reason = '') => resolveSession({ session: null, status, ...(reason ? { reason } : {}) });",
-      'globalThis.cancelProfileForTest = () => { gameStatsLocalResetGeneration += 1; resolveProfile({ id: "player-current", name: "Current", icon: "assets/app-icons/ico/user_card.ico" }); };',
+      'globalThis.cancelProfileForTest = () => { gameStatsLocalResetGeneration += 1; resolveProfile({ id: "player-current", name: "Balu", icon: "assets/app-icons/ico/user_card.ico" }); };',
     ].join("\n"),
     context,
   );
@@ -295,7 +301,9 @@ test("overlapping records serialize their leaderboard handoffs without dropping 
   const start = source.indexOf("const playGameStatsRecordHandoff =");
   const end = source.indexOf("\n\nconst getGameStatsSyncStateDefinition", start);
   assert.ok(start >= 0 && end > start, "handoff source must be extractable");
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
   vm.runInContext(
     [
       "const GAME_STATS_RECORD_TROPHY_PRESS_COUNT = 2;",

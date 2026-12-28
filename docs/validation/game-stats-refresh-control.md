@@ -170,13 +170,21 @@ A rate-limit 429 carrying `code: "rate-limited"` and `retryAfterMs` holds its
 publication bucket until the supplied time. Snake and the other three games
 have separate buckets. A pass stops sending a refused bucket while continuing
 the other bucket. The not-before time and retry state persist in the queue.
-One automatic hourly retry is allowed per result; other transient errors retain
-the existing single retry and 60-second cap. An old Worker without the new
-fields retains the existing behavior. A wait wakes by receipt expiry and uses
-the existing expired-result copy if expiry wins.
+One automatic hourly retry is allowed per bucket wait. If that retry is refused,
+all waiting results in the bucket stop automatic sends. A new result, manual
+Refresh, online notification, stats-window opening or page load restores the
+hourly retry opportunity without sending before the persisted not-before time.
+Other transient errors retain the existing single retry and 60-second cap. An
+old Worker without the new fields retains the existing behavior.
 
-The polite status row says: `Results are waiting for the hourly limit. Sending
-at <local time>.` Results held for an invalid profile say: `Results are saved.
-Choose a new leaderboard name to publish them.` The existing profile dialog
-requests the replacement; saving preserves the profile ID and updates its
-queued results, then resumes publication. No saved profile is renamed silently.
+Send and expiry wake-ups are separate. The polite status row says `Results are
+waiting for the hourly limit. Sending at <local time>.` only when an automatic
+send is scheduled strictly before that result's expiry. Otherwise it says
+`Results are waiting for the hourly limit. Use Refresh to try again.` An expiry
+wake-up only discards expired receipts and uses the existing expired-result copy;
+it never restores an exhausted retry opportunity.
+
+Invalid historical names do not hold results. Publication strips a name that the
+Worker would reject and sends the result anonymously. Only a qualifying finished
+game or an explicit Game Progress profile-button press can request a replacement;
+a skipped or closed prompt stays closed during sync and publishes anonymously.

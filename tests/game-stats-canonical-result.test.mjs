@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
+import { isSkyGeneratedName } from "../workers/game-stats/src/social-profile-names.mjs";
+
 import { readHomeScript } from "./helpers/home-scripts.mjs";
 
 const source = await readHomeScript("gameStats");
@@ -14,7 +16,7 @@ const extract = (start, end) => {
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const profile = {
   id: "player-canonical-001",
-  name: "Player",
+  name: "Balu",
   icon: "assets/app-icons/ico/user_card.ico",
 };
 const event = (id, metric) => ({
@@ -54,7 +56,9 @@ const load = () => {
     leaderboards: { sudoku: { easy: [prior] } },
     playerRecords: { sudoku: { easy: prior } },
   };
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
   vm.runInContext(
     [
       `let gameStatsProfile = ${JSON.stringify(profile)};`,

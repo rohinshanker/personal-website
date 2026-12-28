@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
+import { isSkyGeneratedName } from "../workers/game-stats/src/social-profile-names.mjs";
+
 import { readHomeScript } from "./helpers/home-scripts.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -240,7 +242,9 @@ test("confirmed events keep every total current until the server acknowledges th
     "const applyConfirmedGameStatsEventToTotals =",
     "\n\nconst updateGameStatsSudokuBestTime",
   );
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
 
   vm.runInContext(
     [
@@ -432,7 +436,9 @@ test("a saved profile is attached to a non-leaderboard Solitaire win without cli
     "const gameStatsCanonicalMetricGroups =",
     "\n\nconst formatGameStatsCounter",
   );
-  const context = vm.createContext({});
+  const context = vm.createContext({
+    isGameStatsPublishableProfile: (profile) => isSkyGeneratedName(profile?.name),
+  });
 
   vm.runInContext(
     [

@@ -183,6 +183,9 @@ const loadSyncHarness = async ({
   );
 
   return {
+    advance(milliseconds) {
+      now += milliseconds;
+    },
     answerEvents(...answers) {
       eventAnswers.push(...answers);
     },
@@ -623,4 +626,30 @@ test("the status row, refresh, reset and page exit wire the retry and dropped-re
     source,
     /error\.retryAfterMs = Number\.isFinite\(retryAfterMs\) && retryAfterMs > 0 \? retryAfterMs : 0;/,
   );
+});
+
+test("automatic bucket retries stop together and only a new trigger restores them", async () => {
+  const queue = [createSubmission("S1"), createSubmission("S2")];
+  for (const entry of queue) {
+    entry.event.game = "snake";
+    entry.session.expiresAt = new Date(NOW + 21600000).toISOString();
+  }
+  const harness = await loadSyncHarness({ queue });
+  const refusal = { status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } };
+  harness.answerEvents(refusal, refusal, refusal);
+  await harness.sync();
+  assert.equal(harness.pendingTimers()[0].delay, 3600000);
+  harness.advance(3600000);
+  await harness.fireTimer(harness.pendingTimers()[0]);
+  assert.equal(harness.eventRequests.length, 2);
+  assert.ok(harness.read().gameStatsSubmissionQueue.every((entry) => entry.hourlyRetryStopped));
+  assert.equal(harness.pendingTimers()[0].delay, 18000000);
+  harness.advance(3600000);
+  await harness.sync({ automatic: true });
+  assert.equal(harness.eventRequests.length, 2);
+  assert.doesNotMatch(harness.read().gameStatsSyncMessage, /Sending at/);
+  await harness.sync();
+  assert.equal(harness.eventRequests.length, 3);
+  assert.equal(harness.pendingTimers()[0].delay, 3600000);
+  assert.match(harness.read().gameStatsSyncMessage, /Sending at/);
 });

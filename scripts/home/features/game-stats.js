@@ -1098,11 +1098,6 @@
       return gameStatsProfile;
     const normalizedProfile = normalizeGameStatsProfile(profile);
     if (!normalizedProfile || !isGameStatsPublishableProfile(normalizedProfile)) return null;
-    for (const submission of gameStatsSubmissionQueue) {
-      if (submission.event.profile?.id === normalizedProfile.id)
-        submission.event.profile = normalizedProfile;
-    }
-    saveGameStatsSubmissionQueue();
     clearGameStatsGlobalPlayerScope();
     gameStatsProfile = normalizedProfile;
     writeJsonStorage(() => localStorage, GAME_STATS_PROFILE_STORAGE_KEY, gameStatsProfile);
@@ -2191,7 +2186,7 @@
     );
     gameStatsPublicationRetryTimer = window.setTimeout(() => {
       gameStatsPublicationRetryTimer = null;
-      void syncQueuedGameStats();
+      void syncQueuedGameStats({ automatic: true });
     }, delayMs);
     return true;
   };
@@ -2201,11 +2196,12 @@
     let rejectedCount = 0;
     let transientFailureCount = 0;
     let retryAfterMs = 0;
-    let hourlyWakeAt = Infinity;
+    let hourlySendAt = Infinity;
+    let expiryWakeAt = Infinity;
+    let hourlyWaiting = false;
     const blockedBuckets = new Map();
     let waitingForAdministratorAuthorizationCount = 0;
     let waitingForSessionCount = 0;
-    let waitingForName = false;
     const remainingSubmissions = [];
     const hasQueuedSubmissions = gameStatsSubmissionQueue.length > 0;
     let publishedSubmission = false;
@@ -2223,6 +2219,9 @@
         expiredCount += 1;
         continue;
       }
+      if (!isGameStatsPublishableProfile(submission.event.profile)) {
+        submission.event.profile = null;
+      }
       if (
         submission.event.profile?.id === GAME_STATS_ROHIN_NEKO_PROFILE.id &&
         !isGameStatsAdministratorProfile(submission.event.profile)
@@ -2232,23 +2231,14 @@
         rejectedCount += 1;
         continue;
       }
-      if (!isGameStatsPublishableProfile(submission.event.profile)) {
-        waitingForName = true;
-        remainingSubmissions.push(submission);
-        continue;
-      }
       const bucket = submission.event.game === "snake" ? "snake" : "other";
-      const notBefore = Math.max(
-        submission.publicationNotBefore || 0,
-        blockedBuckets.get(bucket) || 0,
-      );
-      if (notBefore > Date.now()) {
-        submission.publicationNotBefore = notBefore;
-        hourlyWakeAt = Math.min(
-          hourlyWakeAt,
-          submission.hourlyRetryStopped ? Infinity : notBefore,
-          Date.parse(publicationProof.expiresAt),
-        );
+      const blocked = blockedBuckets.get(bucket);
+      if (blocked) {
+        submission.publicationNotBefore = blocked.notBefore;
+        submission.hourlyRetryUsed = true;
+        submission.hourlyRetryStopped = blocked.stopped;
+      }
+      if (submission.hourlyRetryStopped || submission.publicationNotBefore > Date.now()) {
         remainingSubmissions.push(submission);
         continue;
       }
@@ -2310,13 +2300,11 @@
         }
         if (status === 429 && error?.code === "rate-limited" && error.retryAfterMs > 0) {
           const wakeAt = Date.now() + error.retryAfterMs;
-          blockedBuckets.set(bucket, wakeAt);
+          const stopped = submission.hourlyRetryUsed === true;
+          blockedBuckets.set(bucket, { notBefore: wakeAt, stopped });
           submission.publicationNotBefore = wakeAt;
-          if (submission.hourlyRetryUsed) submission.hourlyRetryStopped = true;
-          if (!submission.hourlyRetryUsed) {
-            submission.hourlyRetryUsed = true;
-            hourlyWakeAt = Math.min(hourlyWakeAt, wakeAt, Date.parse(publicationProof.expiresAt));
-          }
+          submission.hourlyRetryStopped = stopped;
+          submission.hourlyRetryUsed = true;
           remainingSubmissions.push(submission);
           continue;
         }
@@ -2330,9 +2318,24 @@
       }
     }
 
+    for (const submission of remainingSubmissions) {
+      const bucket = submission.event.game === "snake" ? "snake" : "other";
+      const blocked = blockedBuckets.get(bucket);
+      if (blocked) {
+        submission.publicationNotBefore = blocked.notBefore;
+        submission.hourlyRetryUsed = true;
+        submission.hourlyRetryStopped = blocked.stopped;
+      }
+      if (!submission.publicationNotBefore) continue;
+      hourlyWaiting = true;
+      const expiry = Date.parse((submission.completion || submission.session).expiresAt);
+      expiryWakeAt = Math.min(expiryWakeAt, expiry);
+      if (!submission.hourlyRetryStopped && submission.publicationNotBefore < expiry) {
+        hourlySendAt = Math.min(hourlySendAt, submission.publicationNotBefore);
+      }
+    }
     gameStatsSubmissionQueue = remainingSubmissions;
     saveGameStatsSubmissionQueue();
-    if (waitingForName) void requestGameStatsProfile();
     if (publishedSubmission || !transientFailureCount) {
       gameStatsPublicationRetryUsed = false;
     }
@@ -2352,11 +2355,12 @@
       transientFailureCount > 0 &&
       !waitingForAdministratorAuthorizationCount &&
       scheduleGameStatsPublicationRetry(retryAfterMs);
+    const hourlyWakeAt = Math.min(hourlySendAt, expiryWakeAt);
     if (Number.isFinite(hourlyWakeAt) && !retryScheduled) {
       gameStatsPublicationRetryTimer = window.setTimeout(
         () => {
           gameStatsPublicationRetryTimer = null;
-          void syncQueuedGameStats();
+          void syncQueuedGameStats({ automatic: true });
         },
         Math.max(1, hourlyWakeAt - Date.now()),
       );
@@ -2366,11 +2370,6 @@
       setGameStatsSyncState(
         waitingForAdministratorAuthorizationCount ? "auth-request-failed" : failedState,
       );
-    } else if (waitingForName) {
-      setGameStatsSyncState("ready", {
-        message: "Results are saved. Choose a new leaderboard name to publish them.",
-        localResult: true,
-      });
     } else if (waitingForSessionCount) {
       setGameStatsSyncState("ready", {
         message:
@@ -2385,9 +2384,11 @@
         message: "Local stats are saved, but a result could not pass server verification.",
         localResult: true,
       });
-    } else if (Number.isFinite(hourlyWakeAt)) {
+    } else if (hourlyWaiting) {
       setGameStatsSyncState("ready", {
-        message: `Results are waiting for the hourly limit. Sending at ${new Date(hourlyWakeAt).toLocaleTimeString()}.`,
+        message: Number.isFinite(hourlySendAt)
+          ? `Results are waiting for the hourly limit. Sending at ${new Date(hourlySendAt).toLocaleTimeString()}.`
+          : "Results are waiting for the hourly limit. Use Refresh to try again.",
         localResult: true,
       });
     } else if (gameStatsSubmissionQueue.length) {
@@ -2401,7 +2402,7 @@
     }
   };
 
-  const syncQueuedGameStats = ({ manual = false } = {}) => {
+  const syncQueuedGameStats = ({ manual = false, automatic = false } = {}) => {
     if (gameStatsSyncState === "build-mismatch") return Promise.resolve(false);
     if (gameStatsSyncState === "auth-waiting") {
       return gameStatsSyncPromise || Promise.resolve(false);
@@ -2409,6 +2410,12 @@
     if (!isGameStatsBackendConfigured()) {
       setGameStatsSyncState("unconfigured");
       return Promise.resolve(false);
+    }
+    if (!automatic) {
+      for (const submission of gameStatsSubmissionQueue) {
+        submission.hourlyRetryUsed = false;
+        submission.hourlyRetryStopped = false;
+      }
     }
     if (manual) {
       gameStatsManualRefreshInProgress = true;
@@ -2581,7 +2588,7 @@
       recordOptions,
     );
     const resetGeneration = gameStatsLocalResetGeneration;
-    let profile = gameStatsProfile;
+    let profile = isGameStatsPublishableProfile(gameStatsProfile) ? gameStatsProfile : null;
     if (
       !profile &&
       (event.type === "win" ||
@@ -2590,7 +2597,7 @@
     ) {
       profile = await requestGameStatsProfile();
     }
-    if (profile) event.profile = normalizeGameStatsEventProfile(profile);
+    event.profile = normalizeGameStatsEventProfile(profile);
     if (resetGeneration !== gameStatsLocalResetGeneration) return;
     const beatPersonalRecord = gameStatsEventBeatsPersonalRecord(
       gameStatsLocalState,
