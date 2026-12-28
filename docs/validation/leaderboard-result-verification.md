@@ -119,9 +119,20 @@ response, timeout, `5xx`, `408`, `425` or `429`) is sent again unchanged after
 250 ms, 1 s, 3 s and 8 s, each wait stretched to the Worker's `retryAfterMs`.
 The client stops early when the next wait would pass 30 s from the first
 attempt, the session expires, or the game is dropped. Any other `4xx` is final.
-The first retries are short because the Worker freezes finish time when
-`/finish` first arrives; an identical retry returns that job, never a later
-time. After the last attempt the game keeps its local-only result and copy.
+A `2xx` whose body cannot be read counts as transient, because the Worker may
+have committed it. The first retries are short because the Worker freezes
+finish time when `/finish` first arrives; an identical retry returns that job,
+never a later time. After the last attempt the game keeps its local-only result
+and copy. A `429` whose `retryAfterMs` passes the budget is final for that
+game, and its stored record is forgotten; this is an accepted limitation.
+
+A resume is also every game's clock start. The Worker starts or restarts its
+clock when the resume arrives, and inputs made before the acknowledgment join
+afterwards uncharged. So a resume retries only while 2 s have not passed since
+its first send: that allows the 250 ms and 1 s retries of a fast failure. A
+timed-out attempt or a longer `retryAfterMs` is final, and the proof is dropped
+as before retries existed. Pause, finish and continuation keep the 30 s budget,
+because a late one only charges the player more time.
 
 `POST /sessions` has 10 s for the whole start, retries included. Waits in the
 409 build-retry loop are not charged. An offline browser starts local-only at
@@ -139,30 +150,38 @@ timing or restore puts only that game local-only. A 409 on `/finish` or
 `/finish/continue` keeps the verification-failed copy.
 
 A win interrupted after its claim resumes on the next load. At the claim of an
-issued game the client stores the event and session expiry in
-`personalSiteGameStatsVerificationsV1`, adds the exact `/finish` body before
-sending it, and marks the record once the result is saved locally. The record
-is removed when the in-page verification settles. The first `/finish` uses
-`keepalive` when its body fits within 60 KiB. On the next load, and on
+issued game the client stores the event, session expiry and plain recorder
+options in `personalSiteGameStatsVerificationsV1`. It adds the `/finish` body
+before sending it, notes when the Worker first answers it, and marks the record
+once the result is saved locally. The Worker binds a job to the exact request
+text, so `finishIssuedGame` always sends the body in canonical key order: a
+body restored from storage sends the same bytes as the first attempt. The
+record is removed when the in-page verification settles. The first `/finish`
+uses `keepalive` when its body fits within 60 KiB. On the next load, and on
 `online`, each stored record leads to exactly one outcome:
 
 | Stored state | Outcome |
 | --- | --- |
-| Not saved locally | Removed silently. |
+| Not saved locally (the name prompt was open) | Recorded by the page's recorder as if the prompt was skipped: saved on this device, then settled by the rows below, published under a stored publishable profile or none, with no dialog. |
 | Session expired | Kept local; the session-expired notice is shown once. |
 | No `/finish` body | Kept local; `unverified` notice shown once. |
 | Worker refuses the replay | Kept local; verification-failed notice shown once. |
 | Receipt for another result | Kept local; verification-rejected notice shown once. |
-| Seconds metric more than 2 s above the time shown | Kept local; `late` notice shown once. |
+| Finish never answered, and seconds metric more than 2 s above the time shown | Kept local; `late` notice shown once. |
 | Receipt matches | Queued and published once. |
 | Transient failure | Kept for the next load or `online`, until expiry. |
 
 The store holds at most 8 records and 512 Ki characters. When it overflows,
 the oldest records drop their `/finish` bodies first and resume as `unverified`.
-When a write fails, the client retries it without any bodies. Reset Local
-Stats removes the store, and a resume running at the time publishes nothing.
-Two tabs that resume the same record get the same receipt, and the event ID
-keeps publication idempotent.
+When a write fails, the client retries it without any bodies. Once the Worker
+has answered a finish, its time is frozen, so a resumed result publishes without
+the 2 s check, as the page would have. Reset Local Stats ends a running pass:
+no record loaded before it is resumed or queued. A resumed result is queued
+only while its record is still stored, so a reset in another tab cancels it
+without a notice. Two tabs that resume the same record get the same receipt,
+and the event ID keeps publication idempotent. A page that closes while its
+finish still waits on the timing queue leaves no body; the result stays local
+and the player is told once, an accepted limitation.
 
 ## Restore and offline play
 
@@ -287,7 +306,8 @@ node --test tests/game-stats-verification.test.mjs \
   tests/verified-ms-snake-fixtures.test.mjs \
   tests/issued-game-catalog.test.mjs tests/game-stats-rollout.test.mjs \
   tests/game-session-transport.test.mjs tests/game-stats-issued-start.test.mjs \
-  tests/game-stats-verification-resume.test.mjs
+  tests/game-stats-verification-resume.test.mjs \
+  tests/game-stats-transport-worker.test.mjs
 npm run game-stats:catalog:check
 UI_TEST_PORT=4317 UI_TEST_OUTPUT_DIR=test-results/verified-games \
   npx playwright test --project=ui tests/ui/verified-game-replay.spec.mjs \
