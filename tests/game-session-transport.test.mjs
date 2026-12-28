@@ -253,12 +253,33 @@ const settleUntil = async (condition) => {
   for (let round = 0; round < 200 && !condition(); round += 1) await flush();
 };
 
-const mockClock = (t) => t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+/**
+ * Mocks timers and the wall clock, and drives `performance.now()`, the
+ * session's monotonic clock, explicitly. `tick(ms)` moves all three together;
+ * `setWallTime(ms)` moves only the wall clock, as a system time change does.
+ */
+const mockClock = (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let wall = Date.now();
+  let monotonic = 0;
+  t.mock.method(Date, "now", () => wall);
+  t.mock.method(performance, "now", () => monotonic);
+  return {
+    tick: (ms) => {
+      wall += ms;
+      monotonic += ms;
+      t.mock.timers.tick(ms);
+    },
+    setWallTime: (ms) => {
+      wall = ms;
+    },
+  };
+};
 
-/** Advances the mocked clock in steps, settling the page's work after each. */
-const advance = async (t, ms, step = 50) => {
+/** Advances the mocked clocks in steps, settling the page's work after each. */
+const advance = async (clock, ms, step = 50) => {
   for (let passed = 0; passed < ms; passed += step) {
-    t.mock.timers.tick(Math.min(step, ms - passed));
+    clock.tick(Math.min(step, ms - passed));
     await settle();
   }
 };
@@ -274,7 +295,7 @@ const startedSession = async (server, options) => {
 const requestsTo = (server, suffix) => server.requests.filter(({ path }) => path.endsWith(suffix));
 
 test("a transient timing failure is retried with the identical request", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   for (const fault of [
     new TypeError("Failed to fetch"),
     httpError(503),
@@ -287,7 +308,7 @@ test("a transient timing failure is retried with the identical request", async (
     const pausing = session.pauseGame();
     await settleUntil(() => requestsTo(server, "/timing").length >= 2);
     assert.equal(requestsTo(server, "/timing").length, 2);
-    await advance(t, 250);
+    await advance(clock, 250);
     assert.equal((await pausing)?.phase, "paused");
     const [, failed, retried] = requestsTo(server, "/timing");
     assert.deepEqual(retried.payload, failed.payload);
@@ -298,7 +319,7 @@ test("a transient timing failure is retried with the identical request", async (
 });
 
 test("finish and continuation retries keep their first attempts quick and identical", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const continued = { progress: { id: "progress-transport-1", token: "progress-proof-1" } };
   const original = server.request;
@@ -316,18 +337,18 @@ test("finish and continuation retries keep their first attempts quick and identi
   const finishing = session.claimCompletion().finish("event-transport-retry");
   await settle();
   assert.equal(requestsTo(server, "/finish").length, 1);
-  await advance(t, 200);
+  await advance(clock, 200);
   assert.equal(requestsTo(server, "/finish").length, 1);
-  await advance(t, 50);
+  await advance(clock, 50);
   assert.equal(requestsTo(server, "/finish").length, 2);
   // The continuation failed with a 502, then a 429 asking for two seconds,
   // which outlasts the second backoff step.
   assert.equal(requestsTo(server, "/finish/continue").length, 1);
-  await advance(t, 250);
+  await advance(clock, 250);
   assert.equal(requestsTo(server, "/finish/continue").length, 2);
-  await advance(t, 1950);
+  await advance(clock, 1950);
   assert.equal(requestsTo(server, "/finish/continue").length, 2);
-  await advance(t, 50);
+  await advance(clock, 50);
   assert.equal((await finishing).id, "completion-transport-001");
   const [first, second] = requestsTo(server, "/finish");
   assert.deepEqual(second.payload, first.payload);
@@ -338,7 +359,7 @@ test("finish and continuation retries keep their first attempts quick and identi
 });
 
 test("other refusals are final and retries stop at their bounds", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   for (const status of [400, 403, 404, 409, 413]) {
     const server = await createStrictServer();
     const { session, errors } = await startedSession(server);
@@ -364,7 +385,7 @@ test("other refusals are final and retries stop at their bounds", async (t) => {
     () => "resolved",
     (error) => error.status,
   );
-  await advance(t, 13_000, 250);
+  await advance(clock, 13_000, 250);
   assert.equal(await outcome, 503);
   assert.equal(requestsTo(persistent, "/finish").length, 5);
 
@@ -379,7 +400,7 @@ test("other refusals are final and retries stop at their bounds", async (t) => {
 });
 
 test("retries stop when the session expires or the game is dropped", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const expiring = await createStrictServer({
     descriptor: await descriptorFor({ expiresAt: new Date(Date.now() + 2000).toISOString() }),
   });
@@ -392,7 +413,7 @@ test("retries stop when the session expires or the game is dropped", async (t) =
       () => "resolved",
       (error) => error.status,
     );
-  await advance(t, 6000);
+  await advance(clock, 6000);
   assert.equal(await outcome, 503);
   // 250 ms and 1 s fit before expiry; the 3 s wait ends after it.
   assert.equal(requestsTo(expiring, "/finish").length, 3);
@@ -403,13 +424,13 @@ test("retries stop when the session expires or the game is dropped", async (t) =
   const pausing = game.session.pauseGame();
   await settle();
   game.session.dropSession();
-  await advance(t, 1000);
+  await advance(clock, 1000);
   assert.equal(await pausing, null);
   assert.equal(requestsTo(dropped, "/timing").length, 2);
 });
 
 test("dropping a game ends an in-flight timing request without a retry", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const original = server.request;
   // As fetch does: an aborted signal rejects the request in flight.
@@ -459,11 +480,11 @@ const after = (ms, value) =>
   });
 
 test("a board start waits ten seconds of connecting and retries a transient failure", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const slow = await issuingSession({
     answer: (_attempt, _options, issued) => after(5000, issued),
   });
-  await advance(t, 5000, 250);
+  await advance(clock, 5000, 250);
   assert.ok(await slow.issuing);
   assert.deepEqual(slow.errors, []);
 
@@ -471,22 +492,22 @@ test("a board start waits ten seconds of connecting and retries a transient fail
     answer: (attempt, _options, issued) =>
       attempt === 1 ? Promise.reject(httpError(503)) : after(1000, issued),
   });
-  await advance(t, 1250, 250);
+  await advance(clock, 1250, 250);
   assert.ok(await flaky.issuing);
   assert.equal(flaky.requests.length, 2);
   assert.equal(flaky.requests[1].options.signal, flaky.requests[0].options.signal);
 
   const hung = await issuingSession({ answer: () => new Promise(() => {}) });
-  await advance(t, 9750, 250);
+  await advance(clock, 9750, 250);
   assert.deepEqual(hung.errors, []);
-  await advance(t, 250);
+  await advance(clock, 250);
   assert.equal(await hung.issuing, null);
   assert.deepEqual(hung.errors, [{ code: "request-timeout", stage: "issue" }]);
   assert.equal(hung.requests[0].options.signal.aborted, true);
 });
 
 test("waiting on a release is not charged to the start, and offline starts at once", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   // The adapter waits out a 409 for thirty seconds, then the board arrives.
   const released = await issuingSession({
     answer: async (_attempt, { onReleaseWait }, issued) => {
@@ -499,7 +520,7 @@ test("waiting on a release is not charged to the start, and offline starts at on
       return after(7000, issued);
     },
   });
-  await advance(t, 39_000, 500);
+  await advance(clock, 39_000, 500);
   assert.ok(await released.issuing);
   assert.deepEqual(released.errors, []);
 
@@ -513,9 +534,9 @@ test("waiting on a release is not charged to the start, and offline starts at on
       return new Promise(() => {});
     },
   });
-  await advance(t, 39_750, 250);
+  await advance(clock, 39_750, 250);
   assert.deepEqual(charged.errors, []);
-  await advance(t, 250);
+  await advance(clock, 250);
   assert.equal(await charged.issuing, null);
   assert.deepEqual(charged.errors, [{ code: "request-timeout", stage: "issue" }]);
 
@@ -528,13 +549,13 @@ test("waiting on a release is not charged to the start, and offline starts at on
 });
 
 test("snake keeps an unbounded start but retries it, and timing failures name their stage", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const snake = await issuingSession({
     game: "snake",
     answer: (attempt, _options, issued) =>
       attempt === 1 ? Promise.reject(new TypeError("Failed to fetch")) : after(20_000, issued),
   });
-  await advance(t, 20_250, 250);
+  await advance(clock, 20_250, 250);
   assert.ok(await snake.issuing);
   assert.equal(snake.requests.length, 2);
 
@@ -637,7 +658,7 @@ test("a stored verification resumes by resending its exact finish", async () => 
 });
 
 test("a resume retries a failure inside its first two seconds", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   // The move made meanwhile joins after the acknowledgment.
   const fast = await createStrictServer();
   const quick = createSession(fast);
@@ -645,7 +666,7 @@ test("a resume retries a failure inside its first two seconds", async (t) => {
   fast.failNext("/timing", httpError(503), new TypeError("Failed to fetch"));
   const resuming = quick.session.resumeGame();
   quick.session.recordInput({ op: "early" });
-  await advance(t, 1500);
+  await advance(clock, 1500);
   assert.equal((await resuming)?.phase, "running");
   assert.equal(requestsTo(fast, "/timing").length, 3);
   assert.deepEqual(quick.errors, []);
@@ -657,14 +678,14 @@ test("a resume retries a failure inside its first two seconds", async (t) => {
 // Retry-After or an attempt that ends past two seconds is final, and play made
 // meanwhile can never be appended after a later acknowledgment.
 test("a resume refused with a long Retry-After is final", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const limited = await createStrictServer();
   const refused = createSession(limited);
   await refused.session.issueGame(config);
   limited.failNext("/timing", httpError(429, { retryAfterMs: 20_000 }));
   const refusedResume = refused.session.resumeGame();
   refused.session.recordInput({ op: "uncharged" });
-  await advance(t, 25_000, 1000);
+  await advance(clock, 25_000, 1000);
   assert.equal(await refusedResume, null);
   assert.equal(requestsTo(limited, "/timing").length, 1);
   assert.equal(refused.session.hasIssuedGame(), false);
@@ -673,7 +694,7 @@ test("a resume refused with a long Retry-After is final", async (t) => {
 });
 
 test("a resume attempt that fails after two seconds is final", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const stalled = await createStrictServer();
   const slow = createSession(stalled);
   await slow.session.issueGame(config);
@@ -681,21 +702,21 @@ test("a resume attempt that fails after two seconds is final", async (t) => {
   stalled.failNext("/timing", httpError(503));
   const slowResume = slow.session.resumeGame();
   await held.sent.promise;
-  await advance(t, 2500);
+  await advance(clock, 2500);
   held.release.resolve();
-  await advance(t, 5000);
+  await advance(clock, 5000);
   assert.equal(await slowResume, null);
   assert.equal(requestsTo(stalled, "/timing").length, 1);
   assert.equal(slow.session.hasIssuedGame(), false);
 });
 
 test("a pause, which only charges more time, keeps the longer retry budget", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const pausing = await createStrictServer();
   const paused = await startedSession(pausing);
   pausing.failNext("/timing", httpError(429, { retryAfterMs: 20_000 }));
   const pause = paused.session.pauseGame();
-  await advance(t, 20_500, 500);
+  await advance(clock, 20_500, 500);
   assert.equal((await pause)?.phase, "paused");
   assert.equal(requestsTo(pausing, "/timing").length, 3);
 });
@@ -703,7 +724,7 @@ test("a pause, which only charges more time, keeps the longer retry budget", asy
 // The two seconds run from when play resumed, not from the resume's first
 // send: a queue, a hash or a late retry timer cannot stretch them.
 test("a resume queued behind a pause whose answer is lost is not sent after two seconds", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = await startedSession(server);
   const held = server.hold("/timing", "pause");
@@ -712,9 +733,9 @@ test("a resume queued behind a pause whose answer is lost is not sent after two 
   await held.sent.promise;
   const resuming = session.resumeGame();
   session.recordInput({ op: "uncharged" });
-  await advance(t, 3000);
+  await advance(clock, 3000);
   held.release.resolve();
-  await advance(t, 1000);
+  await advance(clock, 1000);
   assert.equal((await pausing)?.phase, "paused");
   assert.equal(await resuming, null);
   assert.deepEqual(server.timingCalls(), [
@@ -732,7 +753,7 @@ test("a resume queued behind a pause whose answer is lost is not sent after two 
 });
 
 test("a resume queued for under two seconds behind a retried pause is sent", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = await startedSession(server);
   const held = server.hold("/timing", "pause");
@@ -741,12 +762,12 @@ test("a resume queued for under two seconds behind a retried pause is sent", asy
   await held.sent.promise;
   const resuming = session.resumeGame();
   session.recordInput({ op: "charged" });
-  await advance(t, 1000);
+  await advance(clock, 1000);
   held.release.resolve();
   // Past the pause's 250 ms retry, then no further clock: the resume's hash
   // runs in real time and must not be charged mocked time.
   await settle();
-  await advance(t, 300);
+  await advance(clock, 300);
   assert.equal((await pausing)?.phase, "paused");
   assert.equal((await resuming)?.phase, "running");
   assert.deepEqual(errors, []);
@@ -755,7 +776,7 @@ test("a resume queued for under two seconds behind a retried pause is sent", asy
 });
 
 test("a retry timer that runs late does not send a resume past two seconds", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = createSession(server);
   await session.issueGame(config);
@@ -764,7 +785,7 @@ test("a retry timer that runs late does not send a resume past two seconds", asy
   await settleUntil(() => requestsTo(server, "/timing").length === 1);
   await settle();
   // The 250 ms retry timer fires five seconds late, as a throttled tab's can.
-  t.mock.timers.tick(5000);
+  clock.tick(5000);
   await settle();
   assert.equal(await resuming, null);
   assert.equal(requestsTo(server, "/timing").length, 1);
@@ -773,7 +794,7 @@ test("a retry timer that runs late does not send a resume past two seconds", asy
 });
 
 test("a finish that needs a resume after a slow pause is not sent past two seconds", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session } = await startedSession(server);
   const held = server.hold("/timing", "pause");
@@ -788,9 +809,9 @@ test("a finish that needs a resume after a slow pause is not sent past two secon
       () => "sent",
       (error) => error.code,
     );
-  await advance(t, 3000);
+  await advance(clock, 3000);
   held.release.resolve();
-  await advance(t, 1000);
+  await advance(clock, 1000);
   assert.equal((await pausing)?.phase, "paused");
   assert.equal(await outcome, "request-timeout");
   assert.deepEqual(
@@ -800,23 +821,76 @@ test("a finish that needs a resume after a slow pause is not sent past two secon
   assert.equal(requestsTo(server, "/finish").length, 0);
 });
 
-test("a resume requested before its session is issued is measured from the issue", async (t) => {
-  mockClock(t);
+// Play before the session exists is play the server could never charge, so
+// such a resume ends the game local-only once its two seconds pass.
+test("a resume requested before its session is issued is not sent past two seconds", async (t) => {
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = createSession(server);
   const held = server.hold("/sessions", undefined);
   const issuing = session.issueGame(config);
   await held.sent.promise;
   const resuming = session.resumeGame();
-  await advance(t, 5000);
+  await advance(clock, 5000);
   held.release.resolve();
   assert.ok(await issuing);
+  assert.equal(await resuming, null);
+  assert.equal(requestsTo(server, "/timing").length, 0);
+  assert.equal(errors[0].error.code, "request-timeout");
+  assert.equal(session.hasIssuedGame(), false);
+});
+
+test("a resume keeps the time it was requested however late its queue runs", async (t) => {
+  const clock = mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  await session.issueGame(config);
+  const resuming = session.resumeGame();
+  // The page is blocked for five seconds before any promise reaction runs.
+  clock.tick(5000);
+  await settle();
+  assert.equal(await resuming, null);
+  assert.equal(requestsTo(server, "/timing").length, 0);
+  assert.equal(errors[0].error.code, "request-timeout");
+});
+
+// The resume's deadline runs on the monotonic clock, so a system time change
+// can neither let a late retry through nor refuse a timely one.
+test("a wall clock moved back does not let a late resume retry through", async (t) => {
+  const clock = mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  await session.issueGame(config);
+  server.failNext("/timing", httpError(503));
+  const resuming = session.resumeGame();
+  await settleUntil(() => requestsTo(server, "/timing").length === 1);
+  await settle();
+  clock.setWallTime(Date.now() - 60 * 60 * 1000);
+  clock.tick(5000);
+  await settle();
+  assert.equal(await resuming, null);
+  assert.equal(requestsTo(server, "/timing").length, 1);
+  assert.equal(errors[0].error.status, 503);
+});
+
+test("a wall clock moved forward does not refuse a timely resume retry", async (t) => {
+  const clock = mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = createSession(server);
+  await session.issueGame(config);
+  server.failNext("/timing", httpError(503));
+  const resuming = session.resumeGame();
+  await settleUntil(() => requestsTo(server, "/timing").length === 1);
+  await settle();
+  clock.setWallTime(Date.now() + 10 * 60 * 1000);
+  await advance(clock, 300);
   assert.equal((await resuming)?.phase, "running");
+  assert.equal(requestsTo(server, "/timing").length, 2);
   assert.deepEqual(errors, []);
 });
 
 test("a resume whose retry could only start past two seconds fails at once", async (t) => {
-  mockClock(t);
+  const clock = mockClock(t);
   const server = await createStrictServer();
   const { session, errors } = createSession(server);
   await session.issueGame(config);
@@ -826,4 +900,32 @@ test("a resume whose retry could only start past two seconds fails at once", asy
   assert.equal(errors[0].error.status, 503);
   assert.equal(session.hasIssuedGame(), false);
   assert.equal(await resuming, null);
+});
+
+test("the longer retry budgets are not cut short by a wall clock moved forward", async (t) => {
+  const clock = mockClock(t);
+  const server = await createStrictServer();
+  const { session, errors } = await startedSession(server);
+  const held = server.hold("/timing", "pause");
+  server.failNext("/timing", httpError(503));
+  const pausing = session.pauseGame();
+  await held.sent.promise;
+  // The system time jumps while the pause travels, then the pause fails.
+  clock.setWallTime(Date.now() + 10 * 60 * 1000);
+  held.release.resolve();
+  await settle();
+  await advance(clock, 300);
+  assert.equal((await pausing)?.phase, "paused");
+  assert.deepEqual(errors, []);
+
+  const flaky = await issuingSession({
+    answer: (attempt, _options, issued) => {
+      if (attempt > 1) return Promise.resolve(issued);
+      clock.setWallTime(Date.now() + 10 * 60 * 1000);
+      return Promise.reject(httpError(503));
+    },
+  });
+  await advance(clock, 300);
+  assert.ok(await flaky.issuing);
+  assert.equal(flaky.requests.length, 2);
 });

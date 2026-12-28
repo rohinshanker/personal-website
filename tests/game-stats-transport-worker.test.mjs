@@ -138,6 +138,7 @@ const openPage = (server, storedText = null) => {
   const context = vm.createContext({
     TextEncoder,
     crypto: globalThis.crypto,
+    performance,
     DOMException,
     AbortController,
     setTimeout,

@@ -96,6 +96,10 @@
   // connection needs, and within the ten seconds a waiting player tolerates.
   const ISSUE_BUDGET_MS = 10_000;
 
+  // Elapsed-time limits run on the page's monotonic clock, which a change to
+  // the system time cannot move; session expiry stays on wall time.
+  const monotonicNow = () => (window.performance || globalThis.performance).now();
+
   const waitFor = (delayMs, signal) =>
     new Promise((resolve) => {
       const done = () => {
@@ -111,8 +115,8 @@
    * Sends one request until it succeeds or fails for good. A retry waits at
    * least the Worker's `retryAfterMs`; a wait that would end past the budget,
    * an aborted signal or a false `canContinue()` ends the attempts with the
-   * last error. No send starts after `sendBy` (epoch ms), checked before every
-   * send, however late a retry timer runs.
+   * last error. No send starts after `sendBy` (a `monotonicNow()` time),
+   * checked before every send, however late a retry timer runs.
    */
   const sendWithRetries = async (
     send,
@@ -124,11 +128,11 @@
       sendBy = Number.POSITIVE_INFINITY,
     } = {},
   ) => {
-    const startedAt = Date.now();
-    const spent = spentMs || (() => Date.now() - startedAt);
+    const startedAt = monotonicNow();
+    const spent = spentMs || (() => monotonicNow() - startedAt);
     let lastError = null;
     for (let attempt = 0; ; attempt += 1) {
-      if (Date.now() > sendBy) {
+      if (monotonicNow() > sendBy) {
         throw lastError || new GameRuleError("request-timeout", "The request was not sent in time");
       }
       try {
@@ -143,7 +147,7 @@
           signal?.aborted ||
           !canContinue() ||
           spent() + delay > budgetMs ||
-          Date.now() + delay > sendBy
+          monotonicNow() + delay > sendBy
         ) {
           throw error;
         }
@@ -311,11 +315,11 @@
       const signal = entry.controller.signal;
       const bounded = game !== "snake";
       let charged = 0;
-      let since = Date.now();
+      let since = monotonicNow();
       let waiting = false;
       let timer = null;
       let expire = null;
-      const spentMs = () => charged + (waiting ? 0 : Date.now() - since);
+      const spentMs = () => charged + (waiting ? 0 : monotonicNow() - since);
       const deadline = new Promise((_, reject) => {
         expire = () => {
           entry.controller.abort();
@@ -331,7 +335,7 @@
           charged = spentMs();
           clearTimeout(timer);
         } else {
-          since = Date.now();
+          since = monotonicNow();
           arm();
         }
         waiting = isWaiting;
@@ -417,23 +421,14 @@
     };
 
     /**
-     * When a resume requested now starts its budget: now, or when the entry's
-     * session is issued if that is later. Resolves once the session is settled.
-     */
-    const resumeRequested = (entry) => {
-      const requestedAt = Date.now();
-      return Promise.resolve(entry.pending).then(() => Math.max(requestedAt, Date.now()));
-    };
-
-    /**
      * Sends one timing boundary for an entry. A pause runs with the epoch it
      * was requested at; a resume releases every pause requested before it and
-     * is not sent once RESUME_RETRY_BUDGET_MS has passed since `requested`
-     * (a `resumeRequested` result), however long the queue or a retry took.
+     * is not sent once RESUME_RETRY_BUDGET_MS has passed since `requestedAt`,
+     * the `monotonicNow()` reading taken when it was requested, however long
+     * the issue, the queue or a retry took.
      */
-    const runTiming = async (entry, operation, epoch, requested = null) => {
+    const runTiming = async (entry, operation, epoch, requestedAt = monotonicNow()) => {
       await entry.pending;
-      const resumeFrom = requested && (await requested);
       if (!entry.descriptor || !entry.eligible || (!active(entry) && !entry.claimed)) return null;
       const skipPause = () => {
         entry.pauseMarks = entry.pauseMarks.filter((mark) => mark.epoch !== epoch);
@@ -476,7 +471,7 @@
             canContinue: () => entry.eligible && !expired(entry),
             sendBy:
               operation === "resume"
-                ? resumeFrom + RESUME_RETRY_BUDGET_MS
+                ? requestedAt + RESUME_RETRY_BUDGET_MS
                 : Number.POSITIVE_INFINITY,
           },
         );
@@ -510,9 +505,9 @@
         entry.pauseMarks.push({ epoch: entry.pauseEpoch, index: entry.bufferedInputs.length });
       }
       const epoch = entry.pauseEpoch;
-      const requested = operation === "resume" ? resumeRequested(entry) : null;
+      const requestedAt = monotonicNow();
       entry.timingQueue = entry.timingQueue.then(() =>
-        runTiming(entry, operation, epoch, requested),
+        runTiming(entry, operation, epoch, requestedAt),
       );
       return entry.timingQueue;
     };
@@ -669,7 +664,7 @@
             return finishPromise;
           }
           finishIdentity = identity;
-          const resumeRequestedNow = resumeRequested(entry);
+          const resumeRequestedAt = monotonicNow();
           finishPromise = (async () => {
             await entry.pending;
             await entry.timingQueue;
@@ -680,7 +675,7 @@
               entry.bufferedInputs.length &&
               entry.eligible
             ) {
-              await runTiming(entry, "resume", entry.pauseEpoch, resumeRequestedNow);
+              await runTiming(entry, "resume", entry.pauseEpoch, resumeRequestedAt);
             }
             if (!entry.descriptor || !entry.eligible || entry.error) {
               throw (
