@@ -4899,9 +4899,6 @@
     const { event } = record;
     const cancelled = () =>
       resetGeneration !== gameStatsLocalResetGeneration || !hasGameStatsVerification(event.id);
-    if (gameStatsSubmissionQueue.some((submission) => submission.event.id === event.id)) {
-      return "discard";
-    }
     let completion;
     try {
       completion = await resumeGameStatsCompletion(record);
@@ -4950,6 +4947,11 @@
         const eventId = record.event.id;
         if (gameStatsActiveVerificationIds.has(eventId)) continue;
         if (window.navigator?.onLine === false && record.finish) continue;
+        // A result already queued publishes from the queue; its record is spent.
+        if (gameStatsSubmissionQueue.some((submission) => submission.event.id === eventId)) {
+          forgetGameStatsVerification(eventId);
+          continue;
+        }
         gameStatsActiveVerificationIds.add(eventId);
         if (!record.localSaved) {
           await recordGameStatsEvent(record.event, "", {
@@ -4965,7 +4967,7 @@
         if (outcome === "retry" || outcome === "reset") continue;
         forgetGameStatsVerification(eventId);
         if (outcome === "queued") queued = true;
-        else if (outcome !== "discard") reportGameStatsInterruptedResult(outcome);
+        else reportGameStatsInterruptedResult(outcome);
       }
       if (queued) {
         setGameStatsSyncState("publishing");

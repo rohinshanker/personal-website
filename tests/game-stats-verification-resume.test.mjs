@@ -438,6 +438,25 @@ test("Reset Local Stats, a live verification and a running resume each stop a se
   assert.equal(queued.requests.length, 0);
   assert.equal(queued.stored(), null);
   assert.equal(queued.context.read().queue.length, 1);
+
+  // So is one whose page queued it but closed before marking it saved: the
+  // queue keeps its one entry, which publishes once.
+  const unsaved = load();
+  const unsavedQueued = recordFor("event-resume-unsaved-queued", { localSaved: false });
+  unsaved.store([unsavedQueued]);
+  unsaved.context.seedApplied(unsavedQueued.event.id);
+  vm.runInContext(
+    "gameStatsSubmissionQueue.push({ event: { id: 'event-resume-unsaved-queued' } });",
+    unsaved.context,
+  );
+  unsaved.answers.push(receiptFor(unsavedQueued));
+  await unsaved.context.api.resumeGameStatsVerifications();
+  assert.equal(unsaved.requests.length, 0);
+  assert.equal(unsaved.stored(), null);
+  assert.deepEqual(plain(unsaved.context.read().queue), [
+    { event: { id: "event-resume-unsaved-queued" } },
+  ]);
+  assert.deepEqual(plain(unsaved.context.local().applied), []);
 });
 
 test("a refusal that arrives after Reset Local Stats is not reported", async () => {
