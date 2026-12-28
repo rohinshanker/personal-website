@@ -196,7 +196,9 @@ While a restore is pending no logical change is applied: `applySudokuMove`
 refuses, and the loader holds Play under `Restoring saved puzzle`, a
 `role="status"` label. The hold lasts at most 3 seconds from the first open, and
 none when `navigator.onLine` is false; then the proof is released and the
-puzzle carries on local-only. Starting a new puzzle ends the wait and owns its
+puzzle carries on local-only. The loader has no control that starts a puzzle,
+but Reset Local Stats in Game Progress and the programmatic
+`loadSudokuDifficulty` can; either ends the wait, and the new puzzle owns its
 own session. A reply for a restore that is no longer pending is ignored, so a
 stale response cannot detach a newer puzzle's proof. Releasing keeps the
 player's complete board and persists the local-only save.

@@ -326,31 +326,65 @@ test("a restore that outlasts the wait leaves a playable local puzzle", async ({
   expect((await readSave(page)).verified).toBeNull();
 });
 
-test("a new puzzle started during the wait owns its own session", async ({ page }) => {
-  const { api } = await prepareSavedPuzzle(page, REVIEW_VIEWPORTS[2]);
-  const held = await holdRestores(page);
-  await reloadHeld(page, held);
-  const win = await openOnLoader(page);
+/**
+ * The loader offers no control that starts a puzzle: New and the difficulty
+ * buttons live in the board, which is not shown until Play, and no key starts
+ * one. Two paths still can during the wait. `loadSudokuDifficulty` is the
+ * programmatic one; Reset Local Stats in the Game Progress window is the one a
+ * player can reach, and it calls the same function.
+ */
+const NEW_PUZZLE_DURING_WAIT = [
+  [
+    "a new puzzle requested programmatically during the wait owns its own session",
+    (page) => page.evaluate(() => window.homeSudoku.loadSudokuDifficulty("easy")),
+  ],
+  [
+    "Reset Local Stats in another window during the wait starts a puzzle that owns its session",
+    async (page) => {
+      await page.locator('.desktop-icon[data-app="game-progress"]').click();
+      const progress = page.locator('[data-app-window="game-progress"]');
+      await expect(progress).toBeVisible();
+      await progress.locator("#game-progress-reset-local").click();
+      await progress.locator('[data-close="game-progress"]').click();
+      await expect(progress).toBeHidden();
+    },
+  ],
+];
 
-  // Resetting local data starts a fresh puzzle this way; New Game is the same
-  // call once the board is showing.
-  await page.evaluate(() => window.homeSudoku.loadSudokuDifficulty("easy"));
-  await expect.poll(() => api.issued.length).toBe(2);
-  await untilPlayOffered(page);
-  expect((await readLoader(win)).label).toBe("Loading");
-  const issued = await readBoard(page);
-  expect(issued.session).toBe(true);
+for (const [title, startNewPuzzle] of NEW_PUZZLE_DURING_WAIT) {
+  test(title, async ({ page }) => {
+    const { api } = await prepareSavedPuzzle(page, REVIEW_VIEWPORTS[2]);
+    const held = await holdRestores(page);
+    await reloadHeld(page, held);
+    const win = await openOnLoader(page);
+    expect((await readLoader(win)).label).toBe("Restoring saved puzzle");
+    // Nothing on the loader starts a puzzle: the board's own controls are not shown.
+    expect(
+      await win.evaluate((element) =>
+        [...element.querySelectorAll("#sudoku-new, button[data-sudoku-difficulty]")]
+          .filter((button) => button.getClientRects().length > 0)
+          .map((button) => button.textContent),
+      ),
+    ).toEqual([]);
 
-  // The old restore's reply lands and lets go of nothing the new puzzle holds.
-  held.release();
-  await page.clock.resume();
-  await expect.poll(() => api.restores.length).toBe(1);
-  await win.locator("#sudoku-play").click();
-  await expect.poll(async () => (await readBoard(page)).playing).toBe(true);
-  expect(await readBoard(page)).toMatchObject({ session: true, values: issued.values });
-  await win.locator("#sudoku-note-toggle").click();
-  await expect(win.locator("#sudoku-note-toggle")).toHaveAttribute("aria-pressed", "true");
-});
+    await startNewPuzzle(page);
+    await expect.poll(() => api.issued.length).toBe(2);
+    await untilPlayOffered(page);
+    expect((await readLoader(win)).label).toBe("Loading");
+    const issued = await readBoard(page);
+    expect(issued.session).toBe(true);
+
+    // The old restore's reply lands and lets go of nothing the new puzzle holds.
+    held.release();
+    await page.clock.resume();
+    await expect.poll(() => api.restores.length).toBe(1);
+    await win.locator("#sudoku-play").click();
+    await expect.poll(async () => (await readBoard(page)).playing).toBe(true);
+    expect(await readBoard(page)).toMatchObject({ session: true, values: issued.values });
+    await win.locator("#sudoku-note-toggle").click();
+    await expect(win.locator("#sudoku-note-toggle")).toHaveAttribute("aria-pressed", "true");
+  });
+}
 
 test("an offline browser does not wait for a restore", async ({ page }) => {
   const { api } = await prepareSavedPuzzle(page, REVIEW_VIEWPORTS[2]);
