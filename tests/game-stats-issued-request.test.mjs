@@ -33,6 +33,7 @@ const load = ({ statuses = [200], configured = true, delay = 1 } = {}) => {
   vm.runInContext(
     [
       "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready';",
+      "let gameStatsBuildMismatchPending = false;",
       "const setGameStatsSyncState = (state) => { gameStatsSyncState = state; trackChange(state); };",
       source.slice(start, end),
       "globalThis.request = requestIssuedGameStatsApi;",

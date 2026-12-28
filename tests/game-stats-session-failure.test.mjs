@@ -100,6 +100,7 @@ const loadSessionHarness = async () => {
       "const stateChanges = [];",
       "let gameStatsSyncState = 'initial';",
       "let gameStatsReleaseWaitCount = 0;",
+      "let gameStatsBuildMismatchPending = false;",
       "const setGameStatsSyncState = (state, { message = '' } = {}) => { if (gameStatsReleaseWaitCount > 0 && state !== 'release-waiting' && state !== 'build-mismatch') return; gameStatsSyncState = state; stateChanges.push({ state, message }); };",
       "const isGameStatsBackendConfigured = () => configured;",
       "const gameStatsBackend = { buildVersion: 'sha256-test' };",
@@ -502,7 +503,7 @@ test("stored queued submissions retain expired proofs for expiry classification"
   });
 });
 
-test("build mismatch is sticky until its reload action replaces the page", async () => {
+test("a build mismatch shows on settled states without blocking busy ones", async () => {
   const source = await readMainSource();
   const stateSource = extractSource(
     source,
@@ -512,17 +513,19 @@ test("build mismatch is sticky until its reload action replaces the page", async
   const context = vm.createContext({});
   vm.runInContext(
     [
-      "const GAME_STATS_SYNC_STATES = { ready: { message: 'ready' }, 'build-mismatch': { message: 'reload' } };",
+      "const GAME_STATS_SYNC_STATES = { ready: { message: 'ready' }, fetching: { message: 'fetching' }, 'build-mismatch': { message: 'reload' } };",
       "let gameStatsSyncState = 'ready';",
       "let gameStatsManualRefreshInProgress = false;",
       "let gameStatsExpiredResultNoticePending = false;",
       "let gameStatsLocalResultNotice = null;",
       "let gameStatsSyncMessage = '';",
       "let gameStatsReleaseWaitCount = 0;",
+      "let gameStatsBuildMismatchPending = false;",
       "let renderCalls = 0;",
       "const renderGameStatsWindows = () => { renderCalls += 1; };",
       stateSource,
       "globalThis.setForTest = setGameStatsSyncState;",
+      "globalThis.setPendingForTest = (pending) => { gameStatsBuildMismatchPending = pending; };",
       "globalThis.readForTest = () => ({ gameStatsSyncState, gameStatsSyncMessage, renderCalls });",
     ].join("\n"),
     context,
@@ -534,13 +537,21 @@ test("build mismatch is sticky until its reload action replaces the page", async
     gameStatsSyncMessage: "",
     renderCalls: 0,
   });
+  context.setPendingForTest(true);
   context.setForTest("build-mismatch");
+  context.setForTest("fetching");
+  assert.equal(context.readForTest().gameStatsSyncState, "fetching");
   context.setForTest("ready");
   assert.deepEqual(plainObject(context.readForTest()), {
     gameStatsSyncState: "build-mismatch",
     gameStatsSyncMessage: "reload",
-    renderCalls: 1,
+    renderCalls: 3,
   });
+  context.setForTest("ready", { message: "A specific notice" });
+  assert.equal(context.readForTest().gameStatsSyncMessage, "A specific notice");
+  context.setPendingForTest(false);
+  context.setForTest("ready");
+  assert.equal(context.readForTest().gameStatsSyncState, "ready");
 });
 
 test("local-only result feedback survives automatic reads and clears on manual refresh or new publication", async () => {
@@ -559,6 +570,7 @@ test("local-only result feedback survives automatic reads and clears on manual r
       "let gameStatsLocalResultNotice = null;",
       "let gameStatsSyncMessage = 'expired';",
       "let gameStatsReleaseWaitCount = 0;",
+      "let gameStatsBuildMismatchPending = false;",
       "let gameStatsManualRefreshInProgress = false;",
       "const renderGameStatsWindows = () => {};",
       stateSource,
@@ -619,7 +631,7 @@ test("local-only result feedback survives automatic reads and clears on manual r
   }
 });
 
-test("local reset clears the expiry notice without disturbing busy or build-mismatch states", async () => {
+test("local reset clears the expiry notice, reports over a build mismatch and keeps busy states", async () => {
   const source = await readMainSource();
   const stateSource = extractSource(
     source,
@@ -635,12 +647,13 @@ test("local reset clears the expiry notice without disturbing busy or build-mism
     const context = vm.createContext({});
     vm.runInContext(
       [
-        "const GAME_STATS_SYNC_STATES = { ready: { message: 'ready' }, 'session-expired': { message: 'expired' } };",
+        "const GAME_STATS_SYNC_STATES = { ready: { message: 'ready' }, 'session-expired': { message: 'expired' }, 'build-mismatch': { message: 'mismatch' } };",
         `let gameStatsSyncState = ${JSON.stringify(state)};`,
         "let gameStatsExpiredResultNoticePending = true;",
         "let gameStatsLocalResultNotice = null;",
         "let gameStatsSyncMessage = '';",
         "let gameStatsReleaseWaitCount = 0;",
+        `let gameStatsBuildMismatchPending = ${JSON.stringify(state === "build-mismatch")};`,
         "let gameStatsManualRefreshInProgress = false;",
         `const gameStatsSyncPromise = ${state === "fetching" ? "{}" : "null"};`,
         "let gameStatsLocalResetGeneration = 0;",
@@ -667,8 +680,9 @@ test("local reset clears the expiry notice without disturbing busy or build-mism
     assert.equal(reset.gameStatsExpiredResultNoticePending, false);
     assert.deepEqual(reset.gameStatsLocalState, { wins: 0 });
     assert.equal(reset.gameStatsLocalResetGeneration, 1);
-    assert.equal(reset.gameStatsSyncState, state === "session-expired" ? "ready" : state);
-    if (state === "session-expired") {
+    const settled = ["session-expired", "build-mismatch"].includes(state);
+    assert.equal(reset.gameStatsSyncState, settled ? "ready" : state);
+    if (settled) {
       assert.equal(
         reset.gameStatsSyncMessage,
         "Local progress was reset. Published and queued leaderboard results remain available.",

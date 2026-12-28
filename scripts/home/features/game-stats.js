@@ -251,7 +251,7 @@
     }),
     "build-mismatch": Object.freeze({
       message:
-        "Results cannot be published while the game update is deploying. Reload this page after the update finishes, then start a new game.",
+        "This page and the game server are on different versions, so new games are local-only. This clears when the update finishes; reloading the page can also fix it.",
       action: "reload",
       busy: false,
       disabled: false,
@@ -934,8 +934,15 @@
     { status = 0, reason = "" } = {},
     { localSaved = false } = {},
   ) => {
-    if (status === 409) {
+    // Only issuance refuses a build: the issued adapter names it, and a legacy
+    // issuance failure carries no reason. Any other 409 is this game's own.
+    if (status === 409 && (reason === "build-mismatch" || reason === "")) {
+      gameStatsBuildMismatchPending = true;
       setGameStatsSyncState("build-mismatch");
+      return;
+    }
+    if (status === 409) {
+      reportGameStatsLocalOnlyGame("conflict");
       return;
     }
     if (reason === "unconfigured") {
@@ -962,6 +969,8 @@
       "You're offline, so this game is local-only. Its result will be saved on this device but not published.",
     unavailable:
       "The game server could not start a verified game, so this game is local-only. Its result will be saved on this device but not published.",
+    conflict:
+      "The game server no longer agrees with this game's record, so this game is local-only. Its result will be saved on this device but not published.",
   });
 
   const reportGameStatsLocalOnlyGame = (cause) => {
@@ -971,8 +980,15 @@
     });
   };
 
-  /** A newly issued board is verified, so a local-only notice no longer applies. */
+  /**
+   * The Worker accepted this page's build and issued a board, so neither a
+   * build mismatch nor a local-only notice applies any longer.
+   */
   const acknowledgeGameStatsIssuance = () => {
+    if (gameStatsBuildMismatchPending) {
+      gameStatsBuildMismatchPending = false;
+      if (gameStatsSyncState === "build-mismatch") setGameStatsSyncState("ready");
+    }
     const message = gameStatsLocalResultNotice?.message;
     if (!Object.values(GAME_STATS_LOCAL_ONLY_GAME_MESSAGES).includes(message)) return;
     gameStatsLocalResultNotice = null;
@@ -2015,7 +2031,6 @@
 
   const setGameStatsSyncState = (state, { message = "", localResult = false } = {}) => {
     if (!GAME_STATS_SYNC_STATES[state]) return;
-    if (gameStatsSyncState === "build-mismatch" && state !== "build-mismatch") return;
     if (state === "session-expired") {
       gameStatsExpiredResultNoticePending = true;
       gameStatsLocalResultNotice = null;
@@ -2037,6 +2052,9 @@
         message = "";
       }
     }
+    // Publishing and refreshing go on; a settled row keeps saying that new
+    // games are local-only until a board is issued again.
+    if (gameStatsBuildMismatchPending && state === "ready" && !message) state = "build-mismatch";
     if (
       gameStatsReleaseWaitCount > 0 &&
       state !== "release-waiting" &&
@@ -2449,7 +2467,6 @@
   };
 
   const syncQueuedGameStats = ({ manual = false, automatic = false } = {}) => {
-    if (gameStatsSyncState === "build-mismatch") return Promise.resolve(false);
     if (gameStatsSyncState === "auth-waiting") {
       return gameStatsSyncPromise || Promise.resolve(false);
     }
@@ -4074,6 +4091,8 @@
 
   let gameStatsReleaseWaitCount = 0;
 
+  let gameStatsBuildMismatchPending = false;
+
   let gameStatsAuthenticationReturnFocus = null;
 
   let gameStatsAuthenticationDeferredForCompletion = false;
@@ -4500,10 +4519,15 @@
           if (path === "/sessions") acknowledgeGameStatsIssuance();
           return body;
         } catch (error) {
+          const releaseRetries = gameStatsBuildMismatchPending
+            ? 0
+            : GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS;
+          if (path === "/sessions" && Number(error?.status) === 409) error.code = "build-mismatch";
+          // Once a mismatch outlasted the release wait, later boards try once.
           if (
             path !== "/sessions" ||
             Number(error?.status) !== 409 ||
-            attempt >= GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS ||
+            attempt >= releaseRetries ||
             requestOptions.signal?.aborted
           ) {
             throw error;
@@ -4568,7 +4592,7 @@
           reportFailure: (error, { stage = "" } = {}) => {
             const status = Number(error?.status) || 0;
             if (error?.code === "session-expired") setGameStatsSyncState("session-expired");
-            else if (stage === "issue" && error?.code !== "unconfigured" && status !== 409)
+            else if (stage === "issue" && !["unconfigured", "build-mismatch"].includes(error?.code))
               reportGameStatsLocalOnlyGame(error?.code === "offline" ? "offline" : "unavailable");
             else reportGameStatsSessionFailure({ reason: error?.code || "request-failed", status });
           },

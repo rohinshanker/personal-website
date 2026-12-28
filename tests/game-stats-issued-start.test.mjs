@@ -15,8 +15,9 @@ const extract = (startMarker, endMarker) => {
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-const loadRequestAdapter = ({ statuses = [200], onLine = true } = {}) => {
+const loadRequestAdapter = ({ statuses = [200], onLine = true, mismatchPending = false } = {}) => {
   const requests = [];
+  const acknowledgments = [];
   const context = vm.createContext({
     DOMException,
     window: { setTimeout, clearTimeout, navigator: { onLine } },
@@ -32,18 +33,19 @@ const loadRequestAdapter = ({ statuses = [200], onLine = true } = {}) => {
     },
     GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS: 2,
     GAME_STATS_SESSION_BUILD_RETRY_INTERVAL_MS: 1,
-    acknowledgeGameStatsIssuance: () => {},
+    acknowledgeGameStatsIssuance: () => acknowledgments.push(true),
   });
   vm.runInContext(
     [
       "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready';",
+      `let gameStatsBuildMismatchPending = ${mismatchPending};`,
       "const setGameStatsSyncState = (state) => { gameStatsSyncState = state; };",
       extract("const requestIssuedGameStatsApi =", "\n\nconst createGameStatsHooks ="),
       "globalThis.request = requestIssuedGameStatsApi;",
     ].join("\n"),
     context,
   );
-  return { context, requests };
+  return { context, requests, acknowledgments };
 };
 
 test("an offline browser fails a board start at once and keeps other requests", async () => {
@@ -156,12 +158,146 @@ test("a board that falls back says plainly that it is local-only", async () => {
   assert.equal(context.read().message, "Saved locally");
   context.fail({ code: "", status: 503 }, { stage: "timing" });
   context.fail({ code: "unconfigured" }, { stage: "issue" });
-  context.fail({ code: "", status: 409 }, { stage: "issue" });
+  context.fail({ code: "build-mismatch", status: 409 }, { stage: "issue" });
   context.fail({ code: "session-expired", status: 409 }, { stage: "issue" });
   assert.deepEqual(plain(context.read().sessionFailures), [
     { reason: "request-failed", status: 503 },
     { reason: "unconfigured", status: 0 },
-    { reason: "request-failed", status: 409 },
+    { reason: "build-mismatch", status: 409 },
   ]);
   assert.equal(context.read().state, "session-expired");
+});
+
+const loadFailureHarness = () => {
+  const context = vm.createContext({});
+  vm.runInContext(
+    [
+      extract(
+        "const GAME_STATS_SYNC_STATES = Object.freeze({",
+        "\n\nconst GAME_STATS_MEDAL_SOURCES",
+      ),
+      "let gameStatsSyncState = 'ready';",
+      "let gameStatsManualRefreshInProgress = false;",
+      "let gameStatsExpiredResultNoticePending = false;",
+      "let gameStatsLocalResultNotice = null;",
+      "let gameStatsSyncMessage = '';",
+      "let gameStatsReleaseWaitCount = 0;",
+      "let gameStatsBuildMismatchPending = false;",
+      "const renderGameStatsWindows = () => {};",
+      extract("const getGameStatsSyncStateDefinition =", "\n\nconst isGameStatsSyncBusy ="),
+      extract(
+        "const reportGameStatsSessionFailure =",
+        "\n\nconst normalizeGameStatsSessionConfig =",
+      ),
+      "globalThis.report = (failure, options) => reportGameStatsSessionFailure(failure, options);",
+      "globalThis.issued = () => acknowledgeGameStatsIssuance();",
+      "globalThis.set = (state, options) => setGameStatsSyncState(state, options);",
+      "globalThis.read = () => ({ state: gameStatsSyncState, message: gameStatsSyncMessage, pending: gameStatsBuildMismatchPending });",
+    ].join("\n"),
+    context,
+  );
+  return context;
+};
+
+test("only an issuance 409 is a build mismatch, and it clears when a board is issued", async () => {
+  const context = loadFailureHarness();
+  const mismatch =
+    "This page and the game server are on different versions, so new games are local-only. This clears when the update finishes; reloading the page can also fix it.";
+  const conflict =
+    "The game server no longer agrees with this game's record, so this game is local-only. Its result will be saved on this device but not published.";
+
+  for (const reason of ["request-failed", "invalid-timing"]) {
+    context.report({ status: 409, reason });
+    assert.deepEqual(plain(context.read()), { state: "ready", message: conflict, pending: false });
+  }
+  // A conflict is this game's: publishing goes on, and the next issued board
+  // clears its notice.
+  context.set("publishing");
+  assert.equal(context.read().state, "publishing");
+  context.report({ status: 409, reason: "request-failed" });
+  context.issued();
+  assert.deepEqual(plain(context.read()), {
+    state: "ready",
+    message: "Global stats are up to date.",
+    pending: false,
+  });
+
+  for (const reason of ["build-mismatch", ""]) {
+    const fresh = loadFailureHarness();
+    fresh.report({ status: 409, reason });
+    assert.deepEqual(plain(fresh.read()), {
+      state: "build-mismatch",
+      message: mismatch,
+      pending: true,
+    });
+    fresh.set("publishing");
+    assert.equal(fresh.read().state, "publishing");
+    fresh.set("ready");
+    assert.equal(fresh.read().state, "build-mismatch");
+    fresh.issued();
+    assert.deepEqual(plain(fresh.read()), {
+      state: "ready",
+      message: "Global stats are up to date.",
+      pending: false,
+    });
+  }
+
+  // Clearing while a busy state shows leaves that state alone.
+  const busy = loadFailureHarness();
+  busy.report({ status: 409, reason: "build-mismatch" });
+  busy.set("fetching");
+  busy.issued();
+  assert.deepEqual(plain(busy.read()), {
+    state: "fetching",
+    message: "Fetching latest stats...",
+    pending: false,
+  });
+});
+
+test("an issuance 409 is named, and once a mismatch outlasted the wait it is not waited again", async () => {
+  const exhausted = loadRequestAdapter({ statuses: [409] });
+  await assert.rejects(exhausted.context.request("/sessions", {}), {
+    status: 409,
+    code: "build-mismatch",
+  });
+  assert.equal(exhausted.requests.length, 3);
+  await assert.rejects(exhausted.context.request("/sessions/game-1/finish", {}), (error) => {
+    assert.equal(error.status, 409);
+    assert.equal(error.code, undefined);
+    return true;
+  });
+
+  const flagged = loadRequestAdapter({ statuses: [409], mismatchPending: true });
+  await assert.rejects(flagged.context.request("/sessions", {}), { code: "build-mismatch" });
+  assert.equal(flagged.requests.length, 1);
+
+  const recovered = loadRequestAdapter({ statuses: [200], mismatchPending: true });
+  assert.equal((await recovered.context.request("/sessions", {})).ok, true);
+  assert.equal(recovered.acknowledgments.length, 1);
+  await recovered.context.request("/sessions/game-1/timing", {});
+  assert.equal(recovered.acknowledgments.length, 1);
+});
+
+test("a build mismatch no longer stops publishing or refreshing", async () => {
+  const context = vm.createContext({});
+  vm.runInContext(
+    [
+      "let gameStatsSyncState = 'build-mismatch';",
+      "let gameStatsSyncPromise = null;",
+      "let gameStatsSyncRequested = false;",
+      "let gameStatsSyncInProgress = false;",
+      "let gameStatsManualRefreshInProgress = false;",
+      "let passes = 0;",
+      "const isGameStatsBackendConfigured = () => true;",
+      "const setGameStatsSyncState = () => {};",
+      "const renderGameStatsWindows = () => {};",
+      "const runGameStatsSyncPass = async () => { passes += 1; };",
+      extract("const syncQueuedGameStats =", "\n\nconst gameStatsCanonicalMetricGroups ="),
+      "globalThis.sync = syncQueuedGameStats;",
+      "globalThis.passes = () => passes;",
+    ].join("\n"),
+    context,
+  );
+  assert.equal(await context.sync(), true);
+  assert.equal(context.passes(), 1);
 });
