@@ -79,6 +79,8 @@ const load = () => {
       "const setGameStatsSyncState = (state, {message=''}={}) => { gameStatsSyncState=state; gameStatsSyncMessage=message; };",
       "const reportGameStatsSessionFailure = (result, {localSaved}={}) => setGameStatsSyncState(`http-${result.status}`, {message:localSaved ? 'Saved locally' : ''});",
       "const syncQueuedGameStats = () => {};",
+      "const updateGameStatsVerification = () => {};",
+      "const forgetGameStatsVerification = () => {};",
       extract("function compareGameStatsLeaderboardEntries", "\n\nconst createGameStatsEventId"),
       extract(
         "const createGameStatsLeaderboardEntry =",

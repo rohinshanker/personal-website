@@ -27,7 +27,7 @@
     removeStorage,
     writeJsonStorage,
   } = window.homeUtil;
-  const { createGameSession } = window.homeGameSession;
+  const { createGameSession, finishIssuedGame, isTransientRequestFailure } = window.homeGameSession;
 
   const administratorWindow = byId("administrator-window");
   const administratorSignInForm = byId("administrator-sign-in-form");
@@ -83,6 +83,21 @@
   const GAME_STATS_MAX_SYNC_QUEUE_LENGTH = 100;
 
   const GAME_STATS_DROPPED_RESULTS_STORAGE_KEY = "personalSiteGameStatsDroppedResultsV1";
+
+  // A claimed result keeps what resumes its verification here until its
+  // receipt reaches the publication queue, so the next load can finish a
+  // verification a reload or a closed tab interrupted. Records expire with
+  // their game's session. Eight records outnumber the four games' possible
+  // concurrent finishes; 512 Ki characters hold two maximum-size replays.
+  const GAME_STATS_VERIFICATION_STORAGE_KEY = "personalSiteGameStatsVerificationsV1";
+
+  const GAME_STATS_MAX_STORED_VERIFICATIONS = 8;
+
+  const GAME_STATS_MAX_STORED_VERIFICATION_CHARS = 512 * 1024;
+
+  // A resumed time may exceed the time the player saw by request latency
+  // alone; anything later means /finish first arrived after the page closed.
+  const GAME_STATS_RESUMED_TIME_TOLERANCE_SECONDS = 2;
 
   // A transiently failed publication (network, timeout, 5xx, 408/425/429) gets
   // one automatic retry after this delay, stretched to a longer Worker
@@ -834,6 +849,86 @@
     return count === 1
       ? "1 unpublished result was dropped because the publishing queue was full."
       : `${count} unpublished results were dropped because the publishing queue was full.`;
+  };
+
+  /** Event ids whose verification this page is running, in play or resumed. */
+  const gameStatsActiveVerificationIds = new Set();
+
+  const normalizeGameStatsVerification = (rawRecord) => {
+    if (!rawRecord || typeof rawRecord !== "object") return null;
+    const event = normalizeGameStatsEvent(rawRecord.event);
+    if (!event || !Number.isFinite(Date.parse(rawRecord.expiresAt))) return null;
+    const finish = rawRecord.finish;
+    const resumable =
+      finish &&
+      typeof finish === "object" &&
+      /^[a-z0-9-]{8,80}$/.test(finish.sessionId || "") &&
+      finish.expiresAt === rawRecord.expiresAt &&
+      Number.isSafeInteger(finish.continuationLimit) &&
+      finish.continuationLimit > 0 &&
+      finish.payload?.eventId === event.id &&
+      finish.payload?.session?.id === finish.sessionId;
+    return {
+      event,
+      expiresAt: rawRecord.expiresAt,
+      localSaved: rawRecord.localSaved === true,
+      ...(resumable ? { finish } : {}),
+    };
+  };
+
+  const loadGameStatsVerifications = () => {
+    const stored = readJsonStorage(() => localStorage, GAME_STATS_VERIFICATION_STORAGE_KEY, []);
+    return Array.isArray(stored) ? stored.map(normalizeGameStatsVerification).filter(Boolean) : [];
+  };
+
+  const withoutGameStatsFinish = ({ finish, ...record }) => record;
+
+  /**
+   * Keeps the newest records. To fit, the oldest give up their payloads
+   * first; such a record can no longer resume, but still tells the player.
+   */
+  const saveGameStatsVerifications = (records) => {
+    const kept = records.slice(-GAME_STATS_MAX_STORED_VERIFICATIONS);
+    for (
+      let index = 0;
+      index < kept.length && JSON.stringify(kept).length > GAME_STATS_MAX_STORED_VERIFICATION_CHARS;
+      index += 1
+    ) {
+      kept[index] = withoutGameStatsFinish(kept[index]);
+    }
+    if (!kept.length) {
+      removeStorage(() => localStorage, GAME_STATS_VERIFICATION_STORAGE_KEY);
+    } else if (!writeJsonStorage(() => localStorage, GAME_STATS_VERIFICATION_STORAGE_KEY, kept)) {
+      writeJsonStorage(
+        () => localStorage,
+        GAME_STATS_VERIFICATION_STORAGE_KEY,
+        kept.map(withoutGameStatsFinish),
+      );
+    }
+  };
+
+  const rememberGameStatsVerification = (record) => {
+    gameStatsActiveVerificationIds.add(record.event.id);
+    saveGameStatsVerifications([
+      ...loadGameStatsVerifications().filter((entry) => entry.event.id !== record.event.id),
+      record,
+    ]);
+  };
+
+  /** Patches a stored record; one that Reset Local Stats removed stays gone. */
+  const updateGameStatsVerification = (eventId, patch) => {
+    const records = loadGameStatsVerifications();
+    const record = records.find((entry) => entry.event.id === eventId);
+    if (!record) return;
+    Object.assign(record, JSON.parse(JSON.stringify(patch)));
+    saveGameStatsVerifications(records);
+  };
+
+  const forgetGameStatsVerification = (eventId) => {
+    gameStatsActiveVerificationIds.delete(eventId);
+    const records = loadGameStatsVerifications();
+    const kept = records.filter((entry) => entry.event.id !== eventId);
+    if (kept.length !== records.length) saveGameStatsVerifications(kept);
   };
 
   const isGameStatsBackendConfigured = () =>
@@ -2656,7 +2751,10 @@
       profile = await requestGameStatsProfile();
     }
     event.profile = normalizeGameStatsEventProfile(profile);
-    if (resetGeneration !== gameStatsLocalResetGeneration) return;
+    if (resetGeneration !== gameStatsLocalResetGeneration) {
+      if (completionPromise) forgetGameStatsVerification(event.id);
+      return;
+    }
     const beatPersonalRecord = gameStatsEventBeatsPersonalRecord(
       gameStatsLocalState,
       gameStatsGlobalState,
@@ -2674,14 +2772,21 @@
       : null;
     const metricCorrection = beginGameStatsMetricCorrection(event, Boolean(completionPromise));
     const applied = applyGameStatsEventToData(gameStatsLocalState, event);
-    if (!applied) return;
+    if (!applied) {
+      if (completionPromise) forgetGameStatsVerification(event.id);
+      return;
+    }
     if (event.game === "sudoku" && event.hintBucket === "noHints") {
       updateGameStatsSudokuBestTime(gameStatsLocalState, event.difficulty, sudokuNoHintsSeconds);
     }
     saveGameStatsLocalState();
+    // From here a page that closes leaves a saved local result to resume.
+    if (completionPromise) updateGameStatsVerification(event.id, { event, localSaved: true });
     let recordHandoffPromise =
       beatPersonalRecord && !completionPromise ? playGameStatsRecordHandoff(event.game) : null;
     const sessionResult = await sessionResultPromise;
+    // Settled below without another wait: queued, or kept local with a notice.
+    if (completionPromise) forgetGameStatsVerification(event.id);
     const completion = sessionResult?.completion || null;
     const session = sessionResult?.session || null;
     if (completion) {
@@ -3773,6 +3878,8 @@
     gameStatsLocalState = createEmptyGameStatsData();
     saveGameStatsLocalState();
     clearGameStatsProfile();
+    // Interrupted verifications are local results too: none resumes later.
+    removeStorage(() => localStorage, GAME_STATS_VERIFICATION_STORAGE_KEY);
 
     gameStatsLocalSources.forEach((source) => {
       source.resetLocalData?.();
@@ -4629,16 +4736,21 @@
         const sessionKey = state.statsSession;
         state.statsSession = "";
         const event = createGameStatsEvent({ ...payload, game });
-        return recordGameStatsEvent(
-          event,
-          sessionKey,
-          claim
-            ? {
-                ...options,
-                completionPromise: claim.finish(event.id, { terminalTick: options.terminalTick }),
-              }
-            : options,
-        );
+        if (!claim) return recordGameStatsEvent(event, sessionKey, options);
+        if (claim.descriptor && event) {
+          rememberGameStatsVerification({
+            event,
+            expiresAt: claim.descriptor.expiresAt,
+            localSaved: false,
+          });
+        }
+        return recordGameStatsEvent(event, sessionKey, {
+          ...options,
+          completionPromise: claim.finish(event?.id, {
+            terminalTick: options.terminalTick,
+            onRequest: (finish) => updateGameStatsVerification(event.id, { finish }),
+          }),
+        });
       },
     });
   };
@@ -4668,5 +4780,118 @@
     setAdministratorAuthenticationLayerElevated,
     startGameStatsSession,
     syncQueuedGameStats,
+  });
+
+  const GAME_STATS_INTERRUPTED_RESULT_MESSAGES = Object.freeze({
+    unverified:
+      "Saved on this device. The page closed before this game's result was verified, so it can't be published.",
+    late: "Saved on this device. The page closed before this game's time was confirmed, so the result can't be published.",
+    refused: "Local stats are saved, but this game's result could not be verified for publication.",
+    mismatch: "Local stats are saved, but a result could not pass server verification.",
+  });
+
+  const reportGameStatsInterruptedResult = (cause) => {
+    if (cause === "expired") {
+      setGameStatsSyncState("session-expired");
+      return;
+    }
+    setGameStatsSyncState("ready", {
+      message: GAME_STATS_INTERRUPTED_RESULT_MESSAGES[cause],
+      localResult: true,
+    });
+  };
+
+  /**
+   * Finishes one stored verification. Returns "queued", the cause that keeps
+   * the result local, "retry" to keep the record for a later load, or
+   * "reset" when Reset Local Stats ran while it was being verified.
+   */
+  const resumeGameStatsVerification = async (record) => {
+    const resetGeneration = gameStatsLocalResetGeneration;
+    const { event, finish } = record;
+    if (!record.localSaved) return "discard";
+    if (Date.parse(record.expiresAt) <= Date.now()) return "expired";
+    if (gameStatsSubmissionQueue.some((submission) => submission.event.id === event.id)) {
+      return "discard";
+    }
+    if (!finish) return "unverified";
+    let completion;
+    try {
+      completion = await finishIssuedGame({
+        game: event.game,
+        request: requestIssuedGameStatsApi,
+        ...finish,
+      });
+    } catch (error) {
+      if (resetGeneration !== gameStatsLocalResetGeneration) return "reset";
+      if (error?.code === "session-expired") return "expired";
+      return isTransientRequestFailure(error) ? "retry" : "refused";
+    }
+    const canonical = normalizeGameStatsEvent({ ...completion.event, profile: event.profile });
+    if (
+      !canonical ||
+      canonical.id !== event.id ||
+      canonical.type !== event.type ||
+      canonical.difficulty !== event.difficulty ||
+      canonical.boardSize !== event.boardSize ||
+      canonical.hintBucket !== event.hintBucket
+    ) {
+      return "mismatch";
+    }
+    if (
+      event.metricKind === "seconds" &&
+      Number.isSafeInteger(event.metric) &&
+      canonical.metric > event.metric + GAME_STATS_RESUMED_TIME_TOLERANCE_SECONDS
+    ) {
+      return "late";
+    }
+    if (resetGeneration !== gameStatsLocalResetGeneration) return "reset";
+    if (isGameStatsSessionExpired(completion)) return "expired";
+    queueGameStatsSubmission(canonical, null, completion);
+    return "queued";
+  };
+
+  let gameStatsVerificationResume = null;
+
+  /**
+   * Resumes the verifications an earlier page left behind, one at a time.
+   * Each is queued once or reported once, then forgotten; a transient
+   * failure keeps it for the next load or the next time the browser is
+   * online, until its session expires.
+   */
+  const resumeGameStatsVerifications = () => {
+    if (gameStatsVerificationResume || !isGameStatsBackendConfigured()) {
+      return gameStatsVerificationResume || Promise.resolve();
+    }
+    gameStatsVerificationResume = (async () => {
+      let queued = false;
+      for (const record of loadGameStatsVerifications()) {
+        const eventId = record.event.id;
+        if (gameStatsActiveVerificationIds.has(eventId)) continue;
+        if (window.navigator?.onLine === false && record.finish) continue;
+        gameStatsActiveVerificationIds.add(eventId);
+        const outcome = await resumeGameStatsVerification(record);
+        gameStatsActiveVerificationIds.delete(eventId);
+        // Reset Local Stats already removed the record and its claim to publish.
+        if (outcome === "retry" || outcome === "reset") continue;
+        forgetGameStatsVerification(eventId);
+        if (outcome === "queued") queued = true;
+        else if (outcome !== "discard") reportGameStatsInterruptedResult(outcome);
+      }
+      if (queued) {
+        setGameStatsSyncState("publishing");
+        void syncQueuedGameStats();
+      }
+    })().finally(() => {
+      gameStatsVerificationResume = null;
+    });
+    return gameStatsVerificationResume;
+  };
+
+  // After every definition it uses, including the issued-request adapter.
+  void resumeGameStatsVerifications();
+
+  window.addEventListener("online", () => {
+    void resumeGameStatsVerifications();
   });
 })();

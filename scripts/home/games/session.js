@@ -146,9 +146,15 @@
     }
   };
 
+  // Browsers cap the bodies of all in-flight keepalive requests at 64 KiB;
+  // this leaves room for a small timing request beside a finish.
+  const KEEPALIVE_BODY_LIMIT_BYTES = 60 * 1024;
+
   /**
    * Sends a built finish payload through its continuations to the receipt.
    * Takes only what a stored verification keeps, so a later page can resume it.
+   * The finish is sent with keepalive when it fits, so it can still arrive,
+   * and freeze the finish time, after the page closes.
    */
   const finishIssuedGame = async ({
     game,
@@ -159,8 +165,11 @@
     payload,
   }) => {
     const canContinue = () => Date.parse(expiresAt) > Date.now();
-    const send = (path, body) => sendWithRetries(() => request(path, body), { canContinue });
-    let response = await send(`/sessions/${sessionId}/finish`, payload);
+    const send = (path, body, options) =>
+      sendWithRetries(() => request(path, body, options), { canContinue });
+    const keepalive =
+      new TextEncoder().encode(JSON.stringify(payload)).byteLength <= KEEPALIVE_BODY_LIMIT_BYTES;
+    let response = await send(`/sessions/${sessionId}/finish`, payload, { keepalive });
     let continuations = 0;
     while (response.progress) {
       const progress = response.progress;
@@ -367,8 +376,7 @@
         );
       }
       if (
-        !entry.descriptor ||
-        entry.descriptor.timing.phase !== "running" ||
+        entry.descriptor?.timing.phase !== "running" ||
         entry.pauseMarks.length ||
         entry.bufferedInputs.length
       ) {
@@ -576,7 +584,11 @@
       let finishIdentity = null;
       return Object.freeze({
         descriptor: entry.descriptor ? cloneState(entry.descriptor) : null,
-        finish(eventId, { terminalTick } = {}) {
+        /**
+         * `onRequest(verification)` receives what finishIssuedGame needs to
+         * resume this finish, just before the first request leaves.
+         */
+        finish(eventId, { terminalTick, onRequest } = {}) {
           const identity = canonicalJson({
             eventId,
             ...(terminalTick === undefined ? {} : { terminalTick }),
@@ -632,14 +644,14 @@
             ) {
               throw new GameRuleError("replay-limit", "Game replay body limit exceeded");
             }
-            return finishIssuedGame({
-              game,
-              request,
+            const verification = {
               sessionId: entry.descriptor.id,
               expiresAt: entry.descriptor.expiresAt,
               continuationLimit: entry.descriptor.limits.continuations,
               payload,
-            });
+            };
+            onRequest?.(cloneState(verification));
+            return finishIssuedGame({ game, request, ...verification });
           })();
           return finishPromise;
         },

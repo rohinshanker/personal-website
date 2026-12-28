@@ -407,7 +407,7 @@ test("dropping a game ends an in-flight timing request without a retry", async (
   // As fetch does: an aborted signal rejects the request in flight.
   server.request = (path, payload, options = {}) =>
     path.endsWith("/timing") && payload.operation === "pause"
-      ? new Promise((resolve, reject) => {
+      ? new Promise((_resolve, reject) => {
           server.requests.push({ path, payload, options });
           options.signal.addEventListener("abort", () =>
             reject(new DOMException("Aborted", "AbortError")),
@@ -434,7 +434,7 @@ const issuingSession = async ({ game = "sudoku", answer }) => {
   const session = createGameSession({
     game,
     getState: () => state,
-    request: (path, payload, options) => {
+    request: (path, _payload, options) => {
       requests.push({ path, options });
       return answer(requests.length, options, structuredClone(issued));
     },
@@ -452,13 +452,15 @@ const after = (ms, value) =>
 
 test("a board start waits ten seconds of connecting and retries a transient failure", async (t) => {
   mockClock(t);
-  const slow = await issuingSession({ answer: (attempt, options, issued) => after(5000, issued) });
+  const slow = await issuingSession({
+    answer: (_attempt, _options, issued) => after(5000, issued),
+  });
   await advance(t, 5000, 250);
   assert.ok(await slow.issuing);
   assert.deepEqual(slow.errors, []);
 
   const flaky = await issuingSession({
-    answer: (attempt, options, issued) =>
+    answer: (attempt, _options, issued) =>
       attempt === 1 ? Promise.reject(httpError(503)) : after(1000, issued),
   });
   await advance(t, 1250, 250);
@@ -479,7 +481,7 @@ test("waiting on a release is not charged to the start, and offline starts at on
   mockClock(t);
   // The adapter waits out a 409 for thirty seconds, then the board arrives.
   const released = await issuingSession({
-    answer: async (attempt, { onReleaseWait }, issued) => {
+    answer: async (_attempt, { onReleaseWait }, issued) => {
       await after(2000);
       onReleaseWait(true);
       onReleaseWait(true);
@@ -495,7 +497,7 @@ test("waiting on a release is not charged to the start, and offline starts at on
 
   // Charged time still adds up across the wait: 6 s before it, 4 s after.
   const charged = await issuingSession({
-    answer: async (attempt, { onReleaseWait }) => {
+    answer: async (_attempt, { onReleaseWait }) => {
       await after(6000);
       onReleaseWait(true);
       await after(30_000);
@@ -521,7 +523,7 @@ test("snake keeps an unbounded start but retries it, and timing failures name th
   mockClock(t);
   const snake = await issuingSession({
     game: "snake",
-    answer: (attempt, options, issued) =>
+    answer: (attempt, _options, issued) =>
       attempt === 1 ? Promise.reject(new TypeError("Failed to fetch")) : after(20_000, issued),
   });
   await advance(t, 20_250, 250);
@@ -533,4 +535,95 @@ test("snake keeps an unbounded start but retries it, and timing failures name th
   server.failNext("/timing", httpError(409));
   await session.pauseGame();
   assert.equal(errors[0].details.stage, "timing");
+});
+
+test("a finish hands over what resumes it and is sent with keepalive when it fits", async () => {
+  const server = await createStrictServer();
+  const { session } = await startedSession(server);
+  const snapshots = [];
+  const claim = session.claimCompletion();
+  await claim.finish("event-transport-keepalive", {
+    terminalTick: 4,
+    onRequest: (verification) => snapshots.push(verification),
+  });
+  const [finish] = requestsTo(server, "/finish");
+  assert.equal(finish.options.keepalive, true);
+  assert.deepEqual(snapshots, [
+    {
+      sessionId: server.issued.id,
+      expiresAt: server.issued.expiresAt,
+      continuationLimit: 4,
+      payload: finish.payload,
+    },
+  ]);
+  assert.equal(snapshots[0].payload.terminalTick, 4);
+
+  // A replay past the browser's keepalive body limit is sent without it.
+  const large = await createStrictServer();
+  const big = await startedSession(large);
+  for (let index = 0; index < 2500; index += 1) big.session.recordInput({ op: "edit", index });
+  await big.session.claimCompletion().finish("event-transport-large");
+  const [largeFinish] = requestsTo(large, "/finish");
+  assert.ok(JSON.stringify(largeFinish.payload).length > 60 * 1024);
+  assert.equal(largeFinish.options.keepalive, false);
+});
+
+test("a stored verification resumes by resending its exact finish", async () => {
+  const { finishIssuedGame } = globalThis.homeGameSession;
+  const issued = await descriptorFor();
+  const payload = {
+    eventId: "event-transport-resumed",
+    session: { id: issued.id, token: issued.token },
+    gameId: issued.id,
+    rulesVersion: 1,
+    replayVersion: 1,
+    inputs: [{ op: "edit", seq: 1 }],
+    timingRevision: 1,
+  };
+  const requests = [];
+  const answers = [
+    // The job the closed page started is still running.
+    { progress: { id: "progress-transport-2", token: "progress-proof-2" } },
+    {
+      completion: {
+        id: "completion-transport-resumed",
+        token: "synthetic-completion-proof",
+        expiresAt: issued.expiresAt,
+        elapsedMs: 9000,
+        event: { id: payload.eventId, game: "sudoku", metric: 9 },
+      },
+    },
+  ];
+  const completion = await finishIssuedGame({
+    game: "sudoku",
+    request: async (path, body, options) => {
+      requests.push({ path, body, options });
+      return answers.shift();
+    },
+    sessionId: issued.id,
+    expiresAt: issued.expiresAt,
+    continuationLimit: 2,
+    payload,
+  });
+  assert.equal(completion.id, "completion-transport-resumed");
+  assert.deepEqual(
+    requests.map(({ path }) => path),
+    [`/sessions/${issued.id}/finish`, `/sessions/${issued.id}/finish/continue`],
+  );
+  assert.deepEqual(requests[0].body, payload);
+  assert.deepEqual(requests[1].body, {
+    session: payload.session,
+    progress: { id: "progress-transport-2", token: "progress-proof-2" },
+  });
+  await assert.rejects(
+    finishIssuedGame({
+      game: "minesweeper",
+      request: async () => ({ completion: { ...completion, event: { ...completion.event } } }),
+      sessionId: issued.id,
+      expiresAt: issued.expiresAt,
+      continuationLimit: 2,
+      payload,
+    }),
+    /receipt/,
+  );
 });

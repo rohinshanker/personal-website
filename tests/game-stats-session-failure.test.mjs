@@ -666,6 +666,8 @@ test("local reset clears the expiry notice, reports over a build mismatch and ke
         "const renderGameStatsWindows = () => {};",
         "let droppedClearCalls = 0;",
         "const clearGameStatsDroppedResults = () => { droppedClearCalls += 1; };",
+        "const GAME_STATS_VERIFICATION_STORAGE_KEY = 'verifications';",
+        "const removeStorage = () => true;",
         stateSource,
         resetSource,
         "globalThis.resetForTest = resetGameProgressLocalData;",
