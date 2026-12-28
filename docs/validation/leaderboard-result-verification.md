@@ -204,9 +204,13 @@ claimed, the pause goes through `/timing` with the saved revision and prefix,
 then the restore. The server
 charges everything since its last acknowledgment, the time away included; the
 browser asserts no time. A leaving pause that did arrive carried the same
-evidence, so the server replays it and adds nothing. A refused or failed late
-pause sends no restore. A save that says `paused` while the server runs, a stale
-revision, an expired session and a request lost in transit all end local-only.
+evidence, so the server replays it and adds nothing. The late pause and the
+restore are retried like any pause, within the same 30 s budget: an exact
+repeat is replayed, and a pause that lands later only charges more. The retries
+stop once the puzzle is replaced or dropped or its session expires. A refused
+late pause, or one whose retries are spent, sends no restore. A save that says
+`paused` while the server runs, a stale revision, an expired session and a
+request still failing after its retries all end local-only.
 On adoption the Sudoku clock moves up to the server's acknowledged time, never
 down, and five seconds or more added reads `Time away counted: +MM:SS` when Play
 reveals the board.

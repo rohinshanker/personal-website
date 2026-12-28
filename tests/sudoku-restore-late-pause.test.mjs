@@ -110,6 +110,8 @@ const createServer = (t) => {
     },
     /** Set by a test to fail one path in transit, as a dropped connection does. */
     dropPath: null,
+    /** Set by a test to handle a path and then lose its answer in transit. */
+    loseAnswer: null,
     async request(path, payload, options = {}) {
       if (options.signal?.aborted) throw new DOMException("Request aborted", "AbortError");
       paths.push(path);
@@ -135,6 +137,7 @@ const createServer = (t) => {
       } finally {
         Date.now = originalNow;
       }
+      if (server.loseAnswer?.(path)) throw new TypeError("Failed to fetch");
       const json = await response.json();
       if (!response.ok) {
         throw Object.assign(new Error(json.error || "Request failed"), {
@@ -348,25 +351,152 @@ test("an expired session stays local whichever clock notices", async (t) => {
   assert.equal(expired.errors[0].code, "session-expired");
 });
 
-test("a late pause or a restore lost in transit stays local", async (t) => {
+/** True for the first request whose path ends with `suffix`, then never again. */
+const firstRequestTo = (suffix) => {
+  let spent = false;
+  return (path) => {
+    if (spent || !path.endsWith(suffix)) return false;
+    spent = true;
+    return true;
+  };
+};
+
+/**
+ * Runs a restore's retry waits without real time passing, until it settles.
+ * The test's `setTimeout` is already mocked, so only the waits are skipped.
+ */
+const settleThroughRetries = async (t, restoring) => {
+  let settled = false;
+  const pending = restoring.finally(() => {
+    settled = true;
+  });
+  while (!settled) {
+    t.mock.timers.tick(1000);
+    await new Promise(setImmediate);
+  }
+  return pending;
+};
+
+const restoreThroughRetries = (t, page, saved) => settleThroughRetries(t, page.restore(saved));
+
+test("a late pause lost in transit is sent again and the save is restored", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const server = createServer(t);
   const { saved, sessionId } = await leaveWhileRunning(server, t);
+  server.advance(90_000);
+  const timing = `/sessions/${sessionId}/timing`;
+  const restore = `/sessions/${sessionId}/restore`;
+
+  // The pause never arrives the first time.
+  server.dropPath = firstRequestTo("/timing");
+  const returning = openPage(server, t);
+  server.paths.length = 0;
+  const restored = await restoreThroughRetries(t, returning, saved);
+  assert.deepEqual(server.paths, [timing, timing, restore]);
+  assert.deepEqual(restored.timing, { revision: 2, phase: "paused", elapsedMs: 120_000 });
+  assert.deepEqual(returning.errors, []);
+  assert.equal(returning.session.hasIssuedGame(), true);
+});
+
+test("a late pause whose answer is lost is replayed by its retry and charges nothing twice", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  server.advance(90_000);
+  const timing = `/sessions/${sessionId}/timing`;
+
+  server.loseAnswer = firstRequestTo("/timing");
+  const returning = openPage(server, t);
+  server.paths.length = 0;
+  const restored = await restoreThroughRetries(t, returning, saved);
+  assert.deepEqual(server.paths, [timing, timing, `/sessions/${sessionId}/restore`]);
+  assert.deepEqual(restored.timing, { revision: 2, phase: "paused", elapsedMs: 120_000 });
+  assert.deepEqual(returning.errors, []);
+});
+
+test("a restore lost in transit is asked again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  const restore = `/sessions/${sessionId}/restore`;
+
+  server.dropPath = firstRequestTo("/restore");
+  const returning = openPage(server, t);
+  server.paths.length = 0;
+  const restored = await restoreThroughRetries(t, returning, saved);
+  assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`, restore, restore]);
+  assert.ok(restored, "the save is restored");
+  assert.deepEqual(returning.errors, []);
+});
+
+test("a late pause or a restore that keeps failing stays local once its retries are spent", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  const timing = `/sessions/${sessionId}/timing`;
+  const restore = `/sessions/${sessionId}/restore`;
 
   server.dropPath = (path) => path.endsWith("/timing");
   const pauseLost = openPage(server, t);
   server.paths.length = 0;
-  assert.equal(await pauseLost.restore(saved), null);
-  assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
+  assert.equal(await restoreThroughRetries(t, pauseLost, saved), null);
+  // The first send and its four retries, and no restore without a pause.
+  assert.deepEqual(server.paths, [timing, timing, timing, timing, timing]);
   assert.ok(pauseLost.errors[0] instanceof TypeError);
   assert.equal(pauseLost.session.hasIssuedGame(), false);
+  assert.equal((await storedTiming(server, sessionId)).phase, "running");
 
   server.dropPath = (path) => path.endsWith("/restore");
   const restoreLost = openPage(server, t);
-  assert.equal(await restoreLost.restore(saved), null);
+  server.paths.length = 0;
+  assert.equal(await restoreThroughRetries(t, restoreLost, saved), null);
+  assert.deepEqual(server.paths, [timing, restore, restore, restore, restore, restore]);
   assert.ok(restoreLost.errors[0] instanceof TypeError);
   assert.equal(restoreLost.session.hasIssuedGame(), false);
   // The pause did land, so the server's clock is stopped for a later attempt.
   assert.equal((await storedTiming(server, sessionId)).phase, "paused");
+});
+
+test("a save that expires before its late pause can be retried sends nothing more", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  // The session's hours end six seconds from now, well inside the retry budget,
+  // so only the expiry can stop the retries.
+  const loadedAt = Date.now();
+  saved.descriptor.expiresAt = new Date(loadedAt + 5_000).toISOString();
+  server.dropPath = (path) => {
+    t.mock.method(Date, "now", () => loadedAt + 6_000);
+    return path.endsWith("/timing");
+  };
+  const returning = openPage(server, t);
+  server.paths.length = 0;
+  assert.equal(await restoreThroughRetries(t, returning, saved), null);
+  assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
+  assert.ok(returning.errors[0] instanceof TypeError);
+  assert.equal(returning.session.hasIssuedGame(), false);
+});
+
+test("a puzzle replaced while a restore waits to retry sends nothing more", async (t) => {
+  const server = createServer(t);
+  const { saved, sessionId } = await leaveWhileRunning(server, t);
+  const returning = openPage(server, t);
+  let failed;
+  const firstFailure = new Promise((resolve) => {
+    failed = resolve;
+  });
+  server.dropPath = (path) => {
+    if (path.endsWith("/timing")) failed();
+    return path.endsWith("/timing");
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  server.paths.length = 0;
+  const pending = returning.restore(saved);
+  await firstFailure;
+  returning.session.dropSession();
+  assert.equal(await settleThroughRetries(t, pending), null);
+  assert.deepEqual(server.paths, [`/sessions/${sessionId}/timing`]);
+  assert.deepEqual(returning.errors, []);
 });
 
 test("a puzzle replaced during the late pause sends no restore", async (t) => {

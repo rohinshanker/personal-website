@@ -496,6 +496,19 @@
     };
 
     /**
+     * Sends one request of a restore, retrying a transient failure until the
+     * saved game is replaced, dropped or expired. Neither request can gain the
+     * player time: a restore changes nothing on the server.
+     */
+    const sendRestoreRequest = (entry, candidate, action, body) => {
+      const signal = entry.controller.signal;
+      return sendWithRetries(
+        () => request(`/sessions/${candidate.id}/${action}`, body, { signal }),
+        { signal, canContinue: () => active(entry) && !expired({ descriptor: candidate }) },
+      );
+    };
+
+    /**
      * A save written while the clock ran says the server never acknowledged the
      * leaving pause: the page crashed, was force-quit or lost its network. The
      * pause is sent now, with the saved revision and prefix, so the server charges
@@ -507,19 +520,19 @@
      * would end its run. So the pause waits for `saved.claimSession`, the caller's
      * proof that no other page owns the session; without one it is never sent and
      * the restore is refused as before.
+     *
+     * Retried like any pause: the server replays an exact repeat, and one that
+     * arrives later only charges more.
      */
     const sendLatePause = async (entry, candidate, inputs, inputHash) => {
-      const response = await request(
-        `/sessions/${candidate.id}/timing`,
-        {
-          session: { id: candidate.id, token: candidate.token },
-          operation: "pause",
-          expectedRevision: candidate.timing.revision,
-          inputCount: inputs.length,
-          inputHash,
-        },
-        { signal: entry.controller.signal },
-      );
+      const body = {
+        session: { id: candidate.id, token: candidate.token },
+        operation: "pause",
+        expectedRevision: candidate.timing.revision,
+        inputCount: inputs.length,
+        inputHash,
+      };
+      const response = await sendRestoreRequest(entry, candidate, "timing", body);
       const timing = normalizeIssuedTiming(response?.timing);
       if (timing.phase !== "paused" || timing.revision <= candidate.timing.revision) {
         throw new GameRuleError("invalid-response", "Late pause acknowledgment is out of order");
@@ -551,15 +564,11 @@
           ) {
             await sendLatePause(entry, candidate, inputs, inputHash);
           }
-          const response = await request(
-            `/sessions/${candidate.id}/restore`,
-            {
-              session: { id: candidate.id, token: candidate.token },
-              inputCount: inputs.length,
-              inputHash,
-            },
-            { signal: entry.controller.signal },
-          );
+          const response = await sendRestoreRequest(entry, candidate, "restore", {
+            session: { id: candidate.id, token: candidate.token },
+            inputCount: inputs.length,
+            inputHash,
+          });
           if (!active(entry)) return null;
           const descriptor = normalizeIssuedGame(response, game, candidate.config);
           if (
