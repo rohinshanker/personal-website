@@ -485,8 +485,8 @@ export const installIssuedGameApi = async (
     if (path.endsWith("/restore")) {
       restores.push({ id: path.split("/")[2], request: body });
       if (!paused) {
-        // A running autosave has no acknowledged pause to restore from, so the
-        // server refuses it exactly as the Worker does.
+        // A session with no acknowledged pause has nothing to restore from, so
+        // the server refuses it exactly as the Worker does.
         await json({ ok: false, error: "Timing cannot be restored", code: "invalid-timing" }, 409);
         return;
       }
@@ -591,7 +591,7 @@ export const installIssuedGameApi = async (
     replayFor: (game) => finishes.find((finish) => finish.game === game)?.request?.inputs || [],
     /** The finish request submitted for one game, if any. */
     finishFor: (game) => finishes.find((finish) => finish.game === game) || null,
-    /** Makes a later restoration refuse, as a running autosave does. */
+    /** Makes a later restoration refuse, as a session with no acknowledged pause does. */
     refuseRestore: () => {
       paused = false;
     },
