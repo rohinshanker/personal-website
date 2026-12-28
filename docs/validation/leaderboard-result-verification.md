@@ -128,10 +128,16 @@ game, and its stored record is forgotten; this is an accepted limitation.
 
 A resume is also every game's clock start. The Worker starts or restarts its
 clock when the resume arrives, and inputs made before the acknowledgment join
-afterwards uncharged. So a resume retries only while 2 s have not passed since
-its first send: that allows the 250 ms and 1 s retries of a fast failure. A
-timed-out attempt or a longer `retryAfterMs` is final, and the proof is dropped
-as before retries existed. Pause, finish and continuation keep the 30 s budget,
+afterwards uncharged. So no send of a resume, first or retried, starts later
+than 2 s after play resumed: after the page requested it, or after its session
+was issued if that came later. The check runs before every send, after the
+timing queue, the prefix hash and each retry wait, so a slow pause ahead of it
+or a late retry timer cannot stretch it. That allows the 250 ms and 1 s retries
+of a fast failure. A resume past its 2 s, or whose next retry could only start
+past them, is not sent, and the proof is dropped as before retries existed. A
+send in flight can still take up to the 8 s request timeout, as one request
+always could. A finish that needs the resume of a paused game measures it from
+the finish request. Pause, finish and continuation keep the 30 s budget,
 because a late one only charges the player more time.
 
 `POST /sessions` has 10 s for the whole start, retries included. Waits in the
@@ -162,20 +168,22 @@ uses `keepalive` when its body fits within 60 KiB. On the next load, and on
 
 | Stored state | Outcome |
 | --- | --- |
-| Not saved locally (the name prompt was open) | Recorded by the page's recorder as if the prompt was skipped: saved on this device, then settled by the rows below, published under a stored publishable profile or none, with no dialog. |
+| Not saved locally (the name prompt was open) | Recorded by the page's recorder as if the prompt was skipped: saved on this device, unless the event is already counted there, then settled by the rows below, published under a stored publishable profile or none, with no dialog. |
 | Session expired | Kept local; the session-expired notice is shown once. |
 | No `/finish` body | Kept local; `unverified` notice shown once. |
 | Worker refuses the replay | Kept local; verification-failed notice shown once. |
 | Receipt for another result | Kept local; verification-rejected notice shown once. |
-| Finish never answered, and seconds metric more than 2 s above the time shown | Kept local; `late` notice shown once. |
+| Finish not answered before the result's page went away, and seconds metric more than 2 s above the time shown | Kept local; `late` notice shown once. |
 | Receipt matches | Queued and published once. |
 | Transient failure | Kept for the next load or `online`, until expiry. |
 
 The store holds at most 8 records and 512 Ki characters. When it overflows,
 the oldest records drop their `/finish` bodies first and resume as `unverified`.
 When a write fails, the client retries it without any bodies. Once the Worker
-has answered a finish, its time is frozen, so a resumed result publishes without
-the 2 s check, as the page would have. Reset Local Stats ends a running pass:
+has answered the finish of the page that showed the result, its time was frozen
+while that page was open, so a resumed result publishes without the 2 s check,
+as the page would have. An answer only a resuming page received never lifts
+the check, across any number of reloads. Reset Local Stats ends a running pass:
 no record loaded before it is resumed or queued. A resumed result is queued
 only while its record is still stored, so a reset in another tab cancels it
 without a notice. Two tabs that resume the same record get the same receipt,
