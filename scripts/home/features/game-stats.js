@@ -2191,7 +2191,16 @@
     return true;
   };
 
+  let gameStatsHourlyRetryResetPending = false;
+
   const runGameStatsSyncPass = async () => {
+    if (gameStatsHourlyRetryResetPending) {
+      gameStatsHourlyRetryResetPending = false;
+      for (const submission of gameStatsSubmissionQueue) {
+        submission.hourlyRetryUsed = false;
+        submission.hourlyRetryStopped = false;
+      }
+    }
     let expiredCount = 0;
     let rejectedCount = 0;
     let transientFailureCount = 0;
@@ -2422,12 +2431,7 @@
       setGameStatsSyncState("unconfigured");
       return Promise.resolve(false);
     }
-    if (!automatic) {
-      for (const submission of gameStatsSubmissionQueue) {
-        submission.hourlyRetryUsed = false;
-        submission.hourlyRetryStopped = false;
-      }
-    }
+    if (!automatic) gameStatsHourlyRetryResetPending = true;
     if (manual) {
       gameStatsManualRefreshInProgress = true;
       // Refresh is the explicit acknowledgment of dropped results and the

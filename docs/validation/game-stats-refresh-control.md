@@ -195,3 +195,8 @@ single transient retry, then the plain failed state. Stored past timestamps and
 requests deferred for authorization/session state cannot arm hourly send timers.
 If a stats read crosses a pending wake, the sync loop runs one due pass; it never
 arms a send timer or displays a promised send time in the past.
+
+A new trigger received during a sync pass records a pending hourly-retry reset.
+The follow-up pass applies that reset at its start, so the running pass cannot
+overwrite it. The stored not-before time still prevents an early send, including
+for a new result appended while the earlier pass is in flight.

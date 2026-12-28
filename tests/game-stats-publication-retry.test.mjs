@@ -90,6 +90,7 @@ const loadSyncHarness = async ({
   };
   const eventAnswers = [];
   const eventRequests = [];
+  let onEvent = null;
   const statsRequests = [];
   let statsAvailable = true;
   let nextStatsAdvanceMs = 0;
@@ -102,6 +103,7 @@ const loadSyncHarness = async ({
     async __respondEvent(body) {
       eventRequests.push(body);
       const answer = eventAnswers.shift() ?? { status: 201 };
+      await onEvent?.(body);
       if (answer.advanceMs) now += answer.advanceMs;
       if (answer.status >= 400) throw apiError(answer.status, answer.extra);
       if (answer.status === 0) throw new Error("Failed to fetch");
@@ -177,6 +179,7 @@ const loadSyncHarness = async ({
       "};",
       syncSource,
       "globalThis.syncForTest = syncQueuedGameStats;",
+      "globalThis.enqueueForTest = (submission) => gameStatsSubmissionQueue.push(submission);",
       "globalThis.readForTest = () => ({ gameStatsSubmissionQueue, gameStatsSyncMessage, gameStatsSyncState, gameStatsSyncInProgress, gameStatsSyncPromise: Boolean(gameStatsSyncPromise), gameStatsPublicationRetryTimer, gameStatsPublicationRetryUsed, saveCalls, renderCalls, states });",
       "globalThis.cancelForTest = cancelGameStatsPublicationRetry;",
       "globalThis.restoreForTest = restoreGameStatsPublicationRetryBudget;",
@@ -188,6 +191,12 @@ const loadSyncHarness = async ({
   return {
     advance(milliseconds) {
       now += milliseconds;
+    },
+    onEvent(callback) {
+      onEvent = callback;
+    },
+    enqueue(submission) {
+      context.enqueueForTest(submission);
     },
     answerEvents(...answers) {
       eventAnswers.push(...answers);
@@ -792,3 +801,54 @@ test("a stats read crossing receipt expiry coalesces cleanup without a past time
   assert.equal(harness.read().gameStatsSyncState, "session-expired");
   assert.doesNotMatch(harness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
 });
+
+for (const trigger of ["window-open", "new-result"]) {
+  for (const elapsed of [false, true]) {
+    test(`a ${trigger} trigger received during a pass resets the follow-up pass, wait ${elapsed ? "elapsed" : "still future"}`, async () => {
+      const s1 = createSubmission("S1");
+      s1.event.game = "snake";
+      s1.publicationNotBefore = NOW - 1;
+      s1.hourlyRetryUsed = true;
+      const s2 = createSubmission("S2");
+      s2.event.game = "snake";
+      const other = createSubmission("X");
+      other.event.game = "sudoku";
+      for (const entry of [s1, s2, other])
+        entry.session.expiresAt = new Date(NOW + 21600000).toISOString();
+      const harness = await loadSyncHarness({ queue: [s1, s2, other] });
+      harness.answerEvents({ status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } });
+      harness.onEvent((body) => {
+        if (body.event.id !== "X") return;
+        if (trigger === "new-result") {
+          const fresh = createSubmission("S3");
+          fresh.event.game = "snake";
+          fresh.session.expiresAt = new Date(NOW + 21600000).toISOString();
+          harness.enqueue(fresh);
+        }
+        if (elapsed) harness.advance(3600000);
+        void harness.sync();
+      });
+      await harness.sync({ automatic: true });
+      const expected = trigger === "new-result" ? ["S1", "S2", "S3"] : ["S1", "S2"];
+      if (!elapsed) {
+        assert.deepEqual(
+          harness.eventRequests.map(({ event }) => event.id),
+          ["S1", "X"],
+        );
+        assert.equal(harness.pendingTimers().length, 1);
+        assert.equal(harness.pendingTimers()[0].delay, 3600000);
+        assert.ok(
+          harness.read().gameStatsSubmissionQueue.every((entry) => !entry.hourlyRetryStopped),
+        );
+        harness.advance(3600000);
+        await harness.fireTimer(harness.pendingTimers()[0]);
+      }
+      assert.deepEqual(
+        harness.eventRequests.map(({ event }) => event.id),
+        ["S1", "X", ...expected],
+      );
+      assert.equal(harness.read().gameStatsSubmissionQueue.length, 0);
+      assert.equal(harness.pendingTimers().length, 0);
+    });
+  }
+}

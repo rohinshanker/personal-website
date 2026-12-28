@@ -405,3 +405,23 @@ test("stored proof rejection counts survive queue normalization", async () => {
     );
   }
 });
+
+test("a grammar-valid protected identity without canonical Administrator identity is rejected before sending", async () => {
+  const submission = createSubmission("protected-grammar-valid");
+  submission.event.profile.name = "Balu";
+  const context = await loadSyncHarness({
+    submissions: [submission],
+    eventResponses: [],
+    proof: "valid.proof",
+  });
+  await context.syncForTest();
+  const state = jsonClone(context.readForTest());
+  assert.deepEqual(state.eventRequests, []);
+  assert.deepEqual(state.confirmedEvents, []);
+  assert.deepEqual(state.gameStatsSubmissionQueue, []);
+  assert.equal(state.authenticationRequests, 0);
+  assert.equal(state.proofClears, 0);
+  assert.equal(state.administratorProof, "valid.proof");
+  assert.equal(state.gameStatsSyncState, "ready");
+  assert.equal(state.gameStatsSyncMessage, REJECTED_MESSAGE);
+});

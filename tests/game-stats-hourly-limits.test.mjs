@@ -111,6 +111,7 @@ const syncHarness = (queue, respond) => {
     },
     gameStatsSubmissionQueue: queue,
     gameStatsPublicationRetryUsed: false,
+    gameStatsHourlyRetryResetPending: false,
     gameStatsPublicationRetryTimer: null,
     GAME_STATS_ROHIN_NEKO_PROFILE: { id: "admin" },
     GAME_STATS_ADMINISTRATOR_AUTHORIZATION_ERROR_CODE: "administrator-authorization",
