@@ -503,7 +503,8 @@ test("a finish the Worker answered before the page closed skips the latency allo
   await harness.context.api.resumeGameStatsVerifications();
   assert.equal(harness.context.read().queue[0]?.event.metric, 10);
 
-  // A resume that is answered and then closed again keeps the answer.
+  // An answer only a resuming page received was frozen on its arrival, so it
+  // never lifts the check: a late finish stays late across another reload.
   const closing = load();
   const unanswered = recordFor("event-resume-acknowledging");
   closing.store([unanswered]);
@@ -514,7 +515,13 @@ test("a finish the Worker answered before the page closed skips the latency allo
   void closing.context.api.resumeGameStatsVerifications();
   for (let turn = 0; turn < 4; turn += 1) await new Promise(setImmediate);
   assert.equal(closing.requests.length, 2);
-  assert.equal(closing.stored()[0].acknowledged, true);
+  assert.deepEqual(closing.stored(), JSON.parse(JSON.stringify([unanswered])));
+  const returning = load();
+  returning.store(closing.stored());
+  returning.answers.push(receiptFor(unanswered, 600));
+  await returning.context.api.resumeGameStatsVerifications();
+  assert.equal(returning.context.read().queue.length, 0);
+  assert.equal(returning.stored(), null);
 });
 
 const sudokuEvent = (id) =>

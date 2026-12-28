@@ -348,3 +348,44 @@ test("a success whose body is lost in transit is retried as the same request", a
   );
   assert.deepEqual(timingPage.read().failures, []);
 });
+
+test("a finish first answered on return stays late across another reload", async (t) => {
+  const server = createServer(t);
+  const deliver = server.dispatch;
+  // The page closes before its finish reaches the Worker.
+  let finishSent = false;
+  server.dispatch = (path, bodyText) => {
+    if (!path.endsWith("/finish")) return deliver(path, bodyText);
+    finishSent = true;
+    return new Promise(() => {});
+  };
+  const first = openPage(server);
+  await winOnPage(server, first, "event-transport-late-0001");
+  await settle(() => finishSent);
+  server.dispatch = deliver;
+
+  // Ten minutes on, a page resumes it: the Worker freezes the finish time now
+  // and answers, then the page closes during the continuation.
+  server.advance(600_000);
+  server.fault = (path, attempt) => (path.endsWith("/continue") && attempt === 1 ? "hang" : null);
+  const second = openPage(server, first.storedText());
+  void second.context.store.resumeGameStatsVerifications();
+  await settle(() => server.log.some(({ path }) => path.endsWith("/continue")));
+  assert.equal(JSON.parse(second.storedText())[0].acknowledged, false);
+
+  const third = openPage(server, second.storedText());
+  server.fault = null;
+  await third.context.store.resumeGameStatsVerifications();
+  const { queue, states } = third.read();
+  assert.deepEqual(queue, []);
+  assert.deepEqual(states, [
+    {
+      state: "ready",
+      message:
+        "Saved on this device. The page closed before this game's time was confirmed, so the result can't be published.",
+      localResult: true,
+    },
+  ]);
+  assert.equal(third.storedText(), null);
+  assert.equal(server.log.filter(({ path }) => path === "/events").length, 0);
+});

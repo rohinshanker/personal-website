@@ -4863,8 +4863,10 @@
 
   /**
    * Finishes a stored verification to its receipt. The 2 s allowance for
-   * request latency applies only while the Worker had not yet answered the
-   * finish: once it has, the time was frozen while the page was open.
+   * request latency applies unless the Worker answered the finish before the
+   * page that showed the result went away: then the time was frozen while
+   * that page was open. An answer a resuming page receives was frozen only
+   * on its arrival, so it never lifts the check, across any number of reloads.
    */
   const resumeGameStatsCompletion = async (record) => {
     const { event, finish } = record;
@@ -4875,7 +4877,6 @@
       game: event.game,
       request: requestIssuedGameStatsApi,
       ...finish,
-      onAcknowledged: () => updateGameStatsVerification(event.id, { acknowledged: true }),
     });
     if (
       !record.acknowledged &&
