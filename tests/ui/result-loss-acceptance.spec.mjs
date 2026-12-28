@@ -293,12 +293,25 @@ test("M6: a saved Sudoku whose leaving pause never reached the server can still 
   );
   await openHome(page);
   await fillSudoku(await startSudoku(page, backend), backend, 3);
+  const played = backend.calls.length;
   leaving = true;
   await reloadHome(page);
-  expect(seen(backend, TIMING).filter((call) => call.fault === "abort")).toHaveLength(1);
   const win = await openSudokuBoard(page);
   await finishSudoku(win, backend);
   await expectVerified(backend, "sudoku");
+  // A page torn down quickly may not send its pause at all; either way none
+  // from the leaving page arrived. The one the Worker did receive before the
+  // restore is the returning page's own, which is what the fix adds.
+  const sinceLeaving = backend.calls.slice(played);
+  const untilRestore = sinceLeaving.slice(
+    0,
+    sinceLeaving.findIndex((call) => call.label === RESTORE),
+  );
+  const pauses = untilRestore.filter(
+    (call) => call.label === TIMING && call.body.operation === "pause",
+  );
+  expect(pauses.filter((call) => call.fault === "abort").length).toBeLessThanOrEqual(1);
+  expect(pauses.filter((call) => call.status === 200)).toHaveLength(1);
 });
 
 test("M7: pressing Play before the restore answers keeps the saved Sudoku's proof", async ({
@@ -343,6 +356,7 @@ test("M7: pressing Play before the restore answers keeps the saved Sudoku's proo
 test("a second tab that finds the saved Sudoku leaves the tab still playing it able to publish", async ({
   page,
   context,
+  diagnostics,
 }) => {
   const backend = await install(context);
   await openHome(page);
@@ -360,6 +374,14 @@ test("a second tab that finds the saved Sudoku leaves the tab still playing it a
   );
   await finishSudoku(win, backend);
   await expectVerified(backend, "sudoku");
+  // The second tab sent no pause of its own, and the Worker refused to restore
+  // a game that is still running elsewhere.
+  expect(seen(backend, TIMING).filter((call) => call.body.operation === "pause")).toHaveLength(0);
+  expect(seen(backend, RESTORE).map((call) => call.status)).toEqual([409]);
+  consumeDiagnostics(diagnostics, {
+    consoleErrors: ["status of 409 (Conflict)"],
+    errorResponses: [sessionRequest("restore")],
+  });
 });
 
 test("M8: a win refused by the hourly limit is sent once more when the hour ends and publishes", async ({
