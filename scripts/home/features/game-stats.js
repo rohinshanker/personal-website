@@ -2198,7 +2198,6 @@
     let retryAfterMs = 0;
     let hourlySendAt = Infinity;
     let expiryWakeAt = Infinity;
-    let hourlyWaiting = false;
     const blockedBuckets = new Map();
     let waitingForAdministratorAuthorizationCount = 0;
     let waitingForSessionCount = 0;
@@ -2242,6 +2241,7 @@
         remainingSubmissions.push(submission);
         continue;
       }
+      delete submission.publicationNotBefore;
       const administratorHeaders = getAdministratorEventHeaders(submission.event.profile);
       const sentAdministratorProof = Boolean(administratorHeaders.Authorization);
       try {
@@ -2326,8 +2326,11 @@
         submission.hourlyRetryUsed = true;
         submission.hourlyRetryStopped = blocked.stopped;
       }
-      if (!submission.publicationNotBefore) continue;
-      hourlyWaiting = true;
+      if (
+        !submission.publicationNotBefore ||
+        (!submission.hourlyRetryStopped && submission.publicationNotBefore <= Date.now())
+      )
+        continue;
       const expiry = Date.parse((submission.completion || submission.session).expiresAt);
       expiryWakeAt = Math.min(expiryWakeAt, expiry);
       if (!submission.hourlyRetryStopped && submission.publicationNotBefore < expiry) {
@@ -2355,15 +2358,23 @@
       transientFailureCount > 0 &&
       !waitingForAdministratorAuthorizationCount &&
       scheduleGameStatsPublicationRetry(retryAfterMs);
+    // A stats read can cross a pending wake. Coalesce one due pass instead of
+    // arming a timer in the past; sending clears the elapsed hourly wait.
+    const now = Date.now();
+    if (hourlySendAt <= now || expiryWakeAt <= now) gameStatsSyncRequested = true;
+    if (hourlySendAt <= now) hourlySendAt = Infinity;
+    if (expiryWakeAt <= now) expiryWakeAt = Infinity;
+    const hourlyWaiting = remainingSubmissions.some(
+      (submission) =>
+        (submission.hourlyRetryStopped || submission.publicationNotBefore > now) &&
+        Date.parse((submission.completion || submission.session).expiresAt) > now,
+    );
     const hourlyWakeAt = Math.min(hourlySendAt, expiryWakeAt);
-    if (Number.isFinite(hourlyWakeAt) && !retryScheduled) {
-      gameStatsPublicationRetryTimer = window.setTimeout(
-        () => {
-          gameStatsPublicationRetryTimer = null;
-          void syncQueuedGameStats({ automatic: true });
-        },
-        Math.max(1, hourlyWakeAt - Date.now()),
-      );
+    if (Number.isFinite(hourlyWakeAt) && hourlyWakeAt > now && !retryScheduled) {
+      gameStatsPublicationRetryTimer = window.setTimeout(() => {
+        gameStatsPublicationRetryTimer = null;
+        void syncQueuedGameStats({ automatic: true });
+      }, hourlyWakeAt - now);
     }
     const failedState = retryScheduled ? "retry-scheduled" : "request-failed";
     if (!globalStatsAvailable) {

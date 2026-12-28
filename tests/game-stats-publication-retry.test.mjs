@@ -92,6 +92,7 @@ const loadSyncHarness = async ({
   const eventRequests = [];
   const statsRequests = [];
   let statsAvailable = true;
+  let nextStatsAdvanceMs = 0;
   const authenticationRequests = [];
   let manualClears = 0;
   const context = vm.createContext({
@@ -108,6 +109,8 @@ const loadSyncHarness = async ({
     },
     __respondStats(path) {
       statsRequests.push(path);
+      now += nextStatsAdvanceMs;
+      nextStatsAdvanceMs = 0;
       if (!statsAvailable) throw new Error("Failed to fetch");
       return { json: async () => ({ totals: {} }) };
     },
@@ -192,6 +195,9 @@ const loadSyncHarness = async ({
     authenticationRequests,
     eventRequests,
     statsRequests,
+    advanceOnNextStatsRead(milliseconds) {
+      nextStatsAdvanceMs = milliseconds;
+    },
     setStatsAvailable(value) {
       statsAvailable = value;
     },
@@ -652,4 +658,137 @@ test("automatic bucket retries stop together and only a new trigger restores the
   assert.equal(harness.eventRequests.length, 3);
   assert.equal(harness.pendingTimers()[0].delay, 3600000);
   assert.match(harness.read().gameStatsSyncMessage, /Sending at/);
+});
+
+for (const status of [0, 503]) {
+  test(`an elapsed hourly wait followed by ${status || "network"} failures spends only one transient retry`, async () => {
+    const entry = createSubmission("hourly-then-transient");
+    entry.session.expiresAt = new Date(NOW + 21600000).toISOString();
+    const harness = await loadSyncHarness({ queue: [entry] });
+    harness.answerEvents(
+      { status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } },
+      { status },
+      { status },
+      { status },
+      { status },
+    );
+    if (status === 0) harness.setStatsAvailable(false);
+    await harness.sync();
+    harness.advance(3600000);
+    await harness.fireTimer(harness.pendingTimers()[0]);
+    assert.equal(harness.eventRequests.length, 2);
+    assert.equal(harness.pendingTimers()[0].delay, RETRY_DELAY_MS);
+    assert.equal(harness.read().gameStatsSubmissionQueue[0].hourlyRetryUsed, true);
+    harness.advance(RETRY_DELAY_MS);
+    await harness.fireTimer(harness.pendingTimers()[0]);
+    const reads = harness.statsRequests.length;
+    for (let pass = 0; pass < 4; pass += 1) {
+      harness.advance(1);
+      const timer = harness.pendingTimers()[0];
+      if (timer) await harness.fireTimer(timer);
+    }
+    assert.equal(harness.eventRequests.length, 3);
+    assert.equal(harness.statsRequests.length, reads);
+    assert.equal(harness.read().gameStatsSubmissionQueue[0].publicationNotBefore, undefined);
+    assert.equal(harness.pendingTimers().length, 0);
+    assert.ok(harness.timers.every((timer) => timer.delay >= RETRY_DELAY_MS));
+    assert.equal(harness.read().gameStatsSyncState, "request-failed");
+    assert.doesNotMatch(harness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
+  });
+}
+
+test("a stored past not-before time cannot restart exhausted transient retries", async () => {
+  const entry = createSubmission("stored-past");
+  entry.publicationNotBefore = NOW - 1;
+  entry.hourlyRetryUsed = true;
+  const harness = await loadSyncHarness({ queue: JSON.parse(JSON.stringify([entry])) });
+  harness.answerEvents({ status: 503 }, { status: 503 }, { status: 503 }, { status: 503 });
+  await harness.sync({ automatic: true });
+  harness.advance(RETRY_DELAY_MS);
+  await harness.fireTimer(harness.pendingTimers()[0]);
+  for (let pass = 0; pass < 4; pass += 1) {
+    harness.advance(1);
+    const timer = harness.pendingTimers()[0];
+    if (timer) await harness.fireTimer(timer);
+  }
+  assert.equal(harness.eventRequests.length, 2);
+  assert.equal(harness.pendingTimers().length, 0);
+  assert.ok(harness.timers.every((timer) => timer.delay >= RETRY_DELAY_MS));
+  assert.equal(harness.read().gameStatsSubmissionQueue[0].hourlyRetryUsed, true);
+  assert.equal(harness.read().gameStatsSyncState, "request-failed");
+});
+
+test("an elapsed hourly wait deferred for Administrator sign-in arms no hourly timer", async () => {
+  const entry = createSubmission("past-authorization", { profile: ADMINISTRATOR_PROFILE });
+  entry.publicationNotBefore = NOW - 1;
+  const harness = await loadSyncHarness({ queue: [entry], profile: ADMINISTRATOR_PROFILE });
+  harness.answerEvents({ status: 403 });
+  await harness.sync({ automatic: true });
+  assert.equal(harness.eventRequests.length, 1);
+  assert.equal(harness.authenticationRequests.length, 1);
+  assert.equal(harness.pendingTimers().length, 0);
+  assert.equal(harness.read().gameStatsSubmissionQueue[0].publicationNotBefore, undefined);
+  assert.equal(harness.read().gameStatsSyncState, "auth-required");
+  assert.doesNotMatch(harness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
+  const noSessionEntry = createSubmission("past-no-session", { session: null });
+  noSessionEntry.publicationNotBefore = NOW - 1;
+  const noSessionHarness = await loadSyncHarness({ queue: [noSessionEntry] });
+  await noSessionHarness.sync({ automatic: true });
+  assert.equal(noSessionHarness.eventRequests.length, 0);
+  assert.equal(noSessionHarness.pendingTimers().length, 0);
+  assert.match(noSessionHarness.read().gameStatsSyncMessage, /without a verified game session/);
+  assert.doesNotMatch(noSessionHarness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
+});
+
+test("a later hourly refusal retains the used retry after a transient failure", async () => {
+  const entry = createSubmission("hourly-transient-hourly");
+  entry.session.expiresAt = new Date(NOW + 21600000).toISOString();
+  const harness = await loadSyncHarness({ queue: [entry] });
+  const refusal = { status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } };
+  harness.answerEvents(refusal, { status: 503 }, refusal);
+  await harness.sync();
+  harness.advance(3600000);
+  await harness.fireTimer(harness.pendingTimers()[0]);
+  assert.equal(harness.read().gameStatsSubmissionQueue[0].publicationNotBefore, undefined);
+  harness.advance(RETRY_DELAY_MS);
+  await harness.fireTimer(harness.pendingTimers()[0]);
+  assert.equal(harness.eventRequests.length, 3);
+  assert.equal(harness.read().gameStatsSubmissionQueue[0].hourlyRetryStopped, true);
+  assert.equal(harness.pendingTimers()[0].delay, 21600000 - 3600000 - RETRY_DELAY_MS);
+  assert.doesNotMatch(harness.read().gameStatsSyncMessage, /Sending at/);
+});
+
+test("a stats read crossing an hourly wake coalesces the due send without a past timer", async () => {
+  const entry = createSubmission("crossed-wake");
+  entry.session.expiresAt = new Date(NOW + 21600000).toISOString();
+  const harness = await loadSyncHarness({ queue: [entry] });
+  harness.answerEvents(
+    { status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } },
+    { status: 503 },
+    { status: 503 },
+  );
+  harness.advanceOnNextStatsRead(3600001);
+  await harness.sync();
+  assert.equal(harness.eventRequests.length, 2);
+  assert.equal(harness.pendingTimers()[0].delay, RETRY_DELAY_MS);
+  harness.advance(RETRY_DELAY_MS);
+  await harness.fireTimer(harness.pendingTimers()[0]);
+  assert.equal(harness.eventRequests.length, 3);
+  assert.equal(harness.pendingTimers().length, 0);
+  assert.ok(harness.timers.every((timer) => timer.delay >= RETRY_DELAY_MS));
+  assert.doesNotMatch(harness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
+});
+
+test("a stats read crossing receipt expiry coalesces cleanup without a past timer", async () => {
+  const entry = createSubmission("crossed-expiry");
+  entry.session.expiresAt = new Date(NOW + 1800000).toISOString();
+  const harness = await loadSyncHarness({ queue: [entry] });
+  harness.answerEvents({ status: 429, extra: { code: "rate-limited", retryAfterMs: 3600000 } });
+  harness.advanceOnNextStatsRead(1800001);
+  await harness.sync();
+  assert.equal(harness.eventRequests.length, 1);
+  assert.equal(harness.pendingTimers().length, 0);
+  assert.equal(harness.read().gameStatsSubmissionQueue.length, 0);
+  assert.equal(harness.read().gameStatsSyncState, "session-expired");
+  assert.doesNotMatch(harness.read().gameStatsSyncMessage, /hourly limit|Sending at/);
 });

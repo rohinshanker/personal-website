@@ -188,3 +188,10 @@ Invalid historical names do not hold results. Publication strips a name that the
 Worker would reject and sends the result anonymously. Only a qualifying finished
 game or an explicit Game Progress profile-button press can request a replacement;
 a skipped or closed prompt stays closed during sync and publishes anonymously.
+
+An elapsed not-before timestamp is cleared before sending; the hourly retry
+allowance remains spent. An ordinary failure after that send uses only the existing
+single transient retry, then the plain failed state. Stored past timestamps and
+requests deferred for authorization/session state cannot arm hourly send timers.
+If a stats read crosses a pending wake, the sync loop runs one due pass; it never
+arms a send timer or displays a promised send time in the past.
