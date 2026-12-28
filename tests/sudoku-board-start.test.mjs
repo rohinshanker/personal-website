@@ -44,6 +44,7 @@ async function controller(
     waiters,
     realSession,
     crypto: webcrypto,
+    performance,
     setTimeout,
     clearTimeout,
     TextEncoder,
