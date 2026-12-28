@@ -151,8 +151,25 @@ const holdRestores = async (page) => {
 const reloadHeld = async (page, held) => {
   await page.reload({ waitUntil: "load" });
   await expect.poll(() => held.requests).toBe(1);
-  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 100));
+  await pauseClockSoon(page);
   await page.clock.runFor(100);
+};
+
+/**
+ * Pauses the running clock 100 ms ahead of the page's time. A busy machine can
+ * spend longer than that between reading the time and pausing, which Playwright
+ * refuses as a move into the past, so a missed moment is read again.
+ */
+const pauseClockSoon = async (page) => {
+  for (let attempt = 1; ; attempt += 1) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(new Date(now + 100));
+      return;
+    } catch (error) {
+      if (attempt === 5 || !error.message.includes("fast-forward to the past")) throw error;
+    }
+  }
 };
 
 /** Opens the window and lets its loader reach the point where Play would be offered. */
