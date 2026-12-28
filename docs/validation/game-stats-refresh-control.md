@@ -2,7 +2,7 @@
 
 - Purpose: Review and regression-test the shared Game Stats refresh, publishing, and Administrator-authentication control.
 - Scope: The status/action row in the Minesweeper, Solitaire, Snake, and Sudoku stats windows.
-- Last verified: 2026-10-17
+- Last verified: 2026-12-27
 
 [Open the complete, responsive Game Stats state review](assets/game-stats-refresh-review.html).
 It shows every exact status/action state, animated and reduced-motion loading
@@ -25,6 +25,11 @@ remains a representative screenshot sample.
 | Request failed | `Request failed. Try again later.` | Retries the failed refresh, or reopens Administrator directly when authentication failed. | Off |
 | Retry scheduled | `Publishing failed. Retrying once in a moment.` | Refresh enabled; a click cancels the pending timer and publishes now. | Off |
 | Unconfigured | `Automatic global tracking is not configured yet; local stats stay on this device.` | Disabled because no useful network action exists. | Off |
+| Build mismatch | `This page and the game server are on different versions, so new games are local-only. This clears when the update finishes; reloading the page can also fix it.` | Reloads the page. | Off |
+
+Only a 409 on `POST /sessions` sets Build mismatch. It replaces only the
+settled Ready copy, so publishing, fetching and Refresh run as usual, and it
+clears without a reload once the Worker next issues a board.
 
 All visible Game Stats windows render the same state and share one coalesced
 request. Only the initiating visible status uses `aria-live="polite"`; duplicate
@@ -50,6 +55,11 @@ and uses the bundled Solitaire undo icon.
 | Server verification rejects a result | `Local stats are saved, but a result could not pass server verification.` | Refresh remains available. |
 | Session expired before completion or queued publication | `Saved on this device. This game's online session expired, so this result can't be published. Start a new game to publish a new result.` | Refresh remains available; no replacement session or expired event POST. |
 | Game began without a verified session | `Local stats are saved. This result started without a verified game session.` | Refresh remains available. |
+| Board start found the browser offline | `You're offline, so this game is local-only. Its result will be saved on this device but not published.` | Refresh remains available; the next verified board clears it. |
+| Board start failed after 10 s of retries | `The game server could not start a verified game, so this game is local-only. Its result will be saved on this device but not published.` | Refresh remains available; the next verified board clears it. |
+| Timing or restore answered 409 | `The game server no longer agrees with this game's record, so this game is local-only. Its result will be saved on this device but not published.` | Refresh and other games' publishing continue; the next verified board clears it. |
+| A reload interrupted a win before its request was built | `Saved on this device. The page closed before this game's result was verified, so it can't be published.` | Shown once on the next load. |
+| A resumed win's verified time exceeds the time shown by more than 2 s | `Saved on this device. The page closed before this game's time was confirmed, so the result can't be published.` | Shown once on the next load. |
 | Administrator sign-in resets local progress | `Local progress was reset. Published and queued leaderboard results remain available.` | Refresh remains available. |
 | The 100-result publication queue overflowed | Any settled state's copy followed by `3 unpublished results were dropped because the publishing queue was full.` (`1 unpublished result was dropped …` for one) | Refresh remains available and acknowledges the count. |
 
@@ -86,8 +96,8 @@ Administrator sign-in). `[data-game-stats-sync-status]` carries the live
 count in `data-game-stats-dropped-results`.
 
 Expiry uses the separate `session-expired` state. Automatic fetching/ready
-updates preserve local-only notices for expiry, replay limits, and verification
-failures. A transient automatic failure shows its request
+updates preserve local-only notices for expiry, replay limits, verification
+failures, local-only starts and interrupted results. A transient automatic failure shows its request
 error, then restores the expiry notice after recovery. Manual Refresh, a new
 publication, or Reset Local Stats clears the saved notice. The existing win
 screen and local aggregates remain; no renewal button or extra modal is added. An expired queued

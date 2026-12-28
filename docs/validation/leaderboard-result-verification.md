@@ -1,8 +1,8 @@
 # Leaderboard Result Verification Contract
 
 - Purpose: Preserve server verification of legal game replays and the controlled release contract.
-- Scope: Shared engines, issued games, timing, completion receipts, provenance, restore, execution bounds, and validation.
-- Last verified: 2026-12-20
+- Scope: Shared engines, issued games, timing, completion receipts, request retries and resuming, provenance, restore, execution bounds, and validation.
+- Last verified: 2026-12-27
 
 This guide covers result protocol 2. The legacy signed-session path and deployment
 runbook are in [game-stats-backend.md](game-stats-backend.md). Check the live
@@ -75,8 +75,11 @@ commitment before adopting it. A new board needs its own issuance; edits made
 before a late response arrives must not acquire that response's provenance.
 
 `recordInput` assigns contiguous sequence numbers beginning at one. Inputs
-before a running acknowledgment are buffered; they cannot alter an already
-acknowledged pause prefix.
+recorded before the first running acknowledgment, or after a pause is requested
+and before the following resume is acknowledged, are buffered and appended in
+order once that resume is acknowledged; they never join the pause's prefix,
+across any chain of pauses and resumes. A pause that fails or is skipped
+releases what it held.
 
 | Route | Body and invariant |
 | --- | --- |
@@ -87,7 +90,8 @@ acknowledged pause prefix.
 
 A running session may finish. A paused session may finish only its exact
 acknowledged terminal prefix, with no further buffered inputs and time frozen
-at that boundary. Minesweeper cannot subtract pauses. Snake verification
+at that boundary; a game that ends while paused with held inputs is resumed
+first, so those inputs join its replay. Minesweeper cannot subtract pauses. Snake verification
 interleaves server-generated ticks with recorded direction changes, reproduces
 apples/collisions, and requires enough observed active time for all ticks and
 countdowns. Each active interval contributes at most its first 900 ms of actual
@@ -107,6 +111,58 @@ Completion expiry equals the original session expiry, not finish time plus a
 new window. Expired results remain local with explicit session-expired feedback;
 there is no end renewal button or extra modal. Exact publication/failure copy is
 in [game-stats-refresh-control.md](game-stats-refresh-control.md).
+
+## Request failures, retries, and resuming
+
+A `/timing`, `/finish` or `/finish/continue` request that fails transiently (no
+response, timeout, `5xx`, `408`, `425` or `429`) is sent again unchanged after
+250 ms, 1 s, 3 s and 8 s, each wait stretched to the Worker's `retryAfterMs`.
+The client stops early when the next wait would pass 30 s from the first
+attempt, the session expires, or the game is dropped. Any other `4xx` is final.
+The first retries are short because the Worker freezes finish time when
+`/finish` first arrives; an identical retry returns that job, never a later
+time. After the last attempt the game keeps its local-only result and copy.
+
+`POST /sessions` has 10 s for the whole start, retries included. Waits in the
+409 build-retry loop are not charged. An offline browser starts local-only at
+once. Each retry is a new issuance whose late answer is never adopted. Snake
+retries without a deadline, because its player can move before the session
+arrives. While a
+start is pending the game shows its loading state; afterwards it plays
+local-only with the copy in
+[game-stats-refresh-control.md](game-stats-refresh-control.md).
+
+Only a 409 on `POST /sessions` is a build mismatch. It shows on settled states,
+blocks neither publishing nor refreshing, and clears when the Worker next issues
+a board; while it lasts, later starts skip the build-retry wait. A 409 on
+timing or restore puts only that game local-only. A 409 on `/finish` or
+`/finish/continue` keeps the verification-failed copy.
+
+A win interrupted after its claim resumes on the next load. At the claim of an
+issued game the client stores the event and session expiry in
+`personalSiteGameStatsVerificationsV1`, adds the exact `/finish` body before
+sending it, and marks the record once the result is saved locally. The record
+is removed when the in-page verification settles. The first `/finish` uses
+`keepalive` when its body fits within 60 KiB. On the next load, and on
+`online`, each stored record leads to exactly one outcome:
+
+| Stored state | Outcome |
+| --- | --- |
+| Not saved locally | Removed silently. |
+| Session expired | Kept local; the session-expired notice is shown once. |
+| No `/finish` body | Kept local; `unverified` notice shown once. |
+| Worker refuses the replay | Kept local; verification-failed notice shown once. |
+| Receipt for another result | Kept local; verification-rejected notice shown once. |
+| Seconds metric more than 2 s above the time shown | Kept local; `late` notice shown once. |
+| Receipt matches | Queued and published once. |
+| Transient failure | Kept for the next load or `online`, until expiry. |
+
+The store holds at most 8 records and 512 Ki characters. When it overflows,
+the oldest records drop their `/finish` bodies first and resume as `unverified`.
+When a write fails, the client retries it without any bodies. Reset Local
+Stats removes the store, and a resume running at the time publishes nothing.
+Two tabs that resume the same record get the same receipt, and the event ID
+keeps publication idempotent.
 
 ## Restore and offline play
 
@@ -218,12 +274,16 @@ node --test tests/game-stats-verification.test.mjs \
   tests/game-stats-issued-engines-runtime.test.mjs \
   tests/verified-game-replays.test.mjs \
   tests/verified-ms-snake-fixtures.test.mjs \
-  tests/issued-game-catalog.test.mjs tests/game-stats-rollout.test.mjs
+  tests/issued-game-catalog.test.mjs tests/game-stats-rollout.test.mjs \
+  tests/game-session-transport.test.mjs tests/game-stats-issued-start.test.mjs \
+  tests/game-stats-verification-resume.test.mjs
 npm run game-stats:catalog:check
 UI_TEST_PORT=4317 UI_TEST_OUTPUT_DIR=test-results/verified-games \
   npx playwright test --project=ui tests/ui/verified-game-replay.spec.mjs \
   tests/ui/verified-ms-snake-replays.spec.mjs \
-  tests/ui/game-stats-replay-adapter.spec.mjs
+  tests/ui/game-stats-replay-adapter.spec.mjs \
+  tests/ui/game-stats-verification-resume.spec.mjs \
+  tests/ui/game-stats-build-mismatch.spec.mjs
 ```
 
 Validate legal/illegal transitions, altered identity/configuration/versions,
