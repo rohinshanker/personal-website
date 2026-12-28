@@ -572,10 +572,7 @@ test("a Sudoku puzzle reloaded after an acknowledged pause keeps its replay", as
   expect(api.issued).toHaveLength(1);
 });
 
-test("a Sudoku puzzle reloaded without an acknowledged pause stays local-only", async ({
-  page,
-  diagnostics,
-}) => {
+test("a Sudoku puzzle whose restore is refused stays local-only", async ({ page, diagnostics }) => {
   const board = sudokuBoard();
   const api = await openVerifiedPage(page, viewports[2], {
     boards: { sudoku: board },
@@ -600,8 +597,8 @@ test("a Sudoku puzzle reloaded without an acknowledged pause stays local-only", 
   const reopened = await openSudokuBoard(page);
   await expect.poll(() => api.restores.length, { timeout: 20_000 }).toBe(1);
 
-  // A running autosave cannot be backdated into verified timing. The puzzle is
-  // still entirely playable; it simply carries no session any more.
+  // The running autosave sent its pause late and the server still refused the
+  // restore. The puzzle is entirely playable; it simply carries no session any more.
   await expect(
     reopened.locator(`#sudoku-grid .sudoku-cell[data-sudoku-index="${entries[0].index}"]`),
   ).toHaveAttribute("data-sudoku-value", entries[0].digit);

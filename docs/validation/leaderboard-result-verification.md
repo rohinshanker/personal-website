@@ -120,8 +120,19 @@ even if cells still match. Keep the player's complete current board, release the
 unadopted proof, and persist the local-only save. A stale response cannot detach
 a newer puzzle's proof.
 
-Running autosaves without an acknowledged pause, expired proofs, arbitrary
-local saves, and offline games remain playable and locally recorded. They
+A save whose descriptor says `running` never had its leaving pause acknowledged
+(a crash, a force-quit, no network). `restoreGame` first sends that pause
+through `/timing` with the saved revision and prefix, then restores. The server
+charges everything since its last acknowledgment, the time away included; the
+browser asserts no time. A leaving pause that did arrive carried the same
+evidence, so the server replays it and adds nothing. A refused or failed late
+pause sends no restore. A save that says `paused` while the server runs, a stale
+revision, an expired session and a request lost in transit all end local-only
+(`tests/sudoku-restore-late-pause.test.mjs` runs the browser adapter against the
+Worker on SQLite).
+
+Expired proofs, refused restores, arbitrary local saves, and offline games
+remain playable and locally recorded. They
 cannot gain verified provenance by requesting a new proof at completion.
 Legacy unconsumed/unexpired same-configuration session reuse retains its original
 issue timestamp; new verified boards do not share that reusable proof.

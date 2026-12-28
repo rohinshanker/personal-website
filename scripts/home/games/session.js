@@ -271,6 +271,32 @@
       });
     };
 
+    /**
+     * A save written while the clock ran says the server never acknowledged the
+     * leaving pause: the page crashed, was force-quit or lost its network. The
+     * pause is sent now, with the saved revision and prefix, so the server charges
+     * everything since its last acknowledgment, the time away included. The
+     * browser claims no time of its own. A leaving pause that did arrive carried
+     * the same evidence, so the server answers this one by replaying it.
+     */
+    const sendLatePause = async (entry, candidate, inputs, inputHash) => {
+      const response = await request(
+        `/sessions/${candidate.id}/timing`,
+        {
+          session: { id: candidate.id, token: candidate.token },
+          operation: "pause",
+          expectedRevision: candidate.timing.revision,
+          inputCount: inputs.length,
+          inputHash,
+        },
+        { signal: entry.controller.signal },
+      );
+      const timing = normalizeIssuedTiming(response?.timing);
+      if (timing.phase !== "paused" || timing.revision <= candidate.timing.revision) {
+        throw new GameRuleError("invalid-response", "Late pause acknowledgment is out of order");
+      }
+    };
+
     const restoreGame = async (saved) => {
       detach();
       if (saved?.eligible !== true || !saved.descriptor || !Array.isArray(saved.inputs))
@@ -288,12 +314,16 @@
               throw new GameRuleError("invalid-input", "Saved replay is out of order");
             }
           });
+          const inputHash = await replayHash(inputs);
+          if (candidate.timing.phase === "running") {
+            await sendLatePause(entry, candidate, inputs, inputHash);
+          }
           const response = await request(
             `/sessions/${candidate.id}/restore`,
             {
               session: { id: candidate.id, token: candidate.token },
               inputCount: inputs.length,
-              inputHash: await replayHash(inputs),
+              inputHash,
             },
             { signal: entry.controller.signal },
           );

@@ -508,12 +508,38 @@ test("an in-flight pause can finish only its exact acknowledged terminal prefix"
   }
 });
 
-test("running saves cannot invent a past pause and missing continuation limits are conservative", async () => {
+test("running saves send their pause late, claiming no time, and missing continuation limits are conservative", async () => {
   const fixture = await harness();
   await fixture.session.issueGame(config);
   await fixture.session.resumeGame();
+  fixture.session.recordInput({ op: "edit", index: 1, value: "2" });
   const saved = fixture.session.exportGame();
-  assert.equal(await fixture.session.restoreGame(saved), null);
-  assert.equal(fixture.errors[0].code, "invalid-response");
+  fixture.requests.length = 0;
+  assert.ok(await fixture.session.restoreGame(saved));
+  assert.deepEqual(
+    fixture.requests.map(({ path }) => path.split("/").at(-1)),
+    ["timing", "restore"],
+  );
+  // The pause names the saved revision and prefix; the server decides the time.
+  assert.deepEqual(fixture.requests[0].payload, {
+    session: { id: fixture.issued.id, token: fixture.issued.token },
+    operation: "pause",
+    expectedRevision: 1,
+    inputCount: 1,
+    inputHash: await replayHash(saved.inputs),
+  });
   assert.equal(normalizeIssuedGame(fixture.issued, "sudoku", config).limits.continuations, 1);
+
+  for (const timing of [
+    { revision: 2, phase: "running", elapsedMs: 0 },
+    { revision: 1, phase: "paused", elapsedMs: 0 },
+  ]) {
+    const disordered = await harness({
+      intercept: (path) => (path.endsWith("/timing") ? { ok: true, timing } : undefined),
+    });
+    disordered.requests.length = 0;
+    assert.equal(await disordered.session.restoreGame(saved), null);
+    assert.equal(disordered.errors[0].code, "invalid-response");
+    assert.equal(disordered.requests.length, 1, "an out-of-order pause sends no restore");
+  }
 });
