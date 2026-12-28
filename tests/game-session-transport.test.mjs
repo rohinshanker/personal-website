@@ -743,7 +743,10 @@ test("a resume queued for under two seconds behind a retried pause is sent", asy
   session.recordInput({ op: "charged" });
   await advance(t, 1000);
   held.release.resolve();
-  await advance(t, 1000);
+  // Past the pause's 250 ms retry, then no further clock: the resume's hash
+  // runs in real time and must not be charged mocked time.
+  await settle();
+  await advance(t, 300);
   assert.equal((await pausing)?.phase, "paused");
   assert.equal((await resuming)?.phase, "running");
   assert.deepEqual(errors, []);
@@ -807,7 +810,6 @@ test("a resume requested before its session is issued is measured from the issue
   const resuming = session.resumeGame();
   await advance(t, 5000);
   held.release.resolve();
-  await advance(t, 500);
   assert.ok(await issuing);
   assert.equal((await resuming)?.phase, "running");
   assert.deepEqual(errors, []);
