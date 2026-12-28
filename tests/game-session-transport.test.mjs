@@ -422,3 +422,115 @@ test("dropping a game ends an in-flight timing request without a retry", async (
   assert.equal(await pausing, null);
   assert.equal(requestsTo(server, "/timing").length, 2);
 });
+
+/** A session whose issuance request is scripted by `answer(attempt, options)`. */
+const issuingSession = async ({ game = "sudoku", answer }) => {
+  const issued = await descriptorFor(
+    game === "sudoku" ? {} : { game, config: { boardSize: "16" } },
+  );
+  const requests = [];
+  const errors = [];
+  const state = { statsSession: "" };
+  const session = createGameSession({
+    game,
+    getState: () => state,
+    request: (path, payload, options) => {
+      requests.push({ path, options });
+      return answer(requests.length, options, structuredClone(issued));
+    },
+    buildVersion: `sha256-${"a".repeat(64)}`,
+    reportFailure: (error, details) => errors.push({ code: error.code, ...details }),
+  });
+  const issuing = session.issueGame(game === "sudoku" ? config : { boardSize: "16" });
+  return { issuing, requests, errors, session };
+};
+
+const after = (ms, value) =>
+  new Promise((resolve) => {
+    setTimeout(() => resolve(value), ms);
+  });
+
+test("a board start waits ten seconds of connecting and retries a transient failure", async (t) => {
+  mockClock(t);
+  const slow = await issuingSession({ answer: (attempt, options, issued) => after(5000, issued) });
+  await advance(t, 5000, 250);
+  assert.ok(await slow.issuing);
+  assert.deepEqual(slow.errors, []);
+
+  const flaky = await issuingSession({
+    answer: (attempt, options, issued) =>
+      attempt === 1 ? Promise.reject(httpError(503)) : after(1000, issued),
+  });
+  await advance(t, 1250, 250);
+  assert.ok(await flaky.issuing);
+  assert.equal(flaky.requests.length, 2);
+  assert.equal(flaky.requests[1].options.signal, flaky.requests[0].options.signal);
+
+  const hung = await issuingSession({ answer: () => new Promise(() => {}) });
+  await advance(t, 9750, 250);
+  assert.deepEqual(hung.errors, []);
+  await advance(t, 250);
+  assert.equal(await hung.issuing, null);
+  assert.deepEqual(hung.errors, [{ code: "request-timeout", stage: "issue" }]);
+  assert.equal(hung.requests[0].options.signal.aborted, true);
+});
+
+test("waiting on a release is not charged to the start, and offline starts at once", async (t) => {
+  mockClock(t);
+  // The adapter waits out a 409 for thirty seconds, then the board arrives.
+  const released = await issuingSession({
+    answer: async (attempt, { onReleaseWait }, issued) => {
+      await after(2000);
+      onReleaseWait(true);
+      onReleaseWait(true);
+      await after(30_000);
+      onReleaseWait(false);
+      onReleaseWait(false);
+      return after(7000, issued);
+    },
+  });
+  await advance(t, 39_000, 500);
+  assert.ok(await released.issuing);
+  assert.deepEqual(released.errors, []);
+
+  // Charged time still adds up across the wait: 6 s before it, 4 s after.
+  const charged = await issuingSession({
+    answer: async (attempt, { onReleaseWait }) => {
+      await after(6000);
+      onReleaseWait(true);
+      await after(30_000);
+      onReleaseWait(false);
+      return new Promise(() => {});
+    },
+  });
+  await advance(t, 39_750, 250);
+  assert.deepEqual(charged.errors, []);
+  await advance(t, 250);
+  assert.equal(await charged.issuing, null);
+  assert.deepEqual(charged.errors, [{ code: "request-timeout", stage: "issue" }]);
+
+  const offline = await issuingSession({
+    answer: () => Promise.reject(Object.assign(new Error("Offline"), { code: "offline" })),
+  });
+  assert.equal(await offline.issuing, null);
+  assert.equal(offline.requests.length, 1);
+  assert.deepEqual(offline.errors, [{ code: "offline", stage: "issue" }]);
+});
+
+test("snake keeps an unbounded start but retries it, and timing failures name their stage", async (t) => {
+  mockClock(t);
+  const snake = await issuingSession({
+    game: "snake",
+    answer: (attempt, options, issued) =>
+      attempt === 1 ? Promise.reject(new TypeError("Failed to fetch")) : after(20_000, issued),
+  });
+  await advance(t, 20_250, 250);
+  assert.ok(await snake.issuing);
+  assert.equal(snake.requests.length, 2);
+
+  const server = await createStrictServer();
+  const { session, errors } = await startedSession(server);
+  server.failNext("/timing", httpError(409));
+  await session.pauseGame();
+  assert.equal(errors[0].details.stage, "timing");
+});

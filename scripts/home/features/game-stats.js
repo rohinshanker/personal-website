@@ -955,6 +955,32 @@
     setGameStatsSyncState("request-failed", { message, localResult: localSaved });
   };
 
+  // A game that cannot be verified keeps playing on this device; these notices
+  // say so and give way when the next board starts verified.
+  const GAME_STATS_LOCAL_ONLY_GAME_MESSAGES = Object.freeze({
+    offline:
+      "You're offline, so this game is local-only. Its result will be saved on this device but not published.",
+    unavailable:
+      "The game server could not start a verified game, so this game is local-only. Its result will be saved on this device but not published.",
+  });
+
+  const reportGameStatsLocalOnlyGame = (cause) => {
+    setGameStatsSyncState("ready", {
+      message: GAME_STATS_LOCAL_ONLY_GAME_MESSAGES[cause],
+      localResult: true,
+    });
+  };
+
+  /** A newly issued board is verified, so a local-only notice no longer applies. */
+  const acknowledgeGameStatsIssuance = () => {
+    const message = gameStatsLocalResultNotice?.message;
+    if (!Object.values(GAME_STATS_LOCAL_ONLY_GAME_MESSAGES).includes(message)) return;
+    gameStatsLocalResultNotice = null;
+    if (gameStatsSyncState === "ready" && gameStatsSyncMessage === message) {
+      setGameStatsSyncState("ready");
+    }
+  };
+
   const normalizeGameStatsSessionConfig = (game, rawConfig) => {
     const config =
       rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig) ? rawConfig : {};
@@ -4442,9 +4468,22 @@
     requestGameStatsAdministratorAuthentication();
   };
 
-  const requestIssuedGameStatsApi = async (path, payload, requestOptions = {}) => {
+  /**
+   * The issued-game request adapter. `onReleaseWait(true|false)` brackets each
+   * wait for a compatible build, so the session can leave it off its start
+   * deadline.
+   */
+  const requestIssuedGameStatsApi = async (
+    path,
+    payload,
+    { onReleaseWait, ...requestOptions } = {},
+  ) => {
     if (!isGameStatsBackendConfigured()) {
       throw Object.assign(new Error("Game tracking is not configured"), { code: "unconfigured" });
+    }
+    // An offline browser plays a new board local-only at once.
+    if (path === "/sessions" && window.navigator?.onLine === false) {
+      throw Object.assign(new Error("The browser is offline"), { code: "offline" });
     }
     let waiting = false;
     try {
@@ -4457,7 +4496,9 @@
             body: JSON.stringify(payload),
             ...requestOptions,
           });
-          return await readGameStatsApiJson(response);
+          const body = await readGameStatsApiJson(response);
+          if (path === "/sessions") acknowledgeGameStatsIssuance();
+          return body;
         } catch (error) {
           if (
             path !== "/sessions" ||
@@ -4472,6 +4513,7 @@
             gameStatsReleaseWaitCount += 1;
           }
           setGameStatsSyncState("release-waiting");
+          onReleaseWait?.(true);
           await new Promise((resolve) => {
             const signal = requestOptions.signal;
             const finish = () => {
@@ -4483,6 +4525,7 @@
             signal?.addEventListener("abort", finish, { once: true });
             if (signal?.aborted) finish();
           });
+          onReleaseWait?.(false);
         }
       }
     } finally {
@@ -4522,13 +4565,12 @@
           getState,
           buildVersion: gameStatsBackend.buildVersion,
           request: requestIssuedGameStatsApi,
-          reportFailure: (error) => {
+          reportFailure: (error, { stage = "" } = {}) => {
+            const status = Number(error?.status) || 0;
             if (error?.code === "session-expired") setGameStatsSyncState("session-expired");
-            else
-              reportGameStatsSessionFailure({
-                reason: error?.code || "request-failed",
-                status: Number(error?.status) || 0,
-              });
+            else if (stage === "issue" && error?.code !== "unconfigured" && status !== 409)
+              reportGameStatsLocalOnlyGame(error?.code === "offline" ? "offline" : "unavailable");
+            else reportGameStatsSessionFailure({ reason: error?.code || "request-failed", status });
           },
         });
       }

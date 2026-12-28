@@ -173,7 +173,10 @@ test("a stalled board request falls back once and a late descriptor cannot attac
   const pending = deferred();
   const fixture = await harness({ intercept: () => pending.promise });
   const issuing = fixture.session.issueGame(config);
-  t.mock.timers.tick(3000);
+  t.mock.timers.tick(9999);
+  await new Promise(setImmediate);
+  assert.equal(fixture.errors.length, 0);
+  t.mock.timers.tick(1);
   assert.equal(await issuing, null);
   assert.equal(fixture.requests[0].options.signal.aborted, true);
   assert.equal(fixture.errors[0].code, "request-timeout");
@@ -210,7 +213,10 @@ test("timing transitions coalesce no-ops and reject unacknowledged or out-of-ord
 
 test("request failure keeps gameplay local and cannot later invent timing evidence", async () => {
   const unavailable = await harness({
-    intercept: (path) => (path === "/sessions" ? Promise.reject(new Error("offline")) : undefined),
+    intercept: (path) =>
+      path === "/sessions"
+        ? Promise.reject(Object.assign(new Error("offline"), { code: "offline" }))
+        : undefined,
   });
   assert.equal(await unavailable.session.issueGame(config), null);
   assert.equal(unavailable.errors[0].message, "offline");

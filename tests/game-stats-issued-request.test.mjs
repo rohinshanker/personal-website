@@ -28,6 +28,7 @@ const load = ({ statuses = [200], configured = true, delay = 1 } = {}) => {
     GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS: 2,
     GAME_STATS_SESSION_BUILD_RETRY_INTERVAL_MS: delay,
     trackChange: (state) => changes.push(state),
+    acknowledgeGameStatsIssuance: () => changes.push("issued"),
   });
   vm.runInContext(
     [
@@ -47,7 +48,7 @@ test("verified issuance retries a release mismatch and clears its waiting state"
   assert.equal((await context.request("/sessions", { game: "sudoku" })).ok, true);
   assert.equal(requests.length, 3);
   assert.equal(context.waiters(), 0);
-  assert.deepEqual(changes, ["release-waiting", "release-waiting", "ready"]);
+  assert.deepEqual(changes, ["release-waiting", "release-waiting", "issued", "ready"]);
 });
 
 test("retry exhaustion, other errors and non-issuance conflicts preserve the actual error", async () => {

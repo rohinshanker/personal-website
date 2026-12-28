@@ -85,6 +85,11 @@
 
   const REQUEST_RETRY_BUDGET_MS = 30_000;
 
+  // A board start may take this long to connect, preflight and retry before
+  // the board plays local-only: past the three seconds a slow mobile
+  // connection needs, and within the ten seconds a waiting player tolerates.
+  const ISSUE_BUDGET_MS = 10_000;
+
   const waitFor = (delayMs, signal) =>
     new Promise((resolve) => {
       const done = () => {
@@ -205,10 +210,11 @@
     const active = (entry) => current === entry && getState()?.statsSession === entry.key;
     const proof = (entry) => ({ id: entry.descriptor.id, token: entry.descriptor.token });
     const expired = (entry) => Date.parse(entry.descriptor.expiresAt) <= Date.now();
-    const fail = (entry, error) => {
+    /** `stage` tells the reporter whether the game ever started verified. */
+    const fail = (entry, error, stage = "") => {
       entry.eligible = false;
       entry.error = error;
-      if (active(entry)) reportFailure?.(error);
+      if (active(entry)) reportFailure?.(error, { stage });
     };
     const detach = () => {
       if (current) current.controller.abort();
@@ -260,20 +266,49 @@
       for (const input of entry.bufferedInputs.splice(0, count)) if (!append(entry, input)) break;
     };
 
-    // Only the three board games wait for issuance before the player can move.
-    // Bound the entire handshake, including build retries and reading the body.
+    /**
+     * Asks for the issued game, retrying transient failures. A board waits for
+     * its deal, so the start is bounded by ISSUE_BUDGET_MS of connecting and
+     * retrying; time the Worker spends asking the page to wait for a release
+     * (the adapter's `onReleaseWait`) is not charged. Snake keeps only the
+     * retry bound, as before.
+     */
     const requestInitial = async (entry, payload) => {
-      const response = request("/sessions", payload, { signal: entry.controller.signal });
-      if (game === "snake") return response;
-      let timer;
+      const signal = entry.controller.signal;
+      const bounded = game !== "snake";
+      let charged = 0;
+      let since = Date.now();
+      let waiting = false;
+      let timer = null;
+      let expire = null;
+      const spentMs = () => charged + (waiting ? 0 : Date.now() - since);
       const deadline = new Promise((_, reject) => {
-        timer = setTimeout(() => {
+        expire = () => {
           entry.controller.abort();
           reject(new GameRuleError("request-timeout", "The board request timed out"));
-        }, 3000);
+        };
       });
+      const arm = () => {
+        if (bounded) timer = setTimeout(expire, Math.max(0, ISSUE_BUDGET_MS - spentMs()));
+      };
+      const onReleaseWait = (isWaiting) => {
+        if (isWaiting === waiting) return;
+        if (isWaiting) {
+          charged = spentMs();
+          clearTimeout(timer);
+        } else {
+          since = Date.now();
+          arm();
+        }
+        waiting = isWaiting;
+      };
+      arm();
       try {
-        return await Promise.race([response, deadline]);
+        const response = sendWithRetries(
+          () => request("/sessions", payload, { signal, onReleaseWait }),
+          { signal, budgetMs: ISSUE_BUDGET_MS, spentMs },
+        );
+        return await (bounded ? Promise.race([response, deadline]) : response);
       } finally {
         clearTimeout(timer);
       }
@@ -310,7 +345,7 @@
           }
           return cloneState({ ...descriptor, sessionKey: entry.key });
         } catch (error) {
-          if (active(entry) || entry.claimed) fail(entry, error);
+          if (active(entry) || entry.claimed) fail(entry, error, "issue");
           return null;
         }
       })();
@@ -408,7 +443,7 @@
         }
         return cloneState(next);
       } catch (error) {
-        fail(entry, error);
+        fail(entry, error, "timing");
         return null;
       }
     };
