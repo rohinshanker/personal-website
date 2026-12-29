@@ -346,7 +346,9 @@ test("a generated Solitaire deal wins through the public controls", async ({ pag
   // Every action the board played reached the replay the server verified — the
   // solve itself, and the draw and undo that preceded it, because they were part
   // of the same game. That ordered list is the move count, so the counter is
-  // asserted against the server's reply rather than raced against it.
+  // asserted against the server's reply rather than raced against it. The win
+  // submits the replay in its own request, so wait for that request to land.
+  await expect.poll(() => api.verified.finishes.length).toBe(1);
   const replay = api.verified.replayFor("solitaire");
   expect(replay.slice(0, 2).map(({ op }) => op)).toEqual(["draw", "undo"]);
   expect(replay).toHaveLength(totalMoves + 2);

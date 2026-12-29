@@ -182,9 +182,19 @@ test("CI runs both the browser project and the visual baselines", async () => {
   const runsOf = (job) => job.steps.map((step) => step.run).filter(Boolean);
   assert.deepEqual(workflow.on, { workflow_call: null });
   assert.equal(jobs.ui.strategy["fail-fast"], false);
-  assert.deepEqual(jobs.ui.strategy.matrix.shard, [1, 2, 3, 4, 5]);
-  assert.ok(
-    runsOf(jobs.ui).includes("npm run test:ui -- --shard=${{ matrix.shard }}/5 --workers=2"),
+  const shardCount = 15;
+  assert.deepEqual(
+    jobs.ui.strategy.matrix.shard,
+    Array.from({ length: shardCount }, (unused, index) => index + 1),
+  );
+  assert.equal(
+    jobs.ui.name,
+    `Layout, behaviour, and accessibility (\${{ matrix.shard }}/${shardCount})`,
+  );
+  const suite = jobs.ui.steps.find((step) => step.id === "ui-tests");
+  assert.equal(
+    suite.run,
+    `npm run test:ui -- --shard=\${{ matrix.shard }}/${shardCount} --workers=2`,
   );
   const artifact = jobs.ui.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
   assert.equal(artifact.with.name, "ui-artifacts-${{ matrix.shard }}");
@@ -202,6 +212,48 @@ test("CI runs both the browser project and the visual baselines", async () => {
     "ubuntu-24.04-arm",
     "the runner architecture must match the committed baselines",
   );
+});
+
+test("CI traces a failed browser test in full without changing the verdict", async () => {
+  const workflow = parse(await readFile(new URL(".github/workflows/ui-layout.yml", root), "utf8"));
+  const { steps } = workflow.jobs.ui;
+  const position = (predicate) => steps.findIndex(predicate);
+  const suite = position((step) => step.id === "ui-tests");
+  const trace = position((step) => step.name === "Record full traces for the failed tests");
+  const upload = position((step) => step.uses?.startsWith("actions/upload-artifact@"));
+
+  assert.ok(suite >= 0 && suite < trace && trace < upload, "trace after the suite, then upload");
+  const step = steps[trace];
+  assert.equal(
+    step.if,
+    "${{ failure() && steps.ui-tests.conclusion == 'failure' }}",
+    "only a failed suite is traced, and its failure still fails the job",
+  );
+  assert.equal(step["continue-on-error"], undefined);
+  assert.equal(steps[suite]["continue-on-error"], undefined);
+  assert.ok(Number.isInteger(step["timeout-minutes"]), "a broken build must not trace for long");
+  assert.deepEqual(
+    step.env,
+    { UI_TEST_OUTPUT_DIR: "test-results/full-trace" },
+    "the first run's artifacts must survive beside the full traces",
+  );
+  assert.equal(
+    step.run,
+    [
+      // An empty failure record would make Playwright rerun every test.
+      "if ! jq --exit-status '.failedTests | length > 0' test-results/.last-run.json > /dev/null; then",
+      '  echo "The first run recorded no failed test, so there is nothing to trace."',
+      "  exit 0",
+      "fi",
+      // Playwright rewrites the record it reads; the upload keeps the first run's.
+      'cp test-results/.last-run.json "$RUNNER_TEMP/first-run.json"',
+      // The same failures, unsharded, with snapshots, and without replacing
+      // the first run's HTML report.
+      'npm run test:ui -- --last-failed --last-failed-file "$RUNNER_TEMP/first-run.json" --trace on --workers=2 --reporter=line',
+      "",
+    ].join("\n"),
+  );
+  assert.match(steps[upload].with.path, /^test-results\/$/m, "full traces upload with the rest");
 });
 
 test("the committed baselines match the platform the runner renders on", async () => {

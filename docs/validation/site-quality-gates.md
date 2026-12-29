@@ -235,7 +235,7 @@ workflow departs from it:
   browser workflow uses only `workflow_call` and is called once by the release
   workflow, so a pull request branch runs each gate once.
 
-Both Worker and Pages deployment wait for fast Node, full slow Node, all three
+Both Worker and Pages deployment wait for fast Node, full slow Node, all fifteen
 no-retry browser shards, and pinned visual checks. Preserve Worker-before-Pages
 release ordering. Each gate runs once per push. The secret scan belongs to `secret-guard.yml` as
 the script plus gitleaks; `tests/no-secrets.test.mjs` re-scans the same tree and

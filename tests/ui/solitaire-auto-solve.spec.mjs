@@ -92,7 +92,12 @@ const stagePresentation = async (page, options = {}) => {
     ok: true,
     message: "Staged a local Solitaire win. Press the check button to auto-solve.",
   });
-  await expect(page.locator('[data-app-window="solitaire"]')).toBeVisible();
+  const win = page.locator('[data-app-window="solitaire"]');
+  await expect(win).toBeVisible();
+  // The window scales while it opens, and callers compare exact rectangles.
+  await win.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
 };
 
 /**

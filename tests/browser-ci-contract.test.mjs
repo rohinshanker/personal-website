@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
-const readConfig = (ci) => {
+const readConfig = (ci, env = {}) => {
   const result = spawnSync(
     process.execPath,
     [
@@ -10,13 +10,15 @@ const readConfig = (ci) => {
       "-e",
       `
     const { default: config } = await import("./playwright.config.mjs");
-    const { retries, workers, fullyParallel, reporter } = config;
-    process.stdout.write(JSON.stringify({ retries, workers, fullyParallel, reporter }));
+    const { retries, workers, fullyParallel, reporter, use, webServer } = config;
+    process.stdout.write(
+      JSON.stringify({ retries, workers, fullyParallel, reporter, trace: use.trace, webServer }),
+    );
   `,
     ],
     {
       cwd: new URL("../", import.meta.url),
-      env: { ...process.env, CI: ci ? "1" : "" },
+      env: { ...process.env, CI: ci ? "1" : "", ...env },
       encoding: "utf8",
     },
   );
@@ -38,4 +40,21 @@ test("local browser tests also run without retries", () => {
   assert.equal(config.fullyParallel, true);
   assert.equal(config.workers, undefined);
   assert.equal(config.reporter, "list");
+});
+
+test("a failed test keeps a trace that passing tests do not pay for", () => {
+  for (const ci of [true, false]) {
+    assert.deepEqual(readConfig(ci).trace, {
+      mode: "retain-on-failure",
+      snapshots: false,
+      screenshots: false,
+    });
+  }
+});
+
+test("the suite starts its own Node test server and never adopts a running one", () => {
+  const { webServer } = readConfig(false, { UI_TEST_PORT: "4231" });
+  assert.equal(webServer.command, "node tests/ui/static-server.mjs");
+  assert.equal(webServer.url, "http://127.0.0.1:4231/home.html");
+  assert.equal(webServer.reuseExistingServer, false);
 });
