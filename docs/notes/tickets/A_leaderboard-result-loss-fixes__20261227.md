@@ -3,8 +3,8 @@
 - Scope: Fix the nine ways an honest game result is lost or delayed on its way to the global leaderboard, found by the 2026-12-20 audit (M1 to M9).
 - Status: active
 - Opened: 2026-12-27
-- Updated: 2026-12-27
-- Current State: Built, reviewed and gated on local branch `agent/leaderboard-audit-and-cursor` (worktree `/Users/Rohin/Desktop/coding_stuff/.worktrees/leaderboard-audit`), which starts from the modeling commit `4083ab4d` so the three pieces can go to `main` as one push. Nothing is pushed and nothing was sent to the production Worker. The owner asked for the work and a commit on 2026-12-27; a push needs his word, and the release run his approval. Before a push he has the choices below to accept or change. The M8 limits are numbers he never named.
+- Updated: 2026-12-28
+- Current State: Built, reviewed and gated on local branch `agent/leaderboard-audit-and-cursor` (worktree `/Users/Rohin/Desktop/coding_stuff/.worktrees/leaderboard-audit`), which starts from the modeling commit `4083ab4d` so the three pieces can go to `main` as one push. Nothing is pushed and nothing was sent to the production Worker. The owner asked for the work and a commit on 2026-12-27; a push needs his word, and the release run his approval. On 2026-12-28 he approved the agents' choices for M8, M9, M2, M4 and M5 to M7. The choices for M1 and M3 and the two limits left in place are still open with him.
 - Verification: On the integrated tree, 2026-12-27: `node --test tests/*.test.mjs` 1591 of 1591; secret scan, syntax check, Biome lint (no errors), `git diff --check` and `update-game-integrity --check` pass; `npm run test:ui` 973 of 973; `npm run test:visual` 9 of 9 in the pinned container. `tests/ui/result-loss-acceptance.spec.mjs` plays real games in a page against the Worker's own code over a private SQLite database: 16 of 16 pass, and the 12 probes for M1 to M9 fail on the unfixed tree `b2d9668d`. Each patch has a "ready" from a reviewer of the other provider. Not verified: a physical phone, Web Locks in Firefox and Safari, a real browser's keepalive body limit, a changed system clock or a throttled page in a real browser, and the production Worker.
 - Cleanup: After the push deploys and a result is seen on the live leaderboard, delete this ticket and its queue row. The rules already live in `docs/validation/leaderboard-result-verification.md`, `game-stats-backend.md`, `game-stats-refresh-control.md`, `game-stats-multiplayer.md` and `sudoku-board-controls.md`. Remove the writer branches and worktrees (`agent/audit-session-transport`, `-r2`, `-r3`, `agent/audit-publication`, `agent/audit-sudoku-restore`, `agent/audit-text-cursor`) by `/Users/Rohin/docs/validation/worktree-removal.md`.
 
@@ -28,9 +28,11 @@ For M8 he chose, the same day: "go with choice 2, but increase the limit for eve
 
 Writers: W1 (Claude Opus 5.5) M1 to M5, W2 (Codex) M8 and M9, W3 (Claude Opus 5.5) M6 and M7. Reviewers, each read-only and of the other provider: R1 (Codex) on W1 over four rounds, R2 (Claude Opus 5.5) on W2, R3 (Codex) on W3. The coordinator (Claude Fable 5.2) merged the three, wrote the acceptance probes and made one code change of its own, which R3 reviewed: a restore's late pause and restore request are retried. Yale Clarity's saved sign-in had expired, so the reviews went through Paseo instead.
 
-## Choices the owner has not confirmed
+## Choices put to the owner
 
 Where his words left a gap, an agent chose. "Coordinator" marks a choice the coordinating agent made; the rest are the writer's.
+
+On 2026-12-28 he answered: "approve: M8, M9, M2 is fine, M4, M5-M7". That confirms items 1 to 5, 8 to 11 and 13 to 20, the M8 numbers included. He asked what the M1 wait times are for, and said "M3 looks fine, but briefly explain what the decision is for and the implications", so items 6, 7 and 12 stay open until he has read the explanation. He has not spoken to the two limits at the end.
 
 Hourly limit (M8):
 
@@ -75,7 +77,7 @@ Sudoku (M5 to M7):
 
 ## Limits left in place
 
-Coordinator's decisions, for the owner to accept or reopen:
+Coordinator's decisions, still for the owner to accept or reopen:
 
 - A page closed while its win is still waiting on a timing request leaves nothing to resume. The player is told once and the result stays local.
 - A rate-limit answer on a timing or finish request that names a wait longer than 30 seconds is final for that game.
