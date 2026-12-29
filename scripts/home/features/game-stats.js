@@ -1104,15 +1104,19 @@
     }
   };
 
+  /** The Worker accepted this page's build again, so the mismatch is over. */
+  const clearGameStatsBuildMismatch = () => {
+    if (!gameStatsBuildMismatchPending) return;
+    gameStatsBuildMismatchPending = false;
+    if (gameStatsSyncState === "build-mismatch") setGameStatsSyncState("ready");
+  };
+
   /**
    * The Worker accepted this page's build and issued a board, so neither a
    * build mismatch nor a local-only notice applies any longer.
    */
   const acknowledgeGameStatsIssuance = () => {
-    if (gameStatsBuildMismatchPending) {
-      gameStatsBuildMismatchPending = false;
-      if (gameStatsSyncState === "build-mismatch") setGameStatsSyncState("ready");
-    }
+    clearGameStatsBuildMismatch();
     clearGameStatsLocalOnlyGameNotice();
   };
 
@@ -4648,8 +4652,8 @@
    * The issued-game request adapter. `onReleaseWait(true|false)` brackets each
    * wait for a compatible build, so the session can leave it off its start
    * deadline. A `prefetch` reserves a later board: it never waits for a build,
-   * and its success is not acknowledged, since it says nothing about the game
-   * on the board.
+   * and its success says nothing about the game on the board. It ends only a
+   * build mismatch that was already showing when it was sent.
    */
   const requestIssuedGameStatsApi = async (
     path,
@@ -4663,6 +4667,7 @@
     if (path === "/sessions" && window.navigator?.onLine === false) {
       throw Object.assign(new Error("The browser is offline"), { code: "offline" });
     }
+    const mismatchAtStart = gameStatsBuildMismatchPending;
     let waiting = false;
     try {
       for (let attempt = 0; ; attempt += 1) {
@@ -4683,7 +4688,10 @@
               code: "unreadable-response",
             });
           }
-          if (path === "/sessions" && !prefetch) acknowledgeGameStatsIssuance();
+          if (path === "/sessions") {
+            if (!prefetch) acknowledgeGameStatsIssuance();
+            else if (mismatchAtStart) clearGameStatsBuildMismatch();
+          }
           return body;
         } catch (error) {
           const releaseRetries = gameStatsBuildMismatchPending

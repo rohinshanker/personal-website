@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homeScriptUrl } from "../helpers/home-scripts.mjs";
 import { expect, test } from "./deterministic.mjs";
 import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
+import { replaceOnce, routeHomeScript } from "./helpers/home-script-routes.mjs";
 import {
   breakpointPair,
   consumeDiagnostics,
@@ -346,6 +347,109 @@ test("a reserved deal leaves the table's local-only notice alone until Reset sho
       "Failed to load resource: the server responded with a status of 409 (Conflict)",
     ],
     errorResponses: [`409 ${API_BASE_URL}/sessions/${first.id}/timing`],
+  });
+});
+
+test("a deal reserved during a build mismatch ends the mismatch once it is issued", async ({
+  page,
+  diagnostics,
+}) => {
+  const mismatch =
+    "This page and the game server are on different versions, so new games are local-only. This clears when the update finishes; reloading the page can also fix it.";
+  const isIssuance = (response) =>
+    response.url() === `${API_BASE_URL}/sessions` && response.request().method() === "POST";
+  await installSeed(page);
+  let held;
+  let arrived;
+  const waiting = new Promise((resolve) => {
+    arrived = resolve;
+  });
+  let deals = 0;
+  const api = await openSolitaire(page, REVIEW_VIEWPORT.desktop, {
+    beforeLoad: async () => {
+      // One refusal ends the wait for a compatible build, as sixty do in production.
+      await routeHomeScript(page, "gameStats", (source) =>
+        replaceOnce(
+          source,
+          "const GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS = 60;",
+          "const GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS = 0;",
+        ),
+      );
+      await page.route(`${API_BASE_URL}/sessions`, (route) => {
+        const request = route.request();
+        if (request.method() !== "POST") return route.fallback();
+        // Sudoku's board is refused for this page's build; Solitaire's third
+        // deal, the second reservation, is held.
+        if (JSON.parse(request.postData()).game === "sudoku") {
+          return route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            headers: { "Access-Control-Allow-Origin": "*" },
+            body: JSON.stringify({ ok: false, error: "Game build version is not compatible" }),
+          });
+        }
+        deals += 1;
+        if (deals !== 3) return route.fallback();
+        held = route;
+        arrived();
+      });
+    },
+  });
+  await expectStandardInitialBoard(page);
+  const first = api.verified.boardFor("solitaire");
+  await expect.poll(() => api.verified.timing.some(({ id }) => id === first.id)).toBe(true);
+
+  // The first move reserves the next deal while the Worker accepts the build.
+  const reserved = page.waitForResponse(isIssuance);
+  await page.locator("#sol-stock").click();
+  await (await reserved).finished();
+  expect(api.sessionRequests).toHaveLength(2);
+
+  // Sudoku asks for a board and is refused, which is a build mismatch.
+  await page.locator('.desktop-icon[data-app="sudoku"]').evaluate((button) => button.click());
+  await expect(page.locator('[data-app-window="sudoku"]')).toBeVisible();
+  await page
+    .locator('[data-app-window="solitaire"] [data-game-stats-open="solitaire"]')
+    .evaluate((button) => button.click());
+  const statsWindow = page.locator("#game-stats-window-solitaire");
+  await expect(statsWindow).toBeVisible();
+  await expect(statsWindow).not.toHaveClass(/is-opening/);
+  const status = statsWindow.locator("[data-game-stats-sync-status]");
+  await expect(status).toHaveText(mismatch);
+  await page.locator('[data-close="sudoku"]').evaluate((button) => button.click());
+  await expect(page.locator('[data-app-window="sudoku"]')).toBeHidden();
+
+  // Reset shows the reserved deal. It was issued before the refusal, so it
+  // does not speak for the build.
+  await page.locator("#sol-undo").evaluate((button) => button.click());
+  const autoSolve = page.locator("#sol-auto-solve");
+  if (await autoSolve.isVisible()) await autoSolve.evaluate((button) => button.click());
+  await page.locator("#sol-reset").evaluate((button) => button.click());
+  await expectStandardInitialBoard(page);
+  const next = api.verified.boardFor("solitaire");
+  expect(next.id).not.toBe(first.id);
+  await expect.poll(() => api.verified.timing.some(({ id }) => id === next.id)).toBe(true);
+  await expect(status).toHaveText(mismatch);
+  expect(api.sessionRequests).toHaveLength(2);
+
+  // The new deal's first move reserves another while the mismatch shows.
+  await page.locator("#sol-stock").evaluate((stock) => stock.click());
+  await waiting;
+  await expect(status).toHaveText(mismatch);
+  await page.screenshot({ path: test.info().outputPath("mismatch-shown.png") });
+
+  // The Worker issues it, so it accepts this page's build again.
+  const issued = page.waitForResponse(isIssuance);
+  await held.fallback();
+  await (await issued).finished();
+  await expect(status).toHaveText("Global stats are up to date.");
+  expect(api.sessionRequests).toHaveLength(3);
+  await page.screenshot({ path: test.info().outputPath("mismatch-ended.png") });
+  consumeDiagnostics(diagnostics, {
+    consoleErrors: [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    ],
+    errorResponses: [`409 ${API_BASE_URL}/sessions`],
   });
 });
 

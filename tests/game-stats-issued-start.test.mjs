@@ -192,6 +192,7 @@ const loadFailureHarness = () => {
       "globalThis.report = (failure, options) => reportGameStatsSessionFailure(failure, options);",
       "globalThis.issued = () => acknowledgeGameStatsIssuance();",
       "globalThis.reservationUsed = () => clearGameStatsLocalOnlyGameNotice();",
+      "globalThis.buildAccepted = () => clearGameStatsBuildMismatch();",
       "globalThis.set = (state, options) => setGameStatsSyncState(state, options);",
       "globalThis.read = () => ({ state: gameStatsSyncState, message: gameStatsSyncMessage, pending: gameStatsBuildMismatchPending });",
     ].join("\n"),
@@ -342,4 +343,34 @@ test("a reserved board put on the table clears the last game's notice, not a bui
   context.set("ready", { message: "Saved locally", localResult: true });
   context.reservationUsed();
   assert.equal(context.read().message, "Saved locally");
+});
+
+test("a board reserved once the Worker accepts the build again ends the mismatch, not a game's notice", async () => {
+  const conflict =
+    "The game server no longer agrees with this game's record, so this game is local-only. Its result will be saved on this device but not published.";
+
+  const context = loadFailureHarness();
+  context.report({ status: 409, reason: "build-mismatch" });
+  context.buildAccepted();
+  assert.deepEqual(plain(context.read()), {
+    state: "ready",
+    message: "Global stats are up to date.",
+    pending: false,
+  });
+
+  // The game on the table is still local-only, and its notice says so.
+  context.report({ status: 409, reason: "build-mismatch" });
+  context.report({ status: 409, reason: "request-failed" });
+  context.buildAccepted();
+  assert.deepEqual(plain(context.read()), { state: "ready", message: conflict, pending: false });
+
+  // With no mismatch showing there is nothing to end.
+  const idle = loadFailureHarness();
+  idle.set("fetching");
+  idle.buildAccepted();
+  assert.deepEqual(plain(idle.read()), {
+    state: "fetching",
+    message: "Fetching latest stats...",
+    pending: false,
+  });
 });

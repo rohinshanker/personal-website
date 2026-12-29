@@ -3,6 +3,6 @@
 // resultProtocol mirrors scripts/home/games/rules.js and is not a verification proof.
 window.rohinGameStatsBackend = Object.freeze({
   apiBaseUrl: "https://personal-site-game-stats.rohinshankerme.workers.dev",
-  buildVersion: "sha256-639d02d2dbb5f03391cdfd4234d4445b7f590d5e9225371bd500c78a471a76be",
+  buildVersion: "sha256-11fbc0dceef88736a5735b32803abf2f448cec42925dfc3b3159921d68f6d6d9",
   resultProtocol: 2,
 });

@@ -9,7 +9,13 @@ const start = source.indexOf("const requestIssuedGameStatsApi =");
 const end = source.indexOf("\n\nconst createGameStatsHooks =", start);
 assert.ok(start >= 0 && end > start);
 
-const load = ({ statuses = [200], configured = true, delay = 1 } = {}) => {
+const load = ({
+  statuses = [200],
+  configured = true,
+  delay = 1,
+  mismatchPending = false,
+  onRequest = () => {},
+} = {}) => {
   const requests = [];
   const changes = [];
   const context = vm.createContext({
@@ -18,6 +24,7 @@ const load = ({ statuses = [200], configured = true, delay = 1 } = {}) => {
     isGameStatsBackendConfigured: () => configured,
     fetchGameStatsApi: async (path, options) => {
       requests.push({ path, options });
+      onRequest(context);
       return { status: statuses[Math.min(requests.length - 1, statuses.length - 1)] };
     },
     readGameStatsApiJson: async (response) => {
@@ -29,11 +36,13 @@ const load = ({ statuses = [200], configured = true, delay = 1 } = {}) => {
     GAME_STATS_SESSION_BUILD_RETRY_INTERVAL_MS: delay,
     trackChange: (state) => changes.push(state),
     acknowledgeGameStatsIssuance: () => changes.push("issued"),
+    clearGameStatsBuildMismatch: () => changes.push("build-accepted"),
   });
   vm.runInContext(
     [
       "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready';",
-      "let gameStatsBuildMismatchPending = false;",
+      `let gameStatsBuildMismatchPending = ${mismatchPending};`,
+      "globalThis.setMismatch = (pending) => { gameStatsBuildMismatchPending = pending; };",
       "const setGameStatsSyncState = (state) => { gameStatsSyncState = state; trackChange(state); };",
       source.slice(start, end),
       "globalThis.request = requestIssuedGameStatsApi;",
@@ -66,6 +75,22 @@ test("a reserved board's success is not acknowledged for the game in play", asyn
   assert.deepEqual(changes, []);
   assert.equal((await context.request("/sessions", {}, { prefetch: false })).ok, true);
   assert.deepEqual(changes, ["issued"]);
+});
+
+test("a board reserved during a build mismatch ends the mismatch and nothing else", async () => {
+  const { context, changes } = load({ mismatchPending: true });
+  assert.equal((await context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(changes, ["build-accepted"]);
+
+  // A refusal that lands while the reservation is out is the newer answer.
+  const raced = load({ onRequest: (page) => page.setMismatch(true) });
+  assert.equal((await raced.context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(raced.changes, []);
+
+  // Only a board request speaks for the build.
+  const timing = load({ mismatchPending: true });
+  assert.equal((await timing.context.request("/sessions/game-1/timing", {})).ok, true);
+  assert.deepEqual(timing.changes, []);
 });
 
 test("retry exhaustion, other errors and non-issuance conflicts preserve the actual error", async () => {
