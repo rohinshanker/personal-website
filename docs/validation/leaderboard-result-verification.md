@@ -51,11 +51,20 @@ versions 1. Bump the relevant version when a deployed contract changes. Legacy
 issuance cutoff and cosmetic build hashes do not replace rules compatibility.
 
 Solitaire/Sudoku issuance selects from an offline prevalidated catalog rather
-than running a search during the request. The catalog contains 48 winnable
-Solitaire base deals with eight legal suit relabelings (384 variants), and 16
-unique Sudoku puzzles in each of six difficulties (96 puzzles). The full
+than running a search during the request. The catalog contains 256 winnable
+Solitaire base deals with eight legal suit relabelings (2,048 variants), and 256
+unique Sudoku puzzles in each of six difficulties (1,536 puzzles). The full
 `npm run game-stats:catalog:check` regenerates and checks both proofs and bytes;
 the required Worker release verification job runs it before deployment.
+
+To change the catalog's size, edit `SOLITAIRE_DECK_COUNT` or
+`SUDOKU_PUZZLES_PER_DIFFICULTY` in `scripts/build-issued-game-catalog.mjs`, run
+the script, and commit the regenerated file. Seeds are scanned in order, so a
+larger catalog keeps the earlier boards as its first entries. A session stores
+the board it was issued, so a game in progress when the Worker deploys keeps its
+board. The check takes about a minute at 256 and grows in step with the counts;
+run `npm --prefix workers/game-stats run deploy:check` afterwards and read the
+bundle size it prints against Cloudflare's Worker size limit.
 
 Sudoku inputs require exactly one digit from 1–9; clears use their own operation.
 The board stays exactly 81 cells at mutation, evaluation, and result derivation.

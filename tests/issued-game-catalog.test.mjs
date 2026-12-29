@@ -4,6 +4,8 @@ import test from "node:test";
 import { parse } from "yaml";
 
 import {
+  buildSolitaireDecks,
+  buildSudokuPuzzles,
   decodeDeal,
   encodeDeal,
   loadRuleEngines,
@@ -24,8 +26,8 @@ import * as catalog from "../workers/game-stats/src/issued-game-catalog.mjs";
  * proved them.
  *
  * Rebuilding the artifact from source is `node scripts/build-issued-game-catalog.mjs
- * --check`, which the quality gates run; it takes seconds, so it stays out of the
- * fast suite and this file verifies the shipped artifact on its own terms.
+ * --check`, which the quality gates run; it takes about a minute, so it stays out
+ * of the fast suite and this file verifies the shipped artifact on its own terms.
  */
 
 /** Engine state crosses a realm boundary, so it is rebuilt before comparison. */
@@ -197,6 +199,37 @@ test("issuance is a table lookup, and refuses anything it has no board for", () 
   assert.deepEqual(
     catalog.generateIssuedInitial("sudoku", { difficulty: "hard" }, 3),
     catalog.generateIssuedInitial("sudoku", { difficulty: "hard" }, 3),
+  );
+});
+
+test("a smaller build is the first entries of the shipped catalog", async () => {
+  // Seeds are scanned in order, so a larger catalog appends boards and never
+  // reshuffles the ones already issued.
+  assert.deepEqual(
+    await buildSolitaireDecks(engines, { count: 2 }),
+    [0, 1].map((seed) => encodeDeal(catalog.generateIssuedInitial("solitaire", {}, seed))),
+  );
+  const puzzles = await buildSudokuPuzzles(engines, { count: 2 });
+  for (const difficulty of engines.sudoku.DIFFICULTIES) {
+    assert.deepEqual(
+      puzzles[difficulty],
+      [0, 1].map((seed) => {
+        const { puzzle, solution } = catalog.generateIssuedInitial("sudoku", { difficulty }, seed);
+        return { puzzle, solution };
+      }),
+      difficulty,
+    );
+  }
+});
+
+test("a build that runs out of seeds fails instead of writing a short catalog", async () => {
+  await assert.rejects(
+    buildSolitaireDecks(engines, { count: 2, seedLimit: 1 }),
+    /Only [01] of 2 deal seeds proved winnable/,
+  );
+  await assert.rejects(
+    buildSudokuPuzzles(engines, { count: 2, seedLimit: 1 }),
+    /Only [01] of 2 easy puzzles were generated/,
   );
 });
 

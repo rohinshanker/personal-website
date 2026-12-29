@@ -26,14 +26,18 @@ const CATALOG_URL = new URL("workers/game-stats/src/issued-game-catalog.mjs", RO
 /** Bumped when the artifact's shape changes, not when its contents are rebuilt. */
 export const ISSUED_CATALOG_VERSION = 1;
 
-/** Deck and puzzle counts. Both exceed the contract's minimum on purpose. */
-export const SOLITAIRE_DECK_COUNT = 48;
+/**
+ * Deck and puzzle counts. Both sit far above the contract's minimum so a player
+ * rarely meets a board twice. `--check` rebuilds every board in the release
+ * gate, so its run time grows in step with these.
+ */
+export const SOLITAIRE_DECK_COUNT = 256;
 export const SOLITAIRE_SUIT_VARIANTS = 8;
-export const SUDOKU_PUZZLES_PER_DIFFICULTY = 16;
+export const SUDOKU_PUZZLES_PER_DIFFICULTY = 256;
 
 /** Caps so a pathological search fails loudly instead of running forever. */
-const SOLITAIRE_SEED_LIMIT = 400;
-const SUDOKU_SEED_LIMIT = 400;
+const SOLITAIRE_SEED_LIMIT = 1_024;
+const SUDOKU_SEED_LIMIT = 1_024;
 const SUDOKU_GENERATOR_ATTEMPTS = 3;
 
 const SUIT_CODES = Object.freeze({ spades: "s", clubs: "c", diamonds: "d", hearts: "h" });
@@ -221,11 +225,14 @@ export const proveWinnable = (engines, raw, solverMoves) => {
  * order is what makes the artifact reproducible: the same seeds come back every
  * time, so rebuilding proves nothing changed rather than reshuffling the file.
  */
-export const buildSolitaireDecks = async (engines, { count = SOLITAIRE_DECK_COUNT } = {}) => {
+export const buildSolitaireDecks = async (
+  engines,
+  { count = SOLITAIRE_DECK_COUNT, seedLimit = SOLITAIRE_SEED_LIMIT } = {},
+) => {
   const solve = await loadSolitaireSolver();
   const { rules, solitaire, into } = engines;
   const decks = [];
-  for (let seed = 0; seed < SOLITAIRE_SEED_LIMIT && decks.length < count; seed += 1) {
+  for (let seed = 0; seed < seedLimit && decks.length < count; seed += 1) {
     const raw = solitaire.generate(into({}), { seed, budget: rules.createBudget(1_000) });
     const solverMoves = solve(solverDeal(raw));
     if (!solverMoves) continue;
@@ -245,7 +252,7 @@ export const buildSolitaireDecks = async (engines, { count = SOLITAIRE_DECK_COUN
  */
 export const buildSudokuPuzzles = async (
   engines,
-  { count = SUDOKU_PUZZLES_PER_DIFFICULTY } = {},
+  { count = SUDOKU_PUZZLES_PER_DIFFICULTY, seedLimit = SUDOKU_SEED_LIMIT } = {},
 ) => {
   const { createGeneratedSudokuPuzzle, countSudokuSolutions } = await loadSudokuGenerator();
   const clueTargets = await loadSudokuClueTargets();
@@ -257,7 +264,7 @@ export const buildSudokuPuzzles = async (
     const target = clueTargets[difficulty];
     if (!Number.isInteger(target)) throw new Error(`No clue target for ${difficulty}`);
     const made = [];
-    for (let seed = 0; seed < SUDOKU_SEED_LIMIT && made.length < count; seed += 1) {
+    for (let seed = 0; seed < seedLimit && made.length < count; seed += 1) {
       const generated = createGeneratedSudokuPuzzle(
         target,
         SUDOKU_GENERATOR_ATTEMPTS,
