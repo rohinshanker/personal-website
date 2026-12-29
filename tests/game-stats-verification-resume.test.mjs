@@ -673,6 +673,7 @@ const loadHooks = ({ descriptor = { expiresAt: "2026-12-28T00:00:00.000Z" } } = 
       "const isGameStatsBackendConfigured = () => true;",
       "const normalizeGameStatsSessionConfig = (game, config) => config;",
       "const requestIssuedGameStatsApi = () => null;",
+      "const clearGameStatsLocalOnlyGameNotice = () => {};",
       "const createGameStatsEvent = (payload) => ({ id: 'event-hook-verification', ...payload });",
       "const recordGameStatsEvent = (event, key, options) => { calls.push(['record', event.id, Object.keys(options)]); return Promise.resolve(); };",
       "const rememberGameStatsVerification = (record) => calls.push(['remember', record]);",

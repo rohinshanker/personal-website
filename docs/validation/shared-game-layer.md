@@ -2,7 +2,7 @@
 
 - Purpose: Keep compatible game mechanics in small shared helpers while preserving each game's policies.
 - Scope: Home games, utility and window contracts, Game Stats hooks, the verified-session adapter, and Solitaire rendering.
-- Last verified: 2026-12-28
+- Last verified: 2026-12-29
 
 ## Ownership
 
@@ -108,6 +108,13 @@ the pending request or current board. The first legal input on a catalog
 deal reserves one more verified session. Reset consumes it once, including
 when its request is still pending. Explicitly dropping a session cancels the
 reservation. Failed background requests leave the current replay untouched.
+
+A reservation is one request: no retry and no wait for a release. Its success
+is silent, because it says nothing about the board on the table; it clears
+neither a build-mismatch nor a local-only notice. When Reset shows a reserved
+deal, the session reports it (`reportReservationUsed`) and the local-only
+notice of the game before goes. A build mismatch stays until a board's own
+request is issued. The Solitaire deals spec plays both orders in a page.
 
 Only the displayed board starts timing and enters the ten-layout history
 in `personalSiteSolitaireLayoutsV1`. History falls back to memory if storage

@@ -60,6 +60,14 @@ test("prefetch conflicts do not retry or change the active game's sync status", 
   assert.deepEqual(changes, []);
 });
 
+test("a reserved board's success is not acknowledged for the game in play", async () => {
+  const { context, changes } = load();
+  assert.equal((await context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(changes, []);
+  assert.equal((await context.request("/sessions", {}, { prefetch: false })).ok, true);
+  assert.deepEqual(changes, ["issued"]);
+});
+
 test("retry exhaustion, other errors and non-issuance conflicts preserve the actual error", async () => {
   for (const [path, status, count] of [
     ["/sessions", 409, 3],

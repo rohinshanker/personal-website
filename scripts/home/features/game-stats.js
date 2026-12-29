@@ -1094,6 +1094,16 @@
     });
   };
 
+  /** A verified game is on the board, so the last game's local-only notice goes. */
+  const clearGameStatsLocalOnlyGameNotice = () => {
+    const message = gameStatsLocalResultNotice?.message;
+    if (!Object.values(GAME_STATS_LOCAL_ONLY_GAME_MESSAGES).includes(message)) return;
+    gameStatsLocalResultNotice = null;
+    if (gameStatsSyncState === "ready" && gameStatsSyncMessage === message) {
+      setGameStatsSyncState("ready");
+    }
+  };
+
   /**
    * The Worker accepted this page's build and issued a board, so neither a
    * build mismatch nor a local-only notice applies any longer.
@@ -1103,12 +1113,7 @@
       gameStatsBuildMismatchPending = false;
       if (gameStatsSyncState === "build-mismatch") setGameStatsSyncState("ready");
     }
-    const message = gameStatsLocalResultNotice?.message;
-    if (!Object.values(GAME_STATS_LOCAL_ONLY_GAME_MESSAGES).includes(message)) return;
-    gameStatsLocalResultNotice = null;
-    if (gameStatsSyncState === "ready" && gameStatsSyncMessage === message) {
-      setGameStatsSyncState("ready");
-    }
+    clearGameStatsLocalOnlyGameNotice();
   };
 
   const normalizeGameStatsSessionConfig = (game, rawConfig) => {
@@ -4642,7 +4647,9 @@
   /**
    * The issued-game request adapter. `onReleaseWait(true|false)` brackets each
    * wait for a compatible build, so the session can leave it off its start
-   * deadline. A `prefetch` reserves a later board and never waits for a build.
+   * deadline. A `prefetch` reserves a later board: it never waits for a build,
+   * and its success is not acknowledged, since it says nothing about the game
+   * on the board.
    */
   const requestIssuedGameStatsApi = async (
     path,
@@ -4676,7 +4683,7 @@
               code: "unreadable-response",
             });
           }
-          if (path === "/sessions") acknowledgeGameStatsIssuance();
+          if (path === "/sessions" && !prefetch) acknowledgeGameStatsIssuance();
           return body;
         } catch (error) {
           const releaseRetries = gameStatsBuildMismatchPending
@@ -4752,6 +4759,7 @@
           request: requestIssuedGameStatsApi,
           readLayouts: () => readJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, []),
           writeLayouts: (ids) => writeJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, ids),
+          reportReservationUsed: clearGameStatsLocalOnlyGameNotice,
           reportFailure: (error, { stage = "" } = {}) => {
             const status = Number(error?.status) || 0;
             if (error?.code === "session-expired") setGameStatsSyncState("session-expired");

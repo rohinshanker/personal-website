@@ -244,6 +244,7 @@
     reportFailure,
     readLayouts,
     writeLayouts,
+    reportReservationUsed,
   }) => {
     if (
       !GAME_RULE_LIMITS[game] ||
@@ -445,6 +446,7 @@
               descriptor = null;
             }
           }
+          const reserved = Boolean(descriptor);
           descriptor ??= await fetchDescriptor(entry.controller, normalizedConfig, firstCell);
           if (!active(entry) && !entry.claimed) return null;
           if (expired({ descriptor }))
@@ -453,6 +455,8 @@
           if (entry.bufferedInputs.length > descriptor.limits.inputs) {
             throw new GameRuleError("replay-limit", "Game replay input limit exceeded");
           }
+          // A reserved deal starts verified without a request of its own to say so.
+          if (reserved) reportReservationUsed?.();
           return cloneState({ ...descriptor, sessionKey: entry.key });
         } catch (error) {
           if (active(entry) || entry.claimed) fail(entry, error, "issue");

@@ -4,8 +4,10 @@ import { expect, test } from "./deterministic.mjs";
 import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import {
   breakpointPair,
+  consumeDiagnostics,
   installGameStatsBackend,
   REVIEW_VIEWPORT,
+  settleRender,
 } from "./helpers/rendered-site.mjs";
 import { createIssuedGameResponder } from "./helpers/verified-game-session.mjs";
 
@@ -156,10 +158,12 @@ const installSeed = async (page, includeProfile = false) => {
   await page.addInitScript(markFelizJuevesShownToday);
 };
 
-const openSolitaire = async (page, viewport) => {
+/** `beforeLoad` runs after the API routes are installed, so its routes answer first. */
+const openSolitaire = async (page, viewport, { beforeLoad = async () => {} } = {}) => {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const api = await installGameStatsApi(page);
+  await beforeLoad();
   await page.goto("/home.html");
   const aboutClose = page.locator('#about-window [data-close="about"]');
   if (await aboutClose.isVisible()) await aboutClose.click();
@@ -253,6 +257,97 @@ for (const viewport of viewports) {
     expect(rulesGeometry.bottom).toBeLessThanOrEqual(rulesGeometry.viewportHeight + 1);
   });
 }
+
+test("a reserved deal leaves the table's local-only notice alone until Reset shows it", async ({
+  page,
+  diagnostics,
+}) => {
+  const conflict =
+    "The game server no longer agrees with this game's record, so this game is local-only. Its result will be saved on this device but not published.";
+  await installSeed(page);
+  // The first game's resume and the reserved deal are both held, so the test
+  // decides which answer the page hears first.
+  const held = {};
+  const arrived = {};
+  const waiting = Object.fromEntries(
+    ["resume", "reservation"].map((name) => [
+      name,
+      new Promise((resolve) => {
+        arrived[name] = resolve;
+      }),
+    ]),
+  );
+  const hold = (name, route) => {
+    held[name] = route;
+    arrived[name]();
+  };
+  let issues = 0;
+  const api = await openSolitaire(page, REVIEW_VIEWPORT.desktop, {
+    beforeLoad: async () => {
+      await page.route(`${API_BASE_URL}/sessions/*/timing`, (route) =>
+        route.request().method() === "POST" && !held.resume
+          ? hold("resume", route)
+          : route.fallback(),
+      );
+      await page.route(`${API_BASE_URL}/sessions`, (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        issues += 1;
+        return issues === 2 ? hold("reservation", route) : route.fallback();
+      });
+    },
+  });
+  await expectStandardInitialBoard(page);
+  const first = api.verified.boardFor("solitaire");
+  await waiting.resume;
+  await page.locator("#sol-stock").click();
+  await waiting.reservation;
+
+  // The game on the table loses its verified record while the reservation is out.
+  await held.resume.fulfill({
+    status: 409,
+    contentType: "application/json",
+    headers: { "Access-Control-Allow-Origin": "*" },
+    body: JSON.stringify({ ok: false, error: "Timing conflict", code: "timing-conflict" }),
+  });
+  await page.locator('[data-app-window="solitaire"] [data-game-stats-open="solitaire"]').click();
+  const statsWindow = page.locator("#game-stats-window-solitaire");
+  await expect(statsWindow).toBeVisible();
+  await expect(statsWindow).not.toHaveClass(/is-opening/);
+  const status = statsWindow.locator("[data-game-stats-sync-status]");
+  await expect(status).toHaveText(conflict);
+
+  // The reserved deal arrives. It is a later game, so the notice stays.
+  const reserved = page.waitForResponse(
+    (response) =>
+      response.url() === `${API_BASE_URL}/sessions` && response.request().method() === "POST",
+  );
+  await held.reservation.fallback();
+  await (await reserved).finished();
+  await settleRender(page);
+  await expect(status).toHaveText(conflict);
+  expect(api.sessionRequests).toHaveLength(2);
+  await page.screenshot({ path: test.info().outputPath("notice-kept.png") });
+
+  // Reset puts the reserved deal on the table without a request, and the
+  // notice about the game before goes with it.
+  await page.locator("#sol-undo").evaluate((button) => button.click());
+  const autoSolve = page.locator("#sol-auto-solve");
+  if (await autoSolve.isVisible()) await autoSolve.evaluate((button) => button.click());
+  await page.locator("#sol-reset").evaluate((button) => button.click());
+  await expectStandardInitialBoard(page);
+  const next = api.verified.boardFor("solitaire");
+  expect(next.id).not.toBe(first.id);
+  await expect.poll(() => api.verified.timing.map(({ id }) => id)).toEqual([next.id]);
+  await expect(status).toHaveText("Global stats are up to date.");
+  expect(api.sessionRequests).toHaveLength(2);
+  await page.screenshot({ path: test.info().outputPath("reserved-deal-shown.png") });
+  consumeDiagnostics(diagnostics, {
+    consoleErrors: [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)",
+    ],
+    errorResponses: [`409 ${API_BASE_URL}/sessions/${first.id}/timing`],
+  });
+});
 
 test("a generated Solitaire deal wins through the public controls", async ({ page }) => {
   test.setTimeout(60_000);

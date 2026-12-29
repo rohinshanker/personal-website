@@ -191,6 +191,7 @@ const loadFailureHarness = () => {
       ),
       "globalThis.report = (failure, options) => reportGameStatsSessionFailure(failure, options);",
       "globalThis.issued = () => acknowledgeGameStatsIssuance();",
+      "globalThis.reservationUsed = () => clearGameStatsLocalOnlyGameNotice();",
       "globalThis.set = (state, options) => setGameStatsSyncState(state, options);",
       "globalThis.read = () => ({ state: gameStatsSyncState, message: gameStatsSyncMessage, pending: gameStatsBuildMismatchPending });",
     ].join("\n"),
@@ -300,4 +301,45 @@ test("a build mismatch no longer stops publishing or refreshing", async () => {
   );
   assert.equal(await context.sync(), true);
   assert.equal(context.passes(), 1);
+});
+
+test("a reserved board put on the table clears the last game's notice, not a build mismatch", async () => {
+  const mismatch =
+    "This page and the game server are on different versions, so new games are local-only. This clears when the update finishes; reloading the page can also fix it.";
+
+  // The game before went local-only; the reserved board that replaces it is verified.
+  const context = loadFailureHarness();
+  context.report({ status: 409, reason: "request-failed" });
+  context.reservationUsed();
+  assert.deepEqual(plain(context.read()), {
+    state: "ready",
+    message: "Global stats are up to date.",
+    pending: false,
+  });
+
+  // A reserved board was issued earlier, so it does not show that the Worker
+  // accepts this page's build now.
+  const stale = loadFailureHarness();
+  stale.report({ status: 409, reason: "build-mismatch" });
+  stale.reservationUsed();
+  assert.deepEqual(plain(stale.read()), {
+    state: "build-mismatch",
+    message: mismatch,
+    pending: true,
+  });
+
+  // Both at once: the game's notice goes and the mismatch shows again.
+  stale.report({ status: 409, reason: "request-failed" });
+  assert.equal(stale.read().state, "ready");
+  stale.reservationUsed();
+  assert.deepEqual(plain(stale.read()), {
+    state: "build-mismatch",
+    message: mismatch,
+    pending: true,
+  });
+
+  // Any other notice is not this function's to clear.
+  context.set("ready", { message: "Saved locally", localResult: true });
+  context.reservationUsed();
+  assert.equal(context.read().message, "Saved locally");
 });
