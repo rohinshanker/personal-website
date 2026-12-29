@@ -240,9 +240,9 @@ test("CI traces a failed browser test in full without changing the verdict", asy
   assert.equal(
     step.run,
     [
-      // Playwright reruns every test when the record lists none, or when the
-      // list is not an array.
-      "if ! jq --exit-status '.failedTests | arrays | length > 0' test-results/.last-run.json > /dev/null; then",
+      // Playwright reruns every test when the record lists none, when the
+      // list is not an array, and when the file is not one JSON document.
+      `if ! jq --exit-status --slurp 'length == 1 and (.[0].failedTests | type == "array" and length > 0)' test-results/.last-run.json > /dev/null; then`,
       '  echo "The first run recorded no failed test, so there is nothing to trace."',
       "  exit 0",
       "fi",
