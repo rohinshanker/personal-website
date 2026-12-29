@@ -338,11 +338,12 @@ test("Admin observation and the media patch wait for the window to open", async 
 
   const beforeOpen = await readPageObservation(page);
   expect(beforeOpen.mediaPlayPatched).toBe(false);
+  expect(beforeOpen.bodySubtreeObservers).toBe(0);
 
   await openAdmin(page);
   const afterOpen = await readPageObservation(page);
   expect(afterOpen.mediaPlayPatched).toBe(true);
-  expect(afterOpen.bodySubtreeObservers).toBe(beforeOpen.bodySubtreeObservers);
+  expect(afterOpen.bodySubtreeObservers).toBe(1);
 
   await closeAdmin(page);
   await openAdmin(page);

@@ -108,6 +108,6 @@ test("Credits drag geometry is cached without rounding the portfolio divider wid
   assert.doesNotMatch(portfolioDivider, /const startWidth = selectorPanel\.offsetWidth;/);
   assert.match(
     draggableWindows,
-    /const dragTitleBarGeometry = readWindowTitleBarClampGeometry\(win, rect\);[\s\S]*?setWindowTitleBarClampedPosition\(win, nextLeft, nextTop, dragTitleBarGeometry\);/,
+    /let geometry = readWindowDragGeometry\(win, placement, rect\);[\s\S]*?left = clampNumber\(left \+ dx, geometry\.minLeft, geometry\.maxLeft\);/,
   );
 });

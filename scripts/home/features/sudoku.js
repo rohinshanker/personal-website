@@ -4,6 +4,7 @@
     afterFrames,
     clampNumber,
     createProgressLoader,
+    createViewportTooltipPositioner,
     debounceTimer,
     flashBanner,
     formatElapsedTime,
@@ -288,6 +289,7 @@
   let sudokuBubbleTimerId = null;
 
   let sudokuNoteTooltip = null;
+  let positionSudokuNoteTooltip = null;
 
   const sudokuReducedMotionMedia = reducedMotionQuery;
 
@@ -1163,8 +1165,8 @@
     fish.style.setProperty("--fish-saturate", saturate.toFixed(2));
     fish.style.setProperty("--fish-duration", `${Math.round(duration)}ms`);
     fish.style.setProperty("--fish-delay", `${Math.round(delay)}ms`);
-    fish.style.setProperty("--fish-start-left", direction === 1 ? "-22%" : "122%");
-    fish.style.setProperty("--fish-end-left", direction === 1 ? "122%" : "-22%");
+    fish.style.setProperty("--fish-start-x", direction === 1 ? "-22cqw" : "122cqw");
+    fish.style.setProperty("--fish-end-x", direction === 1 ? "122cqw" : "-22cqw");
     fish.style.setProperty("--fish-dir", String(direction));
     fish.style.setProperty("--fish-bob", `${sudokuRandomBetween(2, 8).toFixed(1)}px`);
 
@@ -2151,19 +2153,8 @@
     sudokuNoteTooltip.setAttribute("role", "tooltip");
     sudokuNoteTooltip.textContent = SUDOKU_NOTE_SHORTCUT_HINT;
     document.body.append(sudokuNoteTooltip);
+    positionSudokuNoteTooltip = createViewportTooltipPositioner(sudokuNoteTooltip);
     return sudokuNoteTooltip;
-  };
-
-  const positionSudokuKeyTooltip = (tooltip, pointer) => {
-    const offset = 12;
-    const minEdge = 4;
-    tooltip.style.left = `${pointer.clientX + offset}px`;
-    tooltip.style.top = `${pointer.clientY + offset}px`;
-    const bounds = tooltip.getBoundingClientRect();
-    const left = Math.min(pointer.clientX + offset, window.innerWidth - bounds.width - minEdge);
-    const top = Math.min(pointer.clientY + offset, window.innerHeight - bounds.height - minEdge);
-    tooltip.style.left = `${Math.max(minEdge, left)}px`;
-    tooltip.style.top = `${Math.max(minEdge, top)}px`;
   };
 
   const hideSudokuNoteTooltip = () => {
@@ -2174,7 +2165,7 @@
     if (event.pointerType === "touch") return;
     const tooltip = ensureSudokuNoteTooltip();
     tooltip.classList.add("is-visible");
-    positionSudokuKeyTooltip(tooltip, event);
+    positionSudokuNoteTooltip(event);
   };
 
   const isSudokuKeyboardActive = () => {

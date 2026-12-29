@@ -323,6 +323,12 @@
       van.style.left = `${x}px`;
       for (const element of targets) {
         if (struck.has(element)) continue;
+        // Mark it missed for this pass: the visitor owns its trajectory, and
+        // measuring a live drag would force layout on every animation frame.
+        if (element.closest(".is-window-dragging, .is-manual-resizing")) {
+          struck.add(element);
+          continue;
+        }
         const rectangle = element.getBoundingClientRect();
         const reached =
           plan.direction === 1 ? x + plan.vanWidth >= rectangle.left : x <= rectangle.right;

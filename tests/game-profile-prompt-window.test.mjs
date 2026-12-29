@@ -78,28 +78,17 @@ test("Centered leaderboard profile drag retains its rendered position before cle
     'titleBar.addEventListener("pointerdown", (event) => {',
     draggableWindowsStart,
   );
-  const dragListenerEnd = main.indexOf(
-    'titleBar.addEventListener("pointermove", moveHandler);',
-    dragListenerStart,
-  );
   assert.notEqual(draggableWindowsStart, -1, "Missing shared draggable-window initializer");
   assert.notEqual(dragListenerStart, -1, "Missing shared title-bar pointer handler");
-  assert.notEqual(dragListenerEnd, -1, "Missing title-bar drag handler boundary");
-
-  const dragHandler = main.slice(dragListenerStart, dragListenerEnd);
+  const dragHandler = main.slice(dragListenerStart);
   assert.match(
     dragHandler,
-    /const rect = win\.getBoundingClientRect\(\);[\s\S]*?if \(win\.classList\.contains\("app-window--center"\)\) \{[\s\S]*?win\.style\.left = `\$\{rect\.left\}px`;[\s\S]*?win\.style\.top = `\$\{rect\.top\}px`;[\s\S]*?\}[\s\S]*?win\.classList\.remove\("app-window--center"\);[\s\S]*?win\.style\.translate = "0 0";/,
-    "The profile dialog's rendered geometry must be pinned before its centering translate is removed.",
+    /const rect = win\.getBoundingClientRect\(\);[\s\S]*?const baseLeft = left - geometry\.insetX;[\s\S]*?win\.style\.left = `\$\{baseLeft\}px`;[\s\S]*?win\.style\.top = `\$\{baseTop\}px`;[\s\S]*?win\.classList\.remove\("app-window--center"\);[\s\S]*?win\.style\.translate = "0 0";/,
+    "Pin the rendered geometry before clearing percentage centering.",
   );
+  assert.match(dragHandler, /startWindowGesture\(win, titleBar, event,/);
   assert.match(
     dragHandler,
-    /const offsetX = event\.clientX - rect\.left;[\s\S]*?const offsetY = event\.clientY - rect\.top;[\s\S]*?titleBar\.setPointerCapture\(event\.pointerId\);/,
-    "Pointer offsets must use the stable rendered geometry retained for the drag.",
-  );
-  assert.match(
-    dragHandler,
-    /const dragTitleBarGeometry = readWindowTitleBarClampGeometry\(win, rect\);[\s\S]*?titleBar\.setPointerCapture\(event\.pointerId\);[\s\S]*?const nextLeft = moveEvent\.clientX - offsetX;[\s\S]*?const nextTop = moveEvent\.clientY - offsetY;[\s\S]*?setWindowTitleBarClampedPosition\(win, nextLeft, nextTop, dragTitleBarGeometry\);/,
-    "The shared pointer-capture, pointer-offset, and clamping behavior must remain intact.",
+    /left = clampNumber\(left \+ dx, geometry\.minLeft, geometry\.maxLeft\);/,
   );
 });

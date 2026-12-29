@@ -16,15 +16,23 @@
       kit.crew = window.homeEventCarryingCrew.createCrew(kit);
       const scene = kit.layer("earthquake-scene");
       const pool = [...kit.displace.candidates().icons];
-      const draw = () =>
-        kit.displace.take(pool.splice(Math.floor(kit.random() * pool.length), 1)[0]);
+      const draw = () => {
+        while (pool.length) {
+          const element = pool.splice(Math.floor(kit.random() * pool.length), 1)[0];
+          if (kit.displace.canTake(element).ok) return kit.displace.take(element);
+        }
+        return null;
+      };
       const picks = [];
-      while (picks.length < 3 && pool.length) picks.push(draw());
+      while (picks.length < 3 && pool.length) {
+        const handle = draw();
+        if (handle) picks.push(handle);
+      }
       /** The icons that fell, in landing order. */
       const fallen = [];
       // An icon with nowhere clear below it to land stays in its slot; another takes its turn.
       const drop = async (first) => {
-        for (let handle = first; ; handle = draw()) {
+        for (let handle = first; handle; handle = draw()) {
           const landed = await handle.fall({
             rotate: kit.between(-18, 18),
             onImpact: (x, y, bounce) => {

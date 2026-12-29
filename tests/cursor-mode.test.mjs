@@ -241,12 +241,12 @@ test("one loading observer combines sources and honors reduced motion", () => {
   const unsubscribe = environment.runtime.subscribeBodyMutations((records) => {
     receivedMutationBatches.push(records);
   });
-  assert.equal(environment.mutationObservers.length, 1);
-  assert.equal(environment.mutationObservers[0].observations.at(-1).target, environment.body);
-  environment.mutationObservers[0].callback([{ type: "childList" }]);
+  assert.equal(environment.mutationObservers.length, 2);
+  assert.equal(environment.mutationObservers[1].observations.at(-1).target, environment.body);
+  environment.mutationObservers[1].callback([{ type: "childList" }]);
   assert.deepEqual(receivedMutationBatches, [[{ type: "childList" }]]);
   unsubscribe();
-  environment.mutationObservers[0].callback([{ type: "attributes" }]);
+  environment.mutationObservers[1].callback([{ type: "childList" }]);
   assert.equal(receivedMutationBatches.length, 1);
 
   environment.motionQuery.matches = false;
@@ -299,4 +299,76 @@ test("a scoped wait shares animation frames and releases the global cursor indep
   boardBusy = false;
   env.mutationObservers[0].callback([{ target: board }]);
   assert.equal(env.intervals.size, 0);
+});
+
+test("loading observations ignore gesture classes and retain Admin content notifications", () => {
+  const env = createRuntime({ reducedMotion: true });
+  let checks = 0;
+  let notifications = 0;
+  const target = { classList: new FakeClassList() };
+  env.runtime.observeLoading({
+    isLoading: () => {
+      checks += 1;
+      return target.classList.contains("busy");
+    },
+    observations: [
+      { target, classNames: ["busy"], options: { attributes: true, attributeFilter: ["class"] } },
+    ],
+  });
+  env.runtime.subscribeBodyMutations(() => {
+    notifications += 1;
+  });
+  env.flushAnimationFrames();
+  const observer = env.mutationObservers[0];
+  const bodyObservation = env.mutationObservers[1].observations[0];
+  assert.equal(bodyObservation.options.attributes, undefined);
+  assert.equal(bodyObservation.options.subtree, true);
+  assert.equal(bodyObservation.options.childList, true);
+  observer.callback([{ target, attributeName: "class", oldValue: "", type: "attributes" }]);
+  env.mutationObservers[1].callback([{ target: env.body, type: "childList" }]);
+  env.flushAnimationFrames();
+  assert.equal(checks, 1);
+  assert.equal(notifications, 1);
+  target.classList.add("busy");
+  observer.callback([
+    { target, attributeName: "class", oldValue: "is-window-dragging", type: "attributes" },
+  ]);
+  env.flushAnimationFrames();
+  assert.equal(checks, 2);
+  assert.equal(env.body.classList.contains("is-custom-cursor-loading"), true);
+  target.classList.remove("busy");
+  observer.callback([{ target, attributeName: "class", oldValue: "busy", type: "attributes" }]);
+  env.flushAnimationFrames();
+  assert.equal(env.body.classList.contains("is-custom-cursor-loading"), false);
+});
+
+test("Admin content subscription preserves body loading attributes in either registration order", () => {
+  for (const contentFirst of [false, true]) {
+    const env = createRuntime();
+    const subscribe = () => env.runtime.subscribeBodyMutations(() => {});
+    if (contentFirst) subscribe();
+    env.runtime.observeLoading({
+      isLoading: () => false,
+      observations: [
+        {
+          target: env.body,
+          classNames: ["busy"],
+          options: { attributes: true, attributeFilter: ["class"] },
+        },
+      ],
+    });
+    if (!contentFirst) subscribe();
+    const loadingObserver = env.mutationObservers.find((observer) =>
+      observer.observations.some(({ options }) => options.attributes),
+    );
+    const contentObserver = env.mutationObservers.find((observer) => observer !== loadingObserver);
+    const options = loadingObserver.observations.at(-1).options;
+    assert.equal(options.attributes, true);
+    assert.equal(options.attributeOldValue, true);
+    assert.equal(options.subtree, undefined);
+    assert.deepEqual([...options.attributeFilter], ["class"]);
+    assert.equal(contentObserver.observations[0].options.childList, true);
+    assert.equal(contentObserver.observations[0].options.subtree, true);
+    assert.equal(contentObserver.observations[0].options.attributes, undefined);
+  }
 });

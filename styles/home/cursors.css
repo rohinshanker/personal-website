@@ -347,12 +347,8 @@ select:not(:disabled):active,
   cursor: var(--cursor-resize-ew) !important;
 }
 
-.portfolio-window.is-resize-hover,
-.portfolio-window.is-resize-hover *,
-.portfolio-window.is-manual-resizing,
-.portfolio-window.is-manual-resizing *,
-body.is-resizing-window,
-body.is-resizing-window * {
+.portfolio-resize-handle,
+.portfolio-window.is-manual-resizing {
   cursor: var(--cursor-resize-nwse) !important;
 }
 
@@ -390,6 +386,12 @@ option:disabled *,
 .is-disabled *,
 .is-unavailable * {
   cursor: var(--cursor-unavailable) !important;
+}
+
+/* These elements own pointer capture during Home window gestures. */
+.window.is-window-dragging > .title-bar,
+.window.is-window-dragging > .title-bar * {
+  cursor: var(--cursor-pressed) !important;
 }
 
 body.is-holding-pointer-item,

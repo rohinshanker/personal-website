@@ -312,6 +312,12 @@
 }
 
 .sol-tableau-tooltip {
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - 8px);
+  overflow-wrap: anywhere;
+  width: max-content;
   background: #000;
   border: 1px solid #fff;
   box-shadow: 1px 1px 0 #000;
@@ -320,7 +326,7 @@
   padding: 2px 5px;
   pointer-events: none;
   position: fixed;
-  white-space: nowrap;
+  white-space: normal;
   z-index: 10000;
 }
 

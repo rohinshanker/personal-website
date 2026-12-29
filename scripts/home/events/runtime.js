@@ -143,9 +143,8 @@
     };
   };
 
-  const getRandomEventWindowBounds = (win) => {
-    const rect = win.getBoundingClientRect();
-    const { scale } = getRandomEventVisualInsets(win);
+  const getRandomEventWindowBounds = (win, rect = win.getBoundingClientRect()) => {
+    const { scale, insetX, insetY } = getRandomEventVisualInsets(win);
     const width = randomEventVisualScales.has(win)
       ? win.offsetWidth * scale
       : Math.max(win.offsetWidth, rect.width);
@@ -156,6 +155,8 @@
     return {
       width,
       height,
+      insetX,
+      insetY,
       padding,
       maxLeft: Math.max(padding, window.innerWidth - width - padding),
       maxTop: Math.max(padding, window.innerHeight - height - RANDOM_EVENT_TASKBAR_CLEARANCE),
@@ -263,10 +264,9 @@
 
   const setRandomEventWindowPosition = (win, left, top, { onPosition } = {}) => {
     if (!win) return;
-    const { padding, maxLeft, maxTop } = getRandomEventWindowBounds(win);
+    const { padding, maxLeft, maxTop, insetX, insetY } = getRandomEventWindowBounds(win);
     const nextLeft = Math.round(clampNumber(left, padding, maxLeft));
     const nextTop = Math.round(clampNumber(top, padding, maxTop));
-    const { insetX, insetY } = getRandomEventVisualInsets(win);
     win.style.translate = "0 0";
     win.style.left = `${nextLeft - insetX}px`;
     win.style.top = `${nextTop - insetY}px`;
@@ -280,7 +280,8 @@
   };
 
   const clampRandomEventWindowToViewport = (win, options) => {
-    if (!win || win.classList.contains("is-hidden")) return;
+    if (!win || win.classList.contains("is-hidden") || win.classList.contains("is-window-dragging"))
+      return;
     const rect = win.getBoundingClientRect();
     const styleLeft = Number.parseFloat(win.style.left);
     const styleTop = Number.parseFloat(win.style.top);
@@ -1471,6 +1472,17 @@
     position: positionRandomEventWindowInViewport,
     clamp: clampRandomEventWindowToViewport,
     insets: getRandomEventVisualInsets,
+    dragGeometry: (win, rect) => {
+      const { padding, maxLeft, maxTop, insetX, insetY } = getRandomEventWindowBounds(win, rect);
+      return {
+        minLeft: padding,
+        maxLeft,
+        minTop: padding,
+        maxTop,
+        insetX,
+        insetY,
+      };
+    },
   });
 
   registerActiveWindowObserver({
