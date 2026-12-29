@@ -377,6 +377,8 @@
 
   let nekoAnimationFrameId = null;
 
+  let nekoAnimationTimerId = null;
+
   let nekoLastFrameTimestamp = 0;
 
   let nekoFrameCount = 0;
@@ -1407,8 +1409,9 @@
   };
 
   const cancelNekoAnimationFrame = () => {
-    if (!nekoAnimationFrameId) return;
-    window.cancelAnimationFrame(nekoAnimationFrameId);
+    if (nekoAnimationTimerId !== null) window.clearTimeout(nekoAnimationTimerId);
+    if (nekoAnimationFrameId !== null) window.cancelAnimationFrame(nekoAnimationFrameId);
+    nekoAnimationTimerId = null;
     nekoAnimationFrameId = null;
   };
 
@@ -1637,8 +1640,8 @@
   };
 
   const animateNeko = (timestamp) => {
+    nekoAnimationFrameId = null;
     if (!["chasing", "returning"].includes(nekoState)) {
-      nekoAnimationFrameId = null;
       return;
     }
 
@@ -1660,11 +1663,19 @@
       return;
     }
 
-    nekoAnimationFrameId = window.requestAnimationFrame(animateNeko);
+    // Wait out the gait interval before requesting a paint. A delayed/background
+    // callback still advances only one step, just like the original frame gate.
+    nekoAnimationTimerId = window.setTimeout(
+      () => {
+        nekoAnimationTimerId = null;
+        nekoAnimationFrameId = window.requestAnimationFrame(animateNeko);
+      },
+      Math.max(0, NEKO_FRAME_INTERVAL_MS - (performance.now() - nekoLastFrameTimestamp)),
+    );
   };
 
   const ensureNekoAnimationFrame = () => {
-    if (nekoAnimationFrameId) return;
+    if (nekoAnimationFrameId !== null || nekoAnimationTimerId !== null) return;
     nekoLastFrameTimestamp = 0;
     nekoAnimationFrameId = window.requestAnimationFrame(animateNeko);
   };

@@ -5,6 +5,8 @@
     RULES_VERSION,
     REPLAY_VERSION,
     GENERATOR_VERSION,
+    SOLITAIRE_HISTORY_LIMIT,
+    SOLITAIRE_LAYOUT_COUNT,
     GAME_RULE_LIMITS,
     GameRuleError,
     assertInteger,
@@ -234,7 +236,15 @@
    * One controller's issued game. Explicit request injection keeps authentication,
    * HTTP errors and local recording with Game Stats; this owner keeps the replay.
    */
-  const createGameSession = ({ game, getState, request, buildVersion, reportFailure }) => {
+  const createGameSession = ({
+    game,
+    getState,
+    request,
+    buildVersion,
+    reportFailure,
+    readLayouts,
+    writeLayouts,
+  }) => {
     if (
       !GAME_RULE_LIMITS[game] ||
       typeof getState !== "function" ||
@@ -244,6 +254,27 @@
     }
     let current = null;
     let sequence = 0;
+    let nextDeal = null;
+    let history = [];
+    let memoryOnly = false;
+
+    const validLayout = (id) => Number.isInteger(id) && id >= 0 && id < SOLITAIRE_LAYOUT_COUNT;
+    const recentLayouts = () => {
+      const saved = memoryOnly ? null : readLayouts?.();
+      if (Array.isArray(saved)) {
+        history = [...new Set(saved.slice(-SOLITAIRE_HISTORY_LIMIT).filter(validLayout))];
+      }
+      return history;
+    };
+    const rememberLayout = (entry) => {
+      const id = entry.descriptor?.solitaireLayout;
+      if (game !== "solitaire" || entry.remembered || !validLayout(id)) return;
+      entry.remembered = true;
+      history = [...recentLayouts().filter((other) => other !== id), id].slice(
+        -SOLITAIRE_HISTORY_LIMIT,
+      );
+      if (!writeLayouts?.(history)) memoryOnly = true;
+    };
 
     const active = (entry) => current === entry && getState()?.statsSession === entry.key;
     const proof = (entry) => ({ id: entry.descriptor.id, token: entry.descriptor.token });
@@ -255,6 +286,8 @@
       if (active(entry)) reportFailure?.(error, { stage });
     };
     const detach = () => {
+      nextDeal?.controller.abort();
+      nextDeal = null;
       if (current) current.controller.abort();
       current = null;
       const state = getState();
@@ -309,10 +342,11 @@
      * its deal, so the start is bounded by ISSUE_BUDGET_MS of connecting and
      * retrying; time the Worker spends asking the page to wait for a release
      * (the adapter's `onReleaseWait`) is not charged. Snake keeps only the
-     * retry bound, as before.
+     * retry bound, as before. A `prefetch` reserves the next deal behind the
+     * game in play, so it is one quiet attempt: no retry, no release wait.
      */
-    const requestInitial = async (entry, payload) => {
-      const signal = entry.controller.signal;
+    const requestInitial = async (controller, payload, prefetch = false) => {
+      const signal = controller.signal;
       const bounded = game !== "snake";
       let charged = 0;
       let since = monotonicNow();
@@ -322,7 +356,7 @@
       const spentMs = () => charged + (waiting ? 0 : monotonicNow() - since);
       const deadline = new Promise((_, reject) => {
         expire = () => {
-          entry.controller.abort();
+          controller.abort();
           reject(new GameRuleError("request-timeout", "The board request timed out"));
         };
       });
@@ -342,38 +376,76 @@
       };
       arm();
       try {
-        const response = sendWithRetries(
-          () => request("/sessions", payload, { signal, onReleaseWait }),
-          { signal, budgetMs: ISSUE_BUDGET_MS, spentMs },
-        );
+        const send = () => request("/sessions", payload, { signal, onReleaseWait, prefetch });
+        const response = prefetch
+          ? send()
+          : sendWithRetries(send, { signal, budgetMs: ISSUE_BUDGET_MS, spentMs });
         return await (bounded ? Promise.race([response, deadline]) : response);
       } finally {
         clearTimeout(timer);
       }
     };
 
+    const fetchDescriptor = async (controller, config, firstCell, prefetch = false) => {
+      const recent = game === "solitaire" ? recentLayouts() : [];
+      const payload = {
+        game,
+        config,
+        buildVersion,
+        resultProtocol: RESULT_PROTOCOL,
+        rulesVersion: RULES_VERSION,
+        replayVersion: REPLAY_VERSION,
+        generatorVersion: GENERATOR_VERSION,
+        ...(firstCell === undefined ? {} : { firstCell }),
+        ...(recent.length ? { recentSolitaireLayouts: recent } : {}),
+      };
+      const response = await requestInitial(controller, payload, prefetch);
+      const descriptor = normalizeIssuedGame(response, game, config);
+      if ((await replayHash(descriptor.initial)) !== descriptor.initialCommitment) {
+        throw new GameRuleError("invalid-response", "Issued game commitment does not match");
+      }
+      if (descriptor.timing.phase !== "ready" || descriptor.timing.revision !== 0) {
+        throw new GameRuleError("invalid-response", "Issued game has already started");
+      }
+      return descriptor;
+    };
+
+    // A reservation has no session key, replay or running clock. Only a displayed
+    // deal with a catalog ID can request one, once, after its first legal input.
+    const prepareNextDeal = (entry) => {
+      if (game !== "solitaire" || !entry.remembered || entry.prefetched) return;
+      entry.prefetched = true;
+      const controller = new AbortController();
+      const pending = fetchDescriptor(controller, entry.descriptor.config, undefined, true);
+      nextDeal = { controller, pending };
+      pending.catch(() => {
+        if (nextDeal?.pending === pending) nextDeal = null;
+      });
+    };
+
     const issueGame = async (config, { firstCell } = {}) => {
+      const prepared = nextDeal;
+      nextDeal = null;
       detach();
       const entry = makeEntry();
       const normalizedConfig = cloneState(config);
       entry.pending = (async () => {
         try {
-          const payload = {
-            game,
-            config: normalizedConfig,
-            buildVersion,
-            resultProtocol: RESULT_PROTOCOL,
-            rulesVersion: RULES_VERSION,
-            replayVersion: REPLAY_VERSION,
-            generatorVersion: GENERATOR_VERSION,
-            ...(firstCell === undefined ? {} : { firstCell }),
-          };
-          const response = await requestInitial(entry, payload);
-          if (!active(entry) && !entry.claimed) return null;
-          const descriptor = normalizeIssuedGame(response, game, normalizedConfig);
-          if ((await replayHash(descriptor.initial)) !== descriptor.initialCommitment) {
-            throw new GameRuleError("invalid-response", "Issued game commitment does not match");
+          let descriptor;
+          if (prepared) {
+            entry.controller = prepared.controller;
+            descriptor = await prepared.pending;
+            if (!active(entry)) return null;
+            // Another tab may have played this layout since we reserved it.
+            if (
+              Date.parse(descriptor.expiresAt) <= Date.now() + 60_000 ||
+              recentLayouts().includes(descriptor.solitaireLayout) ||
+              canonicalJson(descriptor.config) !== canonicalJson(normalizedConfig)
+            ) {
+              descriptor = null;
+            }
           }
+          descriptor ??= await fetchDescriptor(entry.controller, normalizedConfig, firstCell);
           if (!active(entry) && !entry.claimed) return null;
           if (expired({ descriptor }))
             throw new GameRuleError("session-expired", "Game session expired");
@@ -415,9 +487,12 @@
           return false;
         }
         entry.bufferedInputs.push(input);
+        prepareNextDeal(entry);
         return true;
       }
-      return append(entry, input);
+      if (!append(entry, input)) return false;
+      prepareNextDeal(entry);
+      return true;
     };
 
     /**
@@ -498,6 +573,7 @@
     const changeTiming = (operation) => {
       const entry = current;
       if (!entry || !active(entry) || !entry.eligible) return Promise.resolve(null);
+      if (operation === "resume") rememberLayout(entry);
       // Marked now, not when the request leaves: an input recorded while this
       // pause waits in the queue or is in flight must not join its prefix.
       if (operation === "pause") {

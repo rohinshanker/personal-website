@@ -60,10 +60,8 @@ test("the required release gate verifies full catalog proofs and regeneration", 
 test("the catalog holds more prevalidated boards than the contract requires", () => {
   assert.ok(catalog.ISSUED_CATALOG_VERSION >= 1);
   assert.equal(catalog.ISSUED_SOLITAIRE_SUIT_VARIANTS, SOLITAIRE_SUIT_VARIANTS);
-  assert.ok(
-    catalog.issuedGameVariety("solitaire") >= 32,
-    "At least thirty-two Solitaire deals must be issuable.",
-  );
+  assert.equal(SOLITAIRE_DECK_COUNT, 1_024);
+  assert.equal(catalog.issuedGameVariety("solitaire"), 8_192);
   assert.equal(
     catalog.issuedGameVariety("solitaire"),
     SOLITAIRE_DECK_COUNT * SOLITAIRE_SUIT_VARIANTS,
@@ -83,6 +81,7 @@ test("the catalog holds more prevalidated boards than the contract requires", ()
 
 test("every issued Solitaire board is a complete deck the rule engine accepts", () => {
   const seen = new Set();
+  const openings = new Set();
   for (let seed = 0; seed < catalog.issuedGameVariety("solitaire"); seed += 1) {
     const issued = catalog.generateIssuedInitial("solitaire", {}, seed);
     const state = engines.solitaire.initial(engines.into(issued));
@@ -101,8 +100,10 @@ test("every issued Solitaire board is a complete deck the rule engine accepts", 
       `seed ${seed}`,
     );
     seen.add(engines.rules.canonicalJson(engines.into(issued)));
+    openings.add(issued.tableau.map(({ up }) => up[0].split("-")[1]).join(","));
   }
   assert.equal(seen.size, catalog.issuedGameVariety("solitaire"), "No deal repeats.");
+  assert.equal(openings.size, 1_024, "Each layout has a distinct row of face-up ranks.");
 });
 
 test("the catalog's suit relabelling is the rule engine's own", () => {

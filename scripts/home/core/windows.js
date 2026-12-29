@@ -506,24 +506,26 @@
     };
   };
 
+  // Use the same reachable title-bar limits for dragging and viewport changes.
+  const titleBarBounds = ({ width, height, offsetX, offsetY }, clearance) => {
+    const travel = window.innerWidth - width;
+    return {
+      minLeft: Math.min(0, travel) - offsetX,
+      maxLeft: Math.max(0, travel) - offsetX,
+      minTop: -offsetY,
+      maxTop: Math.max(0, window.innerHeight - clearance - height) - offsetY,
+    };
+  };
+
   const clampWindowTitleBarPosition = (
     win,
     left,
     top,
     geometry = readWindowTitleBarClampGeometry(win),
+    clearance = getTaskbarViewportClearance(),
   ) => {
     if (!geometry) return { left, top };
-    const { height, offsetX: titleOffsetX, offsetY: titleOffsetY, width } = geometry;
-    const viewportPadding = 0;
-    const viewportRight = window.innerWidth - viewportPadding;
-    const viewportBottom = window.innerHeight - getTaskbarViewportClearance() - viewportPadding;
-    const maxLeft =
-      width > viewportRight ? viewportPadding - titleOffsetX : viewportRight - width - titleOffsetX;
-    const minLeft =
-      width > viewportRight ? viewportRight - width - titleOffsetX : viewportPadding - titleOffsetX;
-    const maxTop = Math.max(viewportPadding - titleOffsetY, viewportBottom - height - titleOffsetY);
-    const minTop = viewportPadding - titleOffsetY;
-
+    const { minLeft, maxLeft, minTop, maxTop } = titleBarBounds(geometry, clearance);
     return {
       left: Math.round(clampNumber(left, minLeft, maxLeft)),
       top: Math.round(clampNumber(top, minTop, maxTop)),
@@ -541,16 +543,11 @@
   const clampWindowFullyIntoViewport = (win, { padding = 12 } = {}) => {
     if (!win) return null;
     const rect = win.getBoundingClientRect();
+    const clearance = getTaskbarViewportClearance();
     const availableWidth = Math.max(1, window.innerWidth - padding * 2);
-    const availableHeight = Math.max(
-      1,
-      window.innerHeight - getTaskbarViewportClearance() - padding * 2,
-    );
+    const availableHeight = Math.max(1, window.innerHeight - clearance - padding * 2);
     const maxLeft = Math.max(padding, window.innerWidth - rect.width - padding);
-    const maxTop = Math.max(
-      padding,
-      window.innerHeight - getTaskbarViewportClearance() - rect.height - padding,
-    );
+    const maxTop = Math.max(padding, window.innerHeight - clearance - rect.height - padding);
     const nextLeft =
       rect.width > availableWidth ? padding : Math.round(clampNumber(rect.left, padding, maxLeft));
     const nextTop =
@@ -563,14 +560,113 @@
     return { left: nextLeft, top: nextTop };
   };
 
+  // One captured interaction across title bars, resize handles and dividers.
+  let activeWindowGesture = null;
+
+  const canStartWindowGesture = (event) =>
+    event.isPrimary && event.button === 0 && !activeWindowGesture;
+
+  const startWindowGesture = (win, target, event, { move, render, finish }) => {
+    if (!canStartWindowGesture(event)) return false;
+    const pointerId = event.pointerId;
+    let frameId = 0;
+    let pending = false;
+    let ended = false;
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+    const flush = () => {
+      frameId = 0;
+      if (!pending) return;
+      pending = false;
+      render();
+    };
+    const update = (pointerEvent) => {
+      if (pointerEvent.clientX === lastX && pointerEvent.clientY === lastY) return;
+      lastX = pointerEvent.clientX;
+      lastY = pointerEvent.clientY;
+      move(pointerEvent);
+      pending = true;
+    };
+    const end = (cancelled) => {
+      if (ended) return;
+      ended = true;
+      if (frameId) cancelAnimationFrame(frameId);
+      flush();
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onUp);
+      target.removeEventListener("pointercancel", onCancel);
+      target.removeEventListener("lostpointercapture", onCancel);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
+      hiddenObserver.disconnect();
+      activeWindowGesture = null;
+      if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+      finish(cancelled);
+    };
+    const onMove = (pointerEvent) => {
+      if (pointerEvent.pointerId !== pointerId) return;
+      if (pointerEvent.pointerType === "mouse" && !(pointerEvent.buttons & 1)) {
+        end(true);
+        return;
+      }
+      update(pointerEvent);
+      if (pending && !frameId) frameId = requestAnimationFrame(flush);
+    };
+    const onUp = (pointerEvent) => {
+      if (pointerEvent.pointerId !== pointerId) return;
+      update(pointerEvent);
+      end(false);
+    };
+    const onCancel = (pointerEvent) => {
+      if (pointerEvent.pointerId === pointerId) end(true);
+    };
+    const onBlur = () => end(true);
+    const onVisibility = () => {
+      if (document.hidden) end(true);
+    };
+    const hiddenObserver = new MutationObserver(() => {
+      if (!target.isConnected || target.closest("[hidden], .is-hidden, .is-closing")) end(true);
+    });
+    // Include overlay hosts, but ignore unrelated changes within the desktop.
+    for (let node = target; node; node = node.parentElement) {
+      hiddenObserver.observe(node, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class", "hidden"],
+      });
+    }
+    activeWindowGesture = { win, cancel: onBlur };
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onUp);
+    target.addEventListener("pointercancel", onCancel);
+    target.addEventListener("lostpointercapture", onCancel);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
+    try {
+      target.setPointerCapture(pointerId);
+    } catch (error) {
+      // The browser can lose the pointer while a press brings a window forward.
+      end(true);
+      if (error.name !== "NotFoundError") throw error;
+      return false;
+    }
+    return true;
+  };
+
+  const readWindowDragGeometry = (win, placement, rect) => {
+    const managedGeometry = placement?.dragGeometry?.(win, rect);
+    if (managedGeometry) return managedGeometry;
+    const geometry = readWindowTitleBarClampGeometry(win, rect);
+    return {
+      ...titleBarBounds(geometry, getTaskbarViewportClearance()),
+      ...(placement?.insets?.(win) || { insetX: 0, insetY: 0 }),
+    };
+  };
+
   const isWindowDragDisabled = (win) => Boolean(win?.hasAttribute("data-no-drag"));
 
-  const syncPortfolioBodyHeight = (win, outerHeight) => {
-    if (!win || !win.classList.contains("portfolio-window")) return;
-    const body = win.querySelector(".window-body");
+  const syncPortfolioBodyHeight = (body, outerHeight, titleHeight) => {
     if (!body) return;
-    const titleBar = win.querySelector(".title-bar");
-    const titleHeight = titleBar ? titleBar.offsetHeight : 22;
     const nextHeight = Math.max(180, Math.round(outerHeight - titleHeight - 18));
     body.style.height = `${nextHeight}px`;
     body.style.maxHeight = `${nextHeight}px`;
@@ -595,96 +691,67 @@
     setPortfolioExpandedState(win, width, height);
   };
 
-  const isPortfolioResizeCorner = (win, event) => {
-    if (!win || !event) return false;
-    const rect = win.getBoundingClientRect();
-    const hitSize = 24;
-    return (
-      event.clientX >= rect.right - hitSize &&
-      event.clientX <= rect.right &&
-      event.clientY >= rect.bottom - hitSize &&
-      event.clientY <= rect.bottom
-    );
+  // Consume overshoot at a limit so the first pixel back moves the edge.
+  const resizeAxis = (size, pointer, min, max) => (nextPointer) => {
+    size = clampNumber(size + nextPointer - pointer, min, max);
+    pointer = nextPointer;
+    return size;
   };
 
   const initPortfolioCornerResize = () => {
     document.querySelectorAll(".portfolio-window").forEach((win) => {
       win.classList.add("is-corner-resizable");
+      // Let the browser hit-test the existing 24px corner, even on touch.
+      const handle = document.createElement("span");
+      handle.className = "portfolio-resize-handle";
+      handle.setAttribute("aria-hidden", "true");
+      handle.setAttribute("data-custom-cursor-guard", "");
+      win.append(handle);
+      handle.addEventListener("pointerenter", () => win.classList.add("is-resize-hover"));
+      handle.addEventListener("pointerleave", () => win.classList.remove("is-resize-hover"));
+      handle.addEventListener("pointerdown", (event) => {
+        if (!canStartWindowGesture(event)) return;
+        event.preventDefault();
+        expandedWindowState.delete(win);
+        const rect = win.getBoundingClientRect();
+        const body = win.querySelector(".window-body");
+        const titleHeight = win.querySelector(".title-bar")?.offsetHeight ?? 22;
+        const minWidth = clampNumber(window.innerWidth - 24, 240, 280);
+        const minHeight = clampNumber(window.innerHeight - 96, 180, 220);
+        const resizeWidth = resizeAxis(
+          rect.width,
+          event.clientX,
+          minWidth,
+          Math.max(minWidth, window.innerWidth - rect.left - 12),
+        );
+        const resizeHeight = resizeAxis(
+          rect.height,
+          event.clientY,
+          minHeight,
+          Math.max(minHeight, window.innerHeight - rect.top - 58),
+        );
+        let width = rect.width;
+        let height = rect.height;
 
-      win.addEventListener("pointermove", (event) => {
-        if (win.classList.contains("is-manual-resizing")) return;
-        const isResizeHover = isPortfolioResizeCorner(win, event);
-        win.classList.toggle("is-resize-hover", isResizeHover);
-        win.toggleAttribute("data-custom-cursor-guard", isResizeHover);
-      });
-
-      win.addEventListener("pointerleave", () => {
-        if (!win.classList.contains("is-manual-resizing")) {
-          win.classList.remove("is-resize-hover");
-          win.removeAttribute("data-custom-cursor-guard");
-        }
-      });
-
-      win.addEventListener(
-        "pointerdown",
-        (event) => {
-          if (!isPortfolioResizeCorner(win, event)) return;
-          if (event.button !== 0 && event.pointerType !== "touch") return;
-          event.preventDefault();
-          event.stopPropagation();
-          bringWindowToFront(win);
-          expandedWindowState.delete(win);
-
-          const rect = win.getBoundingClientRect();
-          const startX = event.clientX;
-          const startY = event.clientY;
-          const startWidth = rect.width;
-          const startHeight = rect.height;
-          const minWidth = clampNumber(window.innerWidth - 24, 240, 280);
-          const minHeight = clampNumber(window.innerHeight - 96, 180, 220);
-          const maxWidth = Math.max(minWidth, window.innerWidth - rect.left - 12);
-          const maxHeight = Math.max(minHeight, window.innerHeight - rect.top - 58);
-
-          win.classList.remove("app-window--center");
-          win.classList.add("is-manual-resizing");
-          win.setAttribute("data-custom-cursor-guard", "");
-          document.body.classList.add("is-resizing-window");
-          win.style.translate = "0 0";
-          win.setPointerCapture(event.pointerId);
-
-          const resizeWindow = (moveEvent) => {
-            const nextWidth = Math.round(
-              clampNumber(startWidth + moveEvent.clientX - startX, minWidth, maxWidth),
-            );
-            const nextHeight = Math.round(
-              clampNumber(startHeight + moveEvent.clientY - startY, minHeight, maxHeight),
-            );
-
-            win.style.width = `${nextWidth}px`;
-            win.style.height = `${nextHeight}px`;
-            syncPortfolioBodyHeight(win, nextHeight);
-            setPortfolioResponsiveState(win, nextWidth, nextHeight);
-          };
-
-          const finishResize = (upEvent) => {
-            if (win.hasPointerCapture(upEvent.pointerId)) {
-              win.releasePointerCapture(upEvent.pointerId);
-            }
+        win.classList.add("is-manual-resizing");
+        document.body.classList.add("is-resizing-window");
+        startWindowGesture(win, handle, event, {
+          move(pointer) {
+            width = Math.round(resizeWidth(pointer.clientX));
+            height = Math.round(resizeHeight(pointer.clientY));
+          },
+          render() {
+            win.style.width = `${width}px`;
+            win.style.height = `${height}px`;
+            syncPortfolioBodyHeight(body, height, titleHeight);
+            setPortfolioResponsiveState(win, width, height);
+          },
+          finish() {
             win.classList.remove("is-manual-resizing");
-            win.classList.remove("is-resize-hover");
-            win.removeAttribute("data-custom-cursor-guard");
             document.body.classList.remove("is-resizing-window");
-            win.removeEventListener("pointermove", resizeWindow);
-            win.removeEventListener("pointerup", finishResize);
-            win.removeEventListener("pointercancel", finishResize);
-          };
-
-          win.addEventListener("pointermove", resizeWindow);
-          win.addEventListener("pointerup", finishResize);
-          win.addEventListener("pointercancel", finishResize);
-        },
-        { capture: true },
-      );
+          },
+        });
+      });
 
       setPortfolioResponsiveState(win);
     });
@@ -722,7 +789,7 @@
     if (!win || expandedWindowState.has(win) || !isSmallResizableWindow(win)) return;
     const rect = win.getBoundingClientRect();
     const body = win.querySelector(".window-body");
-    const titleBar = win.querySelector(".title-bar");
+    const titleHeight = win.querySelector(".title-bar")?.offsetHeight ?? 22;
     const maxWidth = Math.max(320, window.innerWidth - 48);
     const maxHeight = Math.max(260, window.innerHeight - 86);
     const nextWidth = Math.round(
@@ -756,9 +823,8 @@
 
     if (body) {
       if (win.classList.contains("portfolio-window")) {
-        syncPortfolioBodyHeight(win, nextHeight);
+        syncPortfolioBodyHeight(body, nextHeight, titleHeight);
       } else {
-        const titleHeight = titleBar ? titleBar.offsetHeight : 22;
         const nextBodyHeight = Math.max(120, nextHeight - titleHeight - 18);
         body.style.height = `${nextBodyHeight}px`;
         body.style.maxHeight = `${nextBodyHeight}px`;
@@ -1117,38 +1183,43 @@
     });
 
     if (divider && selectorPanel) {
+      divider.setAttribute("data-custom-cursor-guard", "");
       divider.addEventListener("pointerdown", (event) => {
+        if (!canStartWindowGesture(event)) return;
         const body = windowEl.querySelector(".window-body");
         if (!body) return;
-        if (event.button !== 0 && event.pointerType !== "touch") return;
         event.preventDefault();
         const bodyRect = body.getBoundingClientRect();
-        const startX = event.clientX;
         const startWidth = selectorPanel.getBoundingClientRect().width;
-        const minWidth = 200;
-        const maxWidth = clampNumber(bodyRect.width - 220, minWidth, 420);
-
-        divider.setPointerCapture(event.pointerId);
-
-        const onMove = (moveEvent) => {
-          const delta = moveEvent.clientX - startX;
-          const nextWidth = clampNumber(startWidth + delta, minWidth, maxWidth);
-          selectorPanel.style.width = `${nextWidth}px`;
-          selectorPanel.style.flexBasis = `${nextWidth}px`;
-        };
-
-        const onUp = (upEvent) => {
-          if (divider.hasPointerCapture(upEvent.pointerId)) {
-            divider.releasePointerCapture(upEvent.pointerId);
-          }
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
-        };
-
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
+        // Match the selector's 52% CSS limit as well as the viewer's minimum.
+        const maxWidth = clampNumber(
+          Math.min(bodyRect.width * 0.52, bodyRect.width - 220),
+          200,
+          420,
+        );
+        const resizeWidth = resizeAxis(
+          startWidth,
+          event.clientX,
+          Math.min(startWidth, 200),
+          maxWidth,
+        );
+        let width = startWidth;
+        windowEl.classList.add("is-manual-resizing");
+        document.body.classList.add("is-resizing-panel");
+        startWindowGesture(windowEl, divider, event, {
+          move(pointer) {
+            width = resizeWidth(pointer.clientX);
+          },
+          render() {
+            if (!selectorPanel.classList.contains("is-resized"))
+              selectorPanel.classList.add("is-resized");
+            selectorPanel.style.width = `${width}px`;
+          },
+          finish() {
+            windowEl.classList.remove("is-manual-resizing");
+            document.body.classList.remove("is-resizing-panel");
+          },
+        });
       });
     }
   });
@@ -1296,10 +1367,12 @@
 
   window.addEventListener("focus", restoreSuspendedActiveWindow);
 
-  const readVisibleWindowTitleBarClamps = () =>
-    [...draggableWindows].flatMap((win) => {
+  const readVisibleWindowTitleBarClamps = () => {
+    const clearance = getTaskbarViewportClearance();
+    return [...draggableWindows].flatMap((win) => {
       if (
         win.hidden ||
+        activeWindowGesture?.win === win ||
         win.classList.contains("is-hidden") ||
         win.classList.contains("app-window--center") ||
         isWindowDragDisabled(win)
@@ -1307,10 +1380,12 @@
         return [];
       }
       const rect = win.getBoundingClientRect();
-      const position = clampWindowTitleBarPosition(win, rect.left, rect.top);
+      const geometry = readWindowTitleBarClampGeometry(win, rect);
+      const position = clampWindowTitleBarPosition(win, rect.left, rect.top, geometry, clearance);
       const { insetX, insetY } = windowVisualInsets(win);
       return [{ win, left: position.left - insetX, top: position.top - insetY }];
     });
+  };
 
   const clampVisibleWindowTitleBars = (clamps = readVisibleWindowTitleBarClamps()) => {
     clamps.forEach(({ win, left, top }) => {
@@ -1328,6 +1403,10 @@
   let windowResizeFrameId = 0;
 
   const dispatchWindowResize = () => {
+    // A viewport change can replace a horizontal split with a stacked layout.
+    if (activeWindowGesture?.win.classList.contains("is-manual-resizing")) {
+      activeWindowGesture.cancel();
+    }
     viewportObservers.forEach((observer) => {
       observer.onResize?.();
     });
@@ -1374,67 +1453,89 @@
     }
 
     titleBar.addEventListener("pointerdown", (event) => {
-      if (event.target.closest(".title-bar-controls")) return;
-      // Drag from the final geometry even when the opening scale is still active.
+      if (!canStartWindowGesture(event) || event.target.closest(".title-bar-controls")) return;
+      // Finish only the opening scale; independent event transforms stay intact.
       for (const animation of win.getAnimations()) {
         if (animation.animationName === "retro-window-open") animation.finish();
       }
       const rect = win.getBoundingClientRect();
-      const startX = event.clientX;
-      const startY = event.clientY;
-      const offsetX = event.clientX - rect.left;
-      const offsetY = event.clientY - rect.top;
-      const dragTitleBarGeometry = readWindowTitleBarClampGeometry(win, rect);
+      const placement = windowPlacementFor(win);
+      let geometry = readWindowDragGeometry(win, placement, rect);
+      let left = rect.left;
+      let top = rect.top;
+      let lastX = event.clientX;
+      let lastY = event.clientY;
       let didDragWindow = false;
-
-      if (win.classList.contains("app-window--center")) {
-        win.style.left = `${rect.left}px`;
-        win.style.top = `${rect.top}px`;
-      }
+      let geometryDirty = false;
+      const baseLeft = left - geometry.insetX;
+      const baseTop = top - geometry.insetY;
+      const invalidateGeometry = () => {
+        geometryDirty = true;
+      };
+      const refreshGeometry = () => {
+        if (!geometryDirty || !win.isConnected || win.closest("[hidden], .is-hidden, .is-closing"))
+          return;
+        geometry = readWindowDragGeometry(win, placement);
+        left = clampNumber(left, geometry.minLeft, geometry.maxLeft);
+        top = clampNumber(top, geometry.minTop, geometry.maxTop);
+        geometryDirty = false;
+      };
+      const updatePosition = (moveEvent) => {
+        refreshGeometry();
+        const dx = moveEvent.clientX - lastX;
+        const dy = moveEvent.clientY - lastY;
+        lastX = moveEvent.clientX;
+        lastY = moveEvent.clientY;
+        if (!didDragWindow && Math.hypot(lastX - event.clientX, lastY - event.clientY) > 3)
+          didDragWindow = true;
+        // Discard excess travel at each edge so reversal responds immediately.
+        left = clampNumber(left + dx, geometry.minLeft, geometry.maxLeft);
+        top = clampNumber(top + dy, geometry.minTop, geometry.maxTop);
+      };
+      const renderPosition = () => {
+        refreshGeometry();
+        win.style.translate = `${left - geometry.insetX - baseLeft}px ${top - geometry.insetY - baseTop}px`;
+      };
+      // Pin the rendered position before removing percentage-based centering.
+      win.style.left = `${baseLeft}px`;
+      win.style.top = `${baseTop}px`;
       win.classList.remove("app-window--center");
       win.style.translate = "0 0";
-      titleBar.setPointerCapture(event.pointerId);
+      win.classList.add("is-window-dragging");
       setPointerHeldItemCursor("window-drag", true);
-
-      const moveHandler = (moveEvent) => {
-        if (
-          !didDragWindow &&
-          Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 3
-        ) {
-          didDragWindow = true;
-        }
-        const nextLeft = moveEvent.clientX - offsetX;
-        const nextTop = moveEvent.clientY - offsetY;
-        setWindowTitleBarClampedPosition(win, nextLeft, nextTop, dragTitleBarGeometry);
-      };
-
-      const upHandler = (upEvent) => {
-        if (titleBar.hasPointerCapture(upEvent.pointerId)) {
-          titleBar.releasePointerCapture(upEvent.pointerId);
-        }
-        titleBar.removeEventListener("pointermove", moveHandler);
-        titleBar.removeEventListener("pointerup", upHandler);
-        titleBar.removeEventListener("pointercancel", upHandler);
-        setPointerHeldItemCursor("window-drag", false);
-        const placement = windowPlacementFor(win);
-        if (placement?.clamp) {
-          placement.clamp(win);
-        } else {
-          const rect = win.getBoundingClientRect();
-          setWindowTitleBarClampedPosition(win, rect.left, rect.top);
-        }
-        if (didDragWindow && !isAdminControlsAppId(win.getAttribute("data-app-window"))) {
-          notifyActivity("windowDrag", {
-            appId: win.getAttribute("data-app-window") || "",
-            windowId: win.id || "",
-          });
-        }
-        windowLifecycle(win.getAttribute("data-app-window")).onDragEnd?.(win);
-      };
-
-      titleBar.addEventListener("pointermove", moveHandler);
-      titleBar.addEventListener("pointerup", upHandler);
-      titleBar.addEventListener("pointercancel", upHandler);
+      const geometryObserver = new ResizeObserver(invalidateGeometry);
+      geometryObserver.observe(win);
+      geometryObserver.observe(titleBar);
+      if (taskbar) geometryObserver.observe(taskbar);
+      const classObserver = new MutationObserver(invalidateGeometry);
+      classObserver.observe(win, { attributes: true, attributeFilter: ["class"] });
+      window.addEventListener("resize", invalidateGeometry);
+      startWindowGesture(win, titleBar, event, {
+        move: updatePosition,
+        render: renderPosition,
+        finish: (cancelled) => {
+          geometryObserver.disconnect();
+          classObserver.disconnect();
+          window.removeEventListener("resize", invalidateGeometry);
+          refreshGeometry();
+          win.style.left = `${left - geometry.insetX}px`;
+          win.style.top = `${top - geometry.insetY}px`;
+          win.style.translate = "0 0";
+          win.classList.remove("is-window-dragging");
+          setPointerHeldItemCursor("window-drag", false);
+          if (
+            !cancelled &&
+            didDragWindow &&
+            !isAdminControlsAppId(win.getAttribute("data-app-window"))
+          ) {
+            notifyActivity("windowDrag", {
+              appId: win.getAttribute("data-app-window") || "",
+              windowId: win.id || "",
+            });
+          }
+          windowLifecycle(win.getAttribute("data-app-window")).onDragEnd?.(win);
+        },
+      });
     });
   });
 

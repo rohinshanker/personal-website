@@ -1,13 +1,27 @@
 # Winnable Solitaire Deals
 
-- Purpose: Generate random Solitaire deals and verify winning paths with a bounded runtime search.
+- Purpose: Check verified Solitaire layouts, randomized stock, session prefetch and local fallback.
 - Scope: Solitaire deal generation, draw-one unlimited-redeal rules, solver verification, browser interaction, and game-build integrity.
-- Last verified: 2026-12-11
+- Last verified: 2026-12-28
 
 The window’s `beforeOpen` hook reserves the opening tableau’s height and starts one deal. A valid issued deal skips the local solver. An unavailable or invalid issuance uses the bounded search below. Reopening preserves the deal. Reset starts another. Incremental
 rendering and solve-plan cache contracts are in [shared-game-layer.md](shared-game-layer.md).
 
-## Guarantee
+## Verified online deals
+
+The offline builder keeps 1,024 distinct rows of seven face-up ranks. Each has
+eight suit variants. For each accepted layout, replay the winning line on both
+the original stock and a shuffled stock. With draw-one and unlimited redeals,
+each required card still reaches the waste. Only the number of draws changes.
+Revisit this proof before changing either stock rule.
+
+The Worker excludes the last ten displayed layout IDs across all suit variants
+and independently shuffles the 24 stock cards before committing the full board.
+The request never runs the solver. Check the saved initial state and its
+commitment against the actual issued order. Verify Reset reuses the reserved
+session and starts its clock only after the browser installs its cards.
+
+## Local fallback
 
 `solBuildWinnableDeal` Fisher-Yates shuffles all 52 cards, deals standard
 1–7-card tableau columns with only each top card face-up, and leaves 24 cards
@@ -35,7 +49,9 @@ and `solution: null`; the old shaped constructive fallback is not used.
 Run the source proof and real-control browser replay:
 
 ```bash
-node --test tests/solitaire-winnable-deals.test.mjs
+npm run game-stats:catalog:check
+node --test tests/issued-game-catalog.test.mjs tests/game-stats-issued-engines.test.mjs \
+  tests/game-replay-session.test.mjs tests/solitaire-winnable-deals.test.mjs
 npm run test:slow
 npx playwright test tests/ui/solitaire-winnable-deals.spec.mjs
 ```
@@ -66,8 +82,9 @@ npm run test:ui
 
 ## Release Integrity
 
-The generator lives in `scripts/home/features/solitaire.js`, protected by the
-game-build digest. After any deal or gameplay-rule change, regenerate and
+Rebuild the Worker catalog with `node scripts/build-issued-game-catalog.mjs`
+when its inputs change. The game-build digest covers the local solver in
+`scripts/home/features/solitaire.js` and the browser session adapter. After any deal or gameplay-rule change, regenerate and
 verify the public browser and Worker metadata:
 
 ```bash

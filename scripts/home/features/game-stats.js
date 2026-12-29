@@ -73,6 +73,7 @@
   };
 
   const GAME_STATS_STORAGE_KEY = "personalSiteGameStatsV1";
+  const SOLITAIRE_LAYOUTS_KEY = "personalSiteSolitaireLayoutsV1";
 
   const GAME_STATS_SYNC_QUEUE_STORAGE_KEY = "personalSiteGameStatsSyncQueueV1";
 
@@ -4641,12 +4642,12 @@
   /**
    * The issued-game request adapter. `onReleaseWait(true|false)` brackets each
    * wait for a compatible build, so the session can leave it off its start
-   * deadline.
+   * deadline. A `prefetch` reserves a later board and never waits for a build.
    */
   const requestIssuedGameStatsApi = async (
     path,
     payload,
-    { onReleaseWait, ...requestOptions } = {},
+    { onReleaseWait, prefetch, ...requestOptions } = {},
   ) => {
     if (!isGameStatsBackendConfigured()) {
       throw Object.assign(new Error("Game tracking is not configured"), { code: "unconfigured" });
@@ -4685,6 +4686,7 @@
           // Once a mismatch outlasted the release wait, later boards try once.
           if (
             path !== "/sessions" ||
+            prefetch ||
             Number(error?.status) !== 409 ||
             attempt >= releaseRetries ||
             requestOptions.signal?.aborted
@@ -4748,6 +4750,8 @@
           getState,
           buildVersion: gameStatsBackend.buildVersion,
           request: requestIssuedGameStatsApi,
+          readLayouts: () => readJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, []),
+          writeLayouts: (ids) => writeJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, ids),
           reportFailure: (error, { stage = "" } = {}) => {
             const status = Number(error?.status) || 0;
             if (error?.code === "session-expired") setGameStatsSyncState("session-expired");

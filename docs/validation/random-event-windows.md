@@ -2,7 +2,7 @@
 
 - Purpose: Keep random-event window lifecycle and event-local wiring consistent.
 - Scope: Home event visibility, animation, deferred media, focus, geometry, dynamic windows, binding order, and regression checks.
-- Last verified: 2026-11-24
+- Last verified: 2026-12-27
 
 ## Lifecycle contract
 
@@ -179,16 +179,25 @@ and those crews yield while the intro scene has a claim on Neko. Starting a Bran
 The ordinary selection weight is 0.012. On the separate awake-Neko clock the
 registry supplies 0.24. The shared runtime applies its probability modifiers,
 chooses among eligible events, and respects its cooldown and capacity rules.
-C26 takes no part in that: each closed app opened from its desktop icon has a 5%
-chance of playing it first, held only by the pause on natural events
-([random-event-frequency.md](random-event-frequency.md), Exemptions).
+C26 gets an independent 5% chance when a desktop icon opens a closed app. A hidden
+tab, a pause on natural events or another active intro scene prevents the roll.
+The app must still open if the scene stops or fails. See the
+[scheduler exemptions](random-event-frequency.md#exemptions).
 A selected C06 needs room to place an app clear of visible windows. C15 can
 join an existing fight and helps on five-second turns while the resident is awake.
 
 Run `node --test tests/intro-events-*.test.mjs` for the registration, timing, window
 and cleanup contracts. Run `node tests/intro-selected-browser.mjs` against a local
-checkout for file-only Chromium playback. Check the C13 alert against the top of
-the taskbar in both motion settings and confirm C42 lets pointer and keyboard input
-reach the underlying desktop while its source output advances.
+checkout for file-only Chromium playback. Check phone and desktop layouts with
+reduced motion both on and off.
+
+- For C02 and C53, use `document.elementFromPoint()` at the resting position of
+  the displaced icon. Hover and click the real launcher there, then check that
+  stopping the scene restores its original position.
+- For C13, compare the settled alert's bounding-box bottom with the taskbar's
+  top. The edges must touch. An awake Neko dismisses the alert unless the visitor
+  takes it over. A sleeping Neko leaves it for the visitor.
+- For C42, confirm pointer and keyboard input reach the underlying desktop while
+  the source scrolls and that each terminal closes automatically.
 
 Wall Breach centres its managed alert above the taskbar; decoration never changes its managed state. See [wall-breach-event.md](wall-breach-event.md).

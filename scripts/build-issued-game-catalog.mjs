@@ -31,12 +31,12 @@ export const ISSUED_CATALOG_VERSION = 1;
  * rarely meets a board twice. `--check` rebuilds every board in the release
  * gate, so its run time grows in step with these.
  */
-export const SOLITAIRE_DECK_COUNT = 256;
+export const SOLITAIRE_DECK_COUNT = 1_024;
 export const SOLITAIRE_SUIT_VARIANTS = 8;
 export const SUDOKU_PUZZLES_PER_DIFFICULTY = 256;
 
 /** Caps so a pathological search fails loudly instead of running forever. */
-const SOLITAIRE_SEED_LIMIT = 1_024;
+const SOLITAIRE_SEED_LIMIT = 4_096;
 const SUDOKU_SEED_LIMIT = 1_024;
 const SUDOKU_GENERATOR_ATTEMPTS = 3;
 
@@ -232,11 +232,18 @@ export const buildSolitaireDecks = async (
   const solve = await loadSolitaireSolver();
   const { rules, solitaire, into } = engines;
   const decks = [];
+  const openings = new Set();
   for (let seed = 0; seed < seedLimit && decks.length < count; seed += 1) {
     const raw = solitaire.generate(into({}), { seed, budget: rules.createBudget(1_000) });
+    const opening = raw.tableau.map((pile) => pile.up[0].split("-")[1]).join(",");
+    if (openings.has(opening)) continue;
     const solverMoves = solve(solverDeal(raw));
     if (!solverMoves) continue;
     proveWinnable(engines, raw, solverMoves);
+    // Draw-one with unlimited redeals lets the same line use any stock order.
+    const stock = rules.shuffle(raw.stock, { rngState: seed });
+    proveWinnable(engines, { ...raw, stock }, solverMoves);
+    openings.add(opening);
     decks.push(encodeDeal(raw));
   }
   if (decks.length < count) {
@@ -317,8 +324,8 @@ export const renderIssuedGameCatalog = (catalog) => {
 // Prevalidated boards for verified Solitaire and Sudoku play. Every deal below
 // was proved winnable, and every puzzle proved to have exactly one answer, by
 // rebuilding this file from the shipped engines, solver and generator. Issuing a
-// board is therefore an index into this table and nothing more: no backtracking
-// search runs inside a request.
+// board only needs a lookup and, for Solitaire, a separate stock shuffle.
+// No backtracking search runs inside a request.
 //
 // To change it, run: node scripts/build-issued-game-catalog.mjs
 export const ISSUED_CATALOG_VERSION = ${ISSUED_CATALOG_VERSION};
@@ -403,7 +410,7 @@ export const generateIssuedInitial = (game, config, seed) => {
   throw new Error(\`No issued game catalog for: \${String(game)}\`);
 };
 
-/** How many distinct boards a game can issue, for tests and rate planning. */
+/** Number of catalog variants, before the per-session Solitaire stock shuffle. */
 export const issuedGameVariety = (game, config) => {
   if (game === "solitaire") return SOLITAIRE_DEALS.length * ISSUED_SOLITAIRE_SUIT_VARIANTS;
   if (game === "sudoku") return (SUDOKU_PUZZLES[config?.difficulty] || []).length;
@@ -428,16 +435,21 @@ export const verifyIssuedGameCatalog = async (engines, catalog, artifact) => {
   };
 
   expect(
-    catalog.solitaire.length >= 32,
-    `the catalog holds ${catalog.solitaire.length} deals, fewer than the 32 required`,
+    catalog.solitaire.length === SOLITAIRE_DECK_COUNT &&
+      SOLITAIRE_DECK_COUNT === rules.SOLITAIRE_LAYOUT_COUNT,
+    `the catalog must hold ${SOLITAIRE_DECK_COUNT} Solitaire deals`,
   );
   expect(
     artifact.issuedGameVariety("solitaire") === catalog.solitaire.length * SOLITAIRE_SUIT_VARIANTS,
     "the Solitaire variety count does not match the stored deals",
   );
 
+  const openings = new Set();
   catalog.solitaire.forEach((deal, index) => {
     const decoded = decodeDeal(deal);
+    const opening = decoded.tableau.map((pile) => pile.up[0].split("-")[1]).join(",");
+    expect(!openings.has(opening), `deal ${index} repeats an opening rank layout`);
+    openings.add(opening);
     const ids = [
       ...decoded.stock,
       ...decoded.tableau.flatMap((pile) => [...pile.down, ...pile.up]),

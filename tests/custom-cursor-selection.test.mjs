@@ -103,7 +103,8 @@ test("route-specific cursor surfaces opt in through generic guard attributes", (
     (main.match(/setAttribute\("data-custom-cursor-guard", ""\)/g) || []).length >= 3,
     "Dynamic Sudoku and calendar surfaces must carry generic cursor guards.",
   );
-  assert.match(main, /toggleAttribute\("data-custom-cursor-guard", isResizeHover\)/);
+  assert.match(main, /handle\.setAttribute\("data-custom-cursor-guard", ""\)/);
+  assert.match(main, /divider\.setAttribute\("data-custom-cursor-guard", ""\)/);
 });
 
 test("the modeling route adapts the shared cursor runtime instead of forking it", () => {

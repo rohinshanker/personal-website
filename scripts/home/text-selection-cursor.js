@@ -67,7 +67,9 @@
     const isGloballyGuardedCursorState = () =>
       document.body.classList.contains("is-custom-cursor-loading") ||
       document.body.classList.contains("is-holding-pointer-item") ||
-      document.body.classList.contains("is-resizing-window");
+      document.body.classList.contains("is-resizing-window") ||
+      document.body.classList.contains("is-resizing-panel") ||
+      document.body.classList.contains("is-dragging-window");
 
     const isGuardedCursorTarget = (element) =>
       isGloballyGuardedCursorState() ||
@@ -155,6 +157,7 @@
     };
 
     const findSelectableTextHostAtPoint = (clientX, clientY) => {
+      if (isGloballyGuardedCursorState()) return null;
       if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
       if (clientX < 0 || clientY < 0 || clientX > innerWidth || clientY > innerHeight) {
         return null;
@@ -183,6 +186,10 @@
     };
 
     const schedulePointerHitTest = () => {
+      if (isGloballyGuardedCursorState()) {
+        setHoveredTextHost(null);
+        return;
+      }
       if (hitTestFrameId !== null) return;
       hitTestFrameId = window.requestAnimationFrame(runPointerHitTest);
     };
@@ -233,7 +240,9 @@
     };
 
     const handlePointerEnd = (event) => {
-      if (event.pointerType !== "mouse" || event.pointerId !== primaryMousePointerId) return;
+      if (event.pointerType !== "mouse") return;
+      if (primaryMousePointerId !== null && event.pointerId !== primaryMousePointerId) return;
+      // A control may have handled the press before it reached this watcher.
       rememberMousePointer(event);
       finishPrimaryMouseGesture();
       schedulePointerHitTest();

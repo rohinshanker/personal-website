@@ -181,7 +181,7 @@
       ["event-run", "homeEventRun"],
       ["earthquake", "homeEventEarthquake"],
     ]) {
-      await loadEventScript(name, namespace, "onett-r4-20261220");
+      await loadEventScript(name, namespace, "desktop-motion-20261228");
     }
   };
 
@@ -195,7 +195,7 @@
       ["event-run", "homeEventRun"],
       ["onett-car", "homeEventOnettCar"],
     ]) {
-      await loadEventScript(name, namespace, "onett-r4-20261220");
+      await loadEventScript(name, namespace, "desktop-motion-20261228");
     }
     await Promise.all(
       ["van-nose-left.png", "van-nose-right.png", "warning-marker.svg", "warning-arrow.svg"].map(

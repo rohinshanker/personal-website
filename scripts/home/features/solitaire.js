@@ -1,7 +1,7 @@
 (() => {
   const { loadDeferredMedia } = window.homeActivation;
   const { createGameStatsHooks } = window.homeGameStats;
-  const { prefersReducedMotion } = window.homeUtil;
+  const { createViewportTooltipPositioner, prefersReducedMotion } = window.homeUtil;
   const { registerWindowLifecycle, setWindowOpen } = window.homeWindows;
   const { notifyActivity } = window.homeActivity;
   const { formatSevenSegmentCounter, setSevenSegmentCounter } = window.homeMinesweeper;
@@ -164,20 +164,6 @@
     return `${rank} ${solSuitData[card.suit].symbol}`;
   };
 
-  const solPositionTableauTooltip = (tooltip, pointer) => {
-    const offset = 12;
-    const minEdge = 4;
-    tooltip.style.left = `${pointer.clientX + offset}px`;
-    tooltip.style.top = `${pointer.clientY + offset}px`;
-    if (!tooltip.classList.contains("is-visible")) return;
-
-    const bounds = tooltip.getBoundingClientRect();
-    const left = Math.min(pointer.clientX + offset, window.innerWidth - bounds.width - minEdge);
-    const top = Math.min(pointer.clientY + offset, window.innerHeight - bounds.height - minEdge);
-    tooltip.style.left = `${Math.max(minEdge, left)}px`;
-    tooltip.style.top = `${Math.max(minEdge, top)}px`;
-  };
-
   const solHideTableauTooltip = () => {
     if (solActiveTableauTooltip) {
       solActiveTableauTooltip.classList.remove("is-visible");
@@ -186,30 +172,27 @@
   };
 
   const solAttachTableauTooltip = (column, tooltip) => {
-    let pointer = null;
+    const positionTooltip = createViewportTooltipPositioner(tooltip);
 
     const updatePointer = (event) => {
       const card = event.target.closest(".sol-card:not(.is-face-down)");
       if (!card || !column.contains(card)) {
-        pointer = null;
         if (solActiveTableauTooltip === tooltip) solHideTableauTooltip();
         return;
       }
 
-      pointer = { clientX: event.clientX, clientY: event.clientY };
       if (solActiveTableauTooltip !== tooltip) {
         solHideTableauTooltip();
         solActiveTableauTooltip = tooltip;
         tooltip.classList.add("is-visible");
       }
-      solPositionTableauTooltip(tooltip, pointer);
+      positionTooltip(event);
     };
 
     column.addEventListener("pointerenter", updatePointer);
     column.addEventListener("pointermove", updatePointer);
 
     column.addEventListener("pointerleave", () => {
-      pointer = null;
       if (solActiveTableauTooltip === tooltip) solHideTableauTooltip();
     });
   };
@@ -1681,7 +1664,7 @@
   const solNewGame = () => {
     const token = ++solIssueToken;
     solCancelAutoSolve();
-    solStats.dropSession();
+    // issueGame retires the active session and takes any reserved deal atomically.
     solState.presentation = null;
     solState.dealing = true;
     solBoardReady = false;

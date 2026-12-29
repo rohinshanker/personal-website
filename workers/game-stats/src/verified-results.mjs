@@ -34,7 +34,11 @@ import {
   selectExistingEvent,
 } from "./events.mjs";
 import { HttpError } from "./http.mjs";
-import { generateIssuedInitial as generateCatalogInitial } from "./issued-game-catalog.mjs";
+import {
+  generateIssuedInitial as generateCatalogInitial,
+  ISSUED_SOLITAIRE_SUIT_VARIANTS,
+  issuedGameVariety,
+} from "./issued-game-catalog.mjs";
 import {
   createSessionToken,
   enforceRateLimit,
@@ -354,12 +358,44 @@ const assertIssuedInitialIdentity = (game, initial) => {
   }
 };
 
+const layoutCount = issuedGameVariety("solitaire") / ISSUED_SOLITAIRE_SUIT_VARIANTS;
+
+/** Sample the remaining layouts directly, skipping each excluded index once. */
+export const selectSolitaireSeed = (randomWord, recent = []) => {
+  if (
+    !Array.isArray(recent) ||
+    recent.length > commonRules.SOLITAIRE_HISTORY_LIMIT ||
+    recent.some((id) => !Number.isInteger(id) || id < 0 || id >= layoutCount)
+  ) {
+    throw new HttpError(400, "Invalid recent Solitaire layouts");
+  }
+  const excluded = [...new Set(recent)].sort((a, b) => a - b);
+  const count = layoutCount - excluded.length;
+  let layout = randomWord % count;
+  for (const id of excluded) {
+    if (id <= layout) layout += 1;
+  }
+  const variant = Math.floor(randomWord / count) % ISSUED_SOLITAIRE_SUIT_VARIANTS;
+  return variant * layoutCount + layout;
+};
+
+const issueCatalogBoard = (game, config, seed) => {
+  const initial = generateCatalogInitial(game, config, seed);
+  if (game === "solitaire") {
+    // Every remaining card is reachable with draw-one and unlimited redeals.
+    // Commit the actual order, so restore and replay never have to reshuffle.
+    const [rngState] = crypto.getRandomValues(new Uint32Array(1));
+    initial.stock = commonRules.shuffle(initial.stock, { rngState });
+  }
+  return initial;
+};
+
 const generateInitial = async (game, config, firstCell, seed, dependencies) => {
   const engine = resolveEngine(game, dependencies);
   const budget = commonRules.createBudget(commonRules.GAME_RULE_LIMITS[game].work);
   let rawInitial;
   if (game === "solitaire" || game === "sudoku") {
-    const generateIssuedInitial = dependencies.generateIssuedInitial || generateCatalogInitial;
+    const generateIssuedInitial = dependencies.generateIssuedInitial || issueCatalogBoard;
     if (typeof generateIssuedInitial !== "function") {
       throw new HttpError(503, "Issued game catalog is unavailable");
     }
@@ -422,16 +458,22 @@ export const createVerifiedSession = async (
     throw new HttpError(409, "Game build version is not compatible");
   }
   const firstCell = normalizeFirstCell(game, rawPayload.firstCell);
+  const randomWord = crypto.getRandomValues(new Uint32Array(1))[0];
+  if (game !== "solitaire" && rawPayload.recentSolitaireLayouts !== undefined) {
+    throw new HttpError(400, "Recent layouts are only valid for Solitaire");
+  }
+  const seed =
+    game === "solitaire"
+      ? selectSolitaireSeed(randomWord, rawPayload.recentSolitaireLayouts)
+      : randomWord;
   await verifyTurnstileIfRequired(request, env, rawPayload);
   const ipHash = await hmacDigest(security.ipHashSecret, getClientIp(request));
   await enforceRateLimit(env, ipHash, "sessions", MAX_SESSIONS_PER_WINDOW);
   const issuedAt = nowDate(dependencies);
   const expiresAt = new Date(issuedAt.getTime() + commonRules.SESSION_LIFETIME_MS);
-  const seedWords = new Uint32Array(1);
-  crypto.getRandomValues(seedWords);
   let initial;
   try {
-    initial = await generateInitial(game, config, firstCell, seedWords[0], dependencies);
+    initial = await generateInitial(game, config, firstCell, seed, dependencies);
   } catch (error) {
     return translateRuleError(error);
   }
@@ -482,6 +524,7 @@ export const createVerifiedSession = async (
     ...VERSION_FIELDS,
     initialCommitment,
     initial,
+    ...(game === "solitaire" ? { solitaireLayout: seed % layoutCount } : {}),
     timing: Object.freeze({ revision: 0, phase: "ready", elapsedMs: 0 }),
     limits: limitsFor(game),
   });

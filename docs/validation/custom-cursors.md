@@ -2,7 +2,7 @@
 
 - Purpose: Preserve native-style cursor meaning while using the Jeelh light and dark cursor packs.
 - Scope: Entry, Home, Modeling and Video Editor cursor tokens, selectable text, guarded controls, loading states, editor operations, and Admin target picking.
-- Last verified: 2026-12-11
+- Last verified: 2026-12-28
 
 ## Behavior contract
 
@@ -44,10 +44,29 @@ predicates; do not copy the animation or asset lists back into them.
 Minesweeper, Solitaire, and Sudoku use that same animation over the busy game's content. Changes to each board's `aria-busy` start or stop the shared frames. The desktop keeps its normal cursor while those scoped waits run. Check the first PNG URL in the computed cursor, its frame advance in light or dark mode, and a static first frame under reduced motion.
 
 Modeling uses the same storage key, cursor assets, light/dark notifications and text-selection guards. Its fixed header, shoot windows and fullscreen viewer carry `data-no-drag`; their titles stay selectable. `modeling/cursor.js` observes only the fullscreen viewer's `aria-busy` state for the working cursor. Lazy carousel slides retain their own loading indicator, and viewer success, failure or dismissal must clear the busy state. Changed route script/styles and the cursor adapter require current cache tokens.
-`subscribeBodyMutations` shares the loading observer with Admin Controls, which
-subscribes on first open (or when saved privacy/audio settings require it).
-Admin filters for child-list changes and unsubscribes on a non-cached page exit;
-reopening the window must not attach another body-wide observer.
+
+Home observes the classes and busy attributes of its loading indicators.
+Window position, size, and animation styles must not schedule loading checks.
+Admin Controls subscribes to a separate child-list observer on first open
+or when restored media or privacy settings require it. Verify that reopening
+reuses the subscription.
+
+### Window gestures
+
+The title bar, lower-right corner and panel divider each capture one pointer.
+Move beyond an edge and reverse by a few pixels. The window or divider should
+respond immediately and stay in place on release. Repeat with a launch dialog,
+during the Onett effect and after losing capture or switching away. Closing a
+window must release its gesture. A change to a stacked layout must end an
+active divider resize.
+
+In a browser performance trace, inspect the middle of each gesture separately
+from the press and release. A drag should write one translation per frame at
+most. A resize can require layout, but its handler must not read the title
+height after writing a size. No movement should trigger a text hit test or
+loading sync. On release, verify the I-beam returns over selectable text.
+Check that steady movement over a Solitaire card or Sudoku Notes reuses the
+tooltip dimensions and that animated fish do not force continuous layout.
 
 `text-selection-cursor.js` recognizes generic semantic controls and
 `[data-custom-cursor-guard]`. Mark a custom Home interaction surface when it is
@@ -64,7 +83,9 @@ Run:
 
 ```sh
 npm test
-npx playwright test tests/ui/custom-cursor-selection.spec.mjs
+npx playwright test tests/ui/custom-cursor-selection.spec.mjs tests/ui/cursor-gesture-cost.spec.mjs
+npx playwright test tests/ui/window-drag-motion.spec.mjs tests/ui/portfolio-resize-motion.spec.mjs
+npx playwright test tests/ui/effect-movement.spec.mjs tests/ui/game-hover-motion.spec.mjs
 npx playwright test tests/ui/video-editor.spec.mjs --grep "cursor"
 npx playwright test tests/ui/modeling-custom-cursors.spec.mjs tests/ui/modeling-portfolio.spec.mjs
 npx playwright test tests/ui/about-me.spec.mjs tests/ui/admin-controls.spec.mjs

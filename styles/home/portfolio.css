@@ -1322,17 +1322,14 @@
   height: 468px;
 }
 
-.portfolio-window.is-resize-hover,
-.portfolio-window.is-resize-hover *,
-.portfolio-window.is-manual-resizing,
-.portfolio-window.is-manual-resizing * {
-  cursor: nwse-resize !important;
-  user-select: none;
-}
-
-body.is-resizing-window,
-body.is-resizing-window * {
-  cursor: nwse-resize !important;
+.portfolio-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  touch-action: none;
+  cursor: nwse-resize;
   user-select: none;
 }
 
@@ -1353,6 +1350,13 @@ body.is-resizing-window * {
   flex-direction: column;
   flex: 0 0 clamp(180px, 42%, 285px);
   overflow: hidden;
+}
+
+/* A horizontal width must never become the panel height in a stacked window. */
+@media (min-width: 641px) {
+  .portfolio-window:not(.is-portfolio-narrow) .selector-panel.is-resized {
+    flex-basis: auto;
+  }
 }
 
 .selector-list {
@@ -1472,6 +1476,7 @@ body.is-resizing-window * {
 }
 
 .panel-divider {
+  position: relative;
   width: 5px;
   height: 15%;
   cursor: col-resize;
@@ -1479,6 +1484,15 @@ body.is-resizing-window * {
   box-shadow: inset 1px 0 var(--button-highlight);
   align-self: center;
   touch-action: none;
+}
+
+/* Auto-height windows can resolve a percentage divider to zero height.
+   Keep the centre of the gap draggable without changing its appearance. */
+.panel-divider::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 12px) 0 auto;
+  height: 24px;
 }
 
 .viewer-content.is-hidden {

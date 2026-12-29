@@ -115,7 +115,36 @@
     if (!document.body) return;
     window.RohinCursorRuntime.observeLoading({
       isLoading: hasCustomCursorLoadingIndicator,
-      observeBody: true,
+      observations: [
+        {
+          target: document.body,
+          classNames: ["is-admin-resources-loading"],
+          options: { attributes: true, attributeFilter: ["class"] },
+        },
+        ...Array.from(
+          // Sudoku's outer window is observed once with the game boards below.
+          document.querySelectorAll('[data-app-window="snake"], [data-game-stats-window]'),
+        )
+          .concat(sudokuApp, sootSpritesWindow, mcAfeeDownloadWindow)
+          .filter(Boolean)
+          .map((target) => ({
+            target,
+            classNames: [
+              "is-hidden",
+              "is-closing",
+              "is-snake-loading",
+              "is-sudoku-loading",
+              "is-loading-sprites",
+            ],
+            options: { attributes: true, attributeFilter: ["class", "aria-hidden", "hidden"] },
+          })),
+        ...Array.from(document.querySelectorAll("[data-game-stats-refresh], #mcafee-complete")).map(
+          (target) => ({
+            target,
+            options: { attributes: true, attributeFilter: ["disabled", "aria-busy"] },
+          }),
+        ),
+      ],
     });
     const boards = Array.from(document.querySelectorAll("#ms-grid, #sol-board, #sudoku-grid"));
     window.RohinCursorRuntime.observeLoading({
@@ -126,11 +155,14 @@
             board.getAttribute("aria-busy") === "true" &&
             window.homeWindows.isWindowVisible(board.closest("[data-app-window]")),
         ),
-      observations: boards.map((target) => ({
-        target,
-        immediate: true,
-        options: { attributes: true, attributeFilter: ["aria-busy"] },
-      })),
+      observations: [...boards.map((board) => board.closest("[data-app-window]")), ...boards]
+        .filter(Boolean)
+        .map((target) => ({
+          target,
+          immediate: true,
+          classNames: ["is-hidden", "is-closing"],
+          options: { attributes: true, attributeFilter: ["aria-busy", "class"] },
+        })),
     });
   };
 

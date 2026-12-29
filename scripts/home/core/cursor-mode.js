@@ -184,18 +184,25 @@
     const scopedLoadingSources = new Set();
     const bodyMutationListeners = new Set();
     const immediateTargets = new WeakSet();
+    const loadingTargets = new WeakSet();
+    const observedClassNames = new WeakMap();
+    const affectsLoading = (record) => {
+      if (!loadingTargets.has(record.target)) return false;
+      const names = observedClassNames.get(record.target);
+      if (record.attributeName !== "class" || !names) return true;
+      const oldClasses = new Set((record.oldValue || "").split(/\s+/));
+      return names.some((name) => oldClasses.has(name) !== record.target.classList.contains(name));
+    };
     const reducedMotionQuery = window.RohinMotionPreference.query;
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => immediateTargets.has(record.target))) {
+      if (records.some((record) => immediateTargets.has(record.target) && affectsLoading(record))) {
         syncLoadingState();
-      } else {
+      } else if (records.some(affectsLoading)) {
         scheduleLoadingSync();
       }
-      bodyMutationListeners.forEach((listener) => {
-        listener(records);
-      });
     });
-    let isBodyObserved = false;
+    // Content subscriptions must not turn the loading attribute watch into a subtree watch.
+    let bodyObserver = null;
     let loadingFrame = 0;
     let loadingFrameClass = "";
     let loadingFrameTimer = 0;
@@ -274,20 +281,19 @@
         (scoped ? scopedLoadingSources : loadingSources).add(source);
         scheduleLoadingSync();
       },
-      observe(target, options, immediate = false) {
+      observe(target, options, immediate = false, classNames) {
         if (!target) return;
+        loadingTargets.add(target);
         if (immediate) immediateTargets.add(target);
-        observer.observe(target, options);
+        if (classNames) observedClassNames.set(target, classNames);
+        observer.observe(target, classNames ? { ...options, attributeOldValue: true } : options);
       },
       observeBody() {
-        if (isBodyObserved || !document.body) return;
-        isBodyObserved = true;
-        observer.observe(document.body, {
-          attributes: true,
-          attributeFilter: ["aria-hidden", "class", "disabled", "hidden", "style"],
-          childList: true,
-          subtree: true,
+        if (bodyObserver || !document.body) return;
+        bodyObserver = new MutationObserver((records) => {
+          for (const listener of bodyMutationListeners) listener(records);
         });
+        bodyObserver.observe(document.body, { childList: true, subtree: true });
       },
       subscribeBodyMutations(listener) {
         bodyMutationListeners.add(listener);
@@ -309,8 +315,8 @@
     loadingRuntime ||= createLoadingRuntime();
     loadingRuntime.addSource(isLoading, scoped);
     if (observeBody) loadingRuntime.observeBody();
-    observations.forEach(({ target, options, immediate }) => {
-      loadingRuntime.observe(target, options, immediate);
+    observations.forEach(({ target, options, immediate, classNames }) => {
+      loadingRuntime.observe(target, options, immediate, classNames);
     });
     return loadingRuntime;
   };

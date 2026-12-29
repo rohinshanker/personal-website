@@ -137,3 +137,49 @@ test("Neko lease resumes at its drawn position, preserves trail expiry and appli
     );
   }
 });
+
+test("earthquake safely exhausts candidates that become unavailable before replacement", async () => {
+  const candidates = ["first", "second", "third", "closed", "moving"];
+  const taken = [];
+  const cleanups = [];
+  let stopped = false;
+  const kit = {
+    isStopped: () => stopped,
+    onCleanup: (fn) => cleanups.push(fn),
+    stop() {
+      stopped = true;
+      for (const fn of cleanups.reverse()) fn();
+    },
+    reducedMotion: true,
+    layer: () => ({ dataset: {} }),
+    random: () => 0,
+    between: () => 0,
+    wait: async () => {},
+  };
+  const window = {
+    homeEventRun: { isStopError: () => false, createRun: () => kit },
+    homeEventPrompts: { canStartEarthquake: () => true },
+    homeEventDisplacement: {
+      createDisplace: () => ({
+        candidates: () => ({ icons: candidates }),
+        canTake: (element) => ({ ok: !["closed", "moving"].includes(element) }),
+        take(element) {
+          assert.ok(!["closed", "moving"].includes(element));
+          taken.push(element);
+          return { fall: async () => false, release() {} };
+        },
+      }),
+    },
+    homeEventCarryingCrew: {
+      createCrew: () => ({
+        dispatch() {
+          assert.fail("nothing landed");
+        },
+      }),
+    },
+  };
+  await load("scripts/home/events/earthquake.js", window);
+  await window.homeEventEarthquake.run();
+  assert.deepEqual(taken, ["first", "second", "third"]);
+  assert.equal(stopped, true);
+});

@@ -1,6 +1,7 @@
 /**
  * Kit extension `kit.displace`: moves real desktop elements (icons, taskbar
- * buttons, windows, title-bar buttons) and puts them back exactly.
+ * buttons, windows, title-bar buttons) and puts them back exactly unless the
+ * visitor takes ownership of a window.
  * Contract: README.md, "Kit extensions".
  *
  * The element is never cloned or re-parented. Home binds its click handlers
@@ -94,6 +95,7 @@
   const createDisplace = (kit, { car = false } = {}) => {
     /** element -> internals, for every element this run has taken and not released. */
     const live = new Map();
+    const surrendered = new WeakSet();
     let installed = false;
     let hideWatcher = null;
     let slotWatcher = null;
@@ -118,6 +120,10 @@
       if (!element.isConnected) return refuse("not in the document");
       if (element === document.body || element.closest(".earthquake-layer, [data-event-spacer]")) {
         return refuse("not a desktop element");
+      }
+      if (surrendered.has(element)) return refuse("handed to visitor");
+      if (element.closest(".is-window-dragging, .is-manual-resizing")) {
+        return refuse("visitor is moving window");
       }
       if (live.has(element)) return refuse("already displaced");
       const rect = element.getBoundingClientRect();
@@ -190,8 +196,6 @@
         /** Where a fall will leave it, `[left, right, top, bottom]`, so later falls land elsewhere. */
         claim: null,
         spacer: null,
-        /** Ends the visitor's drag of this window while one is under way, else null. */
-        endDrag: null,
       };
 
       const write = (property, value) => {
@@ -329,7 +333,28 @@
         return [cx - reach.x, cx + reach.x, cy - reach.y, cy + reach.y];
       };
 
-      const usable = () => !state.released && !state.grabbed;
+      // A resize may begin after take without a title-bar press. Yield before
+      // any subsequent effect write or cleanup, including between frames.
+      const usable = () => {
+        if (!state.released && element.closest(".is-window-dragging, .is-manual-resizing")) {
+          surrender();
+        }
+        return !state.released && !state.grabbed;
+      };
+
+      const surrender = () => {
+        if (state.released || kind !== "window") return;
+        const style = getComputedStyle(element);
+        const left = Number.parseFloat(style.left) + (state.pose.x - state.home.left);
+        const top = Number.parseFloat(style.top) + (state.pose.y - state.home.top);
+        state.grabbed = true;
+        surrendered.add(element);
+        // These coordinates now belong to Home. Cleanup must never restore
+        // them, touch its independent translate channel, or cancel its pointer.
+        element.style.left = `${Math.round(left)}px`;
+        element.style.top = `${Math.round(top)}px`;
+        handle.release();
+      };
 
       /**
        * Runs `step(p)` for p in (0, 1] over `duration` kit ms. Resolves true
@@ -561,11 +586,7 @@
 
         /** Brings it home, then releases it exactly. Resolves true when it got there. */
         async restore({ duration = 450, easing = car ? "ease-in-out" : "ease-out", arc = 0 } = {}) {
-          if (state.released) return false;
-          if (state.grabbed) {
-            handle.release();
-            return true;
-          }
+          if (!usable()) return false;
           const arrived = await handle.moveTo(
             { x: state.home.left, y: state.home.top, rotate: 0 },
             { duration, easing, arc, clamp: false },
@@ -577,21 +598,31 @@
         /**
          * Exact restore at once: original inline styles and classes (the
          * page's own `is-*` state classes excepted, so a closed window stays
-         * closed), spacer gone. Safe to call twice and on a closed window.
+         * closed), spacer gone. A grabbed window keeps the visitor's placement.
+         * Safe to call twice and on a closed window.
          */
         release() {
           if (state.released) return;
+          if (
+            !state.grabbed &&
+            kind === "window" &&
+            element.closest(".is-window-dragging, .is-manual-resizing")
+          ) {
+            surrender();
+            return;
+          }
           state.released = true;
           state.claim = null;
           state.token += 1;
           live.delete(element);
-          // A drag still under way would go on writing the window's placement.
-          state.endDrag?.();
           for (const property of originals.keys()) putBack(property);
           state.spacer?.remove();
           // Materialize Chromium's lazy style attribute before removing one we added.
           if (!hadStyle && !element.style.length && element.hasAttribute("style"))
             element.removeAttribute("style");
+          // Home may have removed centering or changed other placement classes
+          // during a resize. They belong to the visitor after handoff too.
+          if (state.grabbed) return;
           const now = [...element.classList];
           for (const name of now) {
             if (!classes.includes(name) && !name.startsWith("is-")) element.classList.remove(name);
@@ -621,37 +652,9 @@
           }
           apply();
         },
-        /** The visitor pressed this window's title bar (`event`: that pointerdown). */
-        grab(event) {
-          if (state.released || channel !== "transform") return;
-          // Home's drag ends on the title bar's pointerup or pointercancel.
-          // Until then release can end it the way a cancelled pointer does.
-          const titleBar = event.target.closest(".title-bar");
-          const ended = () => {
-            titleBar.removeEventListener("pointerup", ended);
-            titleBar.removeEventListener("pointercancel", ended);
-            state.endDrag = null;
-          };
-          state.endDrag?.();
-          titleBar.addEventListener("pointerup", ended);
-          titleBar.addEventListener("pointercancel", ended);
-          state.endDrag = () =>
-            titleBar.dispatchEvent(
-              new PointerEvent("pointercancel", { pointerId: event.pointerId, bubbles: true }),
-            );
-          if (state.grabbed) return;
-          // The visitor takes the window where it is drawn, upright: turn the
-          // displacement into the left/top Home's drag reads, then hand over.
-          const style = getComputedStyle(element);
-          const left = Number.parseFloat(style.left) + (state.pose.x - state.home.left);
-          const top = Number.parseFloat(style.top) + (state.pose.y - state.home.top);
-          state.token += 1;
-          state.grabbed = true;
-          putBack("transform");
-          // Home's drag rewrites `translate`; noting its value now lets release put it back.
-          write("translate", element.style.getPropertyValue("translate"));
-          write("left", `${Math.round(left)}px`);
-          write("top", `${Math.round(top)}px`);
+        /** The visitor takes this window, by its title bar or resize gesture. */
+        grab() {
+          surrender();
         },
         closeIfHidden() {
           if (state.released || element.getClientRects().length) return;
@@ -702,12 +705,14 @@
           const win = event.target.closest?.(WINDOW_SELECTOR);
           if (
             !win ||
-            !event.target.closest(".title-bar") ||
+            event.button !== 0 ||
+            event.isPrimary === false ||
+            !event.target.closest(".title-bar, .portfolio-resize-handle, .panel-divider") ||
             event.target.closest(".title-bar-controls")
           ) {
             return;
           }
-          live.get(win)?.grab(event);
+          live.get(win)?.grab();
         },
         { capture: true },
       );
@@ -727,7 +732,11 @@
       });
       kit.onCleanup(() => slotWatcher.disconnect());
       hideWatcher = new MutationObserver(() => {
-        for (const entry of [...live.values()]) entry.closeIfHidden();
+        for (const entry of [...live.values()]) {
+          if (entry.handle.element.closest(".is-window-dragging, .is-manual-resizing")) {
+            entry.grab();
+          } else entry.closeIfHidden();
+        }
       });
       hideWatcher.observe(document.body, {
         attributes: true,

@@ -1,6 +1,46 @@
 (() => {
   const clampNumber = (value, min, max) => Math.max(min, Math.min(value, max));
 
+  /** Measures a visible tooltip only when its content or geometry changes. */
+  const createViewportTooltipPositioner = (tooltip) => {
+    let measurement = null;
+    let pointer = null;
+    const position = (nextPointer) => {
+      pointer = { clientX: nextPointer.clientX, clientY: nextPointer.clientY };
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      const text = tooltip.textContent;
+      if (
+        !measurement ||
+        measurement.text !== text ||
+        measurement.viewportWidth !== viewportWidth ||
+        measurement.viewportHeight !== viewportHeight
+      ) {
+        const { width, height } = tooltip.getBoundingClientRect();
+        measurement = { width, height, text, viewportWidth, viewportHeight };
+      }
+      const left = `${Math.max(4, Math.min(pointer.clientX + 12, viewportWidth - measurement.width - 4))}px`;
+      const top = `${Math.max(4, Math.min(pointer.clientY + 12, viewportHeight - measurement.height - 4))}px`;
+      const transform = `translate(${left}, ${top})`;
+      if (tooltip.style.transform !== transform) tooltip.style.transform = transform;
+    };
+    const refresh = () => {
+      if (!pointer || !tooltip.classList.contains("is-visible")) return;
+      measurement = null;
+      position(pointer);
+    };
+    // Font/style changes and viewport wrapping can resize a stationary tooltip.
+    const observer = new ResizeObserver((entries) => {
+      const size = entries[0]?.borderBoxSize?.[0];
+      if (size && measurement?.width === size.inlineSize && measurement?.height === size.blockSize)
+        return;
+      refresh();
+    });
+    observer.observe(tooltip);
+    window.addEventListener("resize", refresh);
+    return position;
+  };
+
   const DIGITAL_DIGIT_SOURCES = {
     0: "assets/minesweeper_assets/digital_digits/digital_0.png",
     1: "assets/minesweeper_assets/digital_digits/digital_1.png",
@@ -255,6 +295,7 @@
     chooseWeightedRandomEvent,
     clampNumber,
     createProgressLoader,
+    createViewportTooltipPositioner,
     debounceTimer,
     flashBanner,
     formatElapsedTime,

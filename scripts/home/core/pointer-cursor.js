@@ -12,7 +12,12 @@
     }
     document.body?.classList.toggle(
       POINTER_HELD_ITEM_CURSOR_CLASS,
-      pointerHeldItemCursorSources.size > 0,
+      Array.from(pointerHeldItemCursorSources).some((item) => item !== "window-drag"),
+    );
+    // Window capture owns its cursor; this flag only guards shared hit testing.
+    document.body?.classList.toggle(
+      "is-dragging-window",
+      pointerHeldItemCursorSources.has("window-drag"),
     );
   };
 
