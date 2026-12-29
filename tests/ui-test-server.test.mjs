@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { Agent, createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,8 @@ before(async () => {
   await mkdir(join(root, "assets", "empty"), { recursive: true });
   await mkdir(join(root, ".git"), { recursive: true });
   await mkdir(join(root, "assets", ".cache"), { recursive: true });
+  await mkdir(join(root, "linked-index"), { recursive: true });
+  await mkdir(join(sandbox, "elsewhere"), { recursive: true });
   await Promise.all([
     writeFile(join(sandbox, "outside.txt"), "outside the served root"),
     writeFile(join(root, "home.html"), "<!doctype html><title>home</title>"),
@@ -34,6 +36,13 @@ before(async () => {
     writeFile(join(root, ".env"), "SECRET=1"),
     writeFile(join(root, ".git", "config"), "[core]"),
     writeFile(join(root, "assets", ".cache", "entry.txt"), "cached"),
+    writeFile(join(sandbox, "elsewhere", "page.html"), "another checkout"),
+    symlink(join(root, "home.html"), join(root, "alias.html")),
+    symlink(join(root, "home.html"), join(root, ".alias.html")),
+    symlink(join(root, ".env"), join(root, "settings.txt")),
+    symlink(join(sandbox, "outside.txt"), join(root, "borrowed.txt")),
+    symlink(join(sandbox, "elsewhere"), join(root, "borrowed")),
+    symlink(join(root, ".env"), join(root, "linked-index", "index.html")),
   ]);
   server = createStaticServer({ root });
   server.listen(0, TEST_SERVER_HOST);
@@ -146,6 +155,25 @@ test("a dot-prefixed file or directory is never served", async () => {
   }
 });
 
+test("a symbolic link is judged by its name and by where it leads", async () => {
+  const alias = await send("/alias.html");
+  assert.equal(alias.status, 200);
+  assert.equal(alias.body.toString(), "<!doctype html><title>home</title>");
+
+  for (const path of [
+    "/.alias.html",
+    "/settings.txt",
+    "/borrowed.txt",
+    "/borrowed/page.html",
+    "/borrowed/",
+    "/linked-index/",
+  ]) {
+    const response = await send(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.body.length, 0, path);
+  }
+});
+
 test("a path that is not valid percent-encoding is a bad request", async () => {
   assert.equal((await send("/%E0%A4%A")).status, 400);
 });
@@ -202,6 +230,9 @@ test("a download abandoned partway leaves the server serving", async () => {
           outgoing.destroy();
           resolveAbort();
         });
+        response.once("end", () =>
+          reject(new Error(`status ${response.statusCode} ended before any byte arrived`)),
+        );
       },
     );
     outgoing.on("error", reject);
@@ -257,6 +288,11 @@ test("run as a command, it serves this checkout on the configured port", async (
     const script = await send("/tests/ui/static-server.mjs", { port: commandPort });
     assert.equal(script.status, 200);
     assert.equal(script.headers["content-type"], "text/javascript");
+    assert.deepEqual(
+      script.body,
+      await readFile(new URL("./ui/static-server.mjs", import.meta.url)),
+      "the file is this checkout's own",
+    );
   } finally {
     child.kill();
     await once(child, "exit");

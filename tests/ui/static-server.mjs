@@ -14,11 +14,12 @@
  * Two guards keep the checkout private while the server is up. A request must
  * name this server in its `Host` header, so a page on another site cannot read
  * the checkout by pointing its own hostname at the loopback address. A path
- * with a dot-prefixed segment (`.git`, `.env`, `.dev.vars`) is never served.
+ * with a dot-prefixed segment (`.git`, `.env`, `.dev.vars`) is never served,
+ * and neither is a symbolic link that leads to one or out of the checkout.
  */
 
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { createReadStream, realpathSync } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -69,26 +70,39 @@ const sendEmpty = (response, status, headers = {}) => {
 };
 
 /**
- * Maps a request path onto a file under `root`.
- *
  * @param {string} root absolute directory being served.
- * @param {string} pathname percent-encoded path from the request line.
- * @returns {string | undefined} the absolute path, or `undefined` when the
- *   path leaves `root` or passes through a dot-prefixed segment.
- * @throws {URIError} when the path is not valid percent-encoding.
+ * @param {string} path absolute path.
+ * @returns {boolean} whether `path` is inside `root` with no dot-prefixed
+ *   segment below it.
  */
-const resolveServedPath = (root, pathname) => {
-  const path = resolve(root, `.${decodeURIComponent(pathname)}`);
-  if (path !== root && !path.startsWith(root + sep)) return undefined;
-  const hidden = path
+const isServable = (root, path) =>
+  (path === root || path.startsWith(root + sep)) &&
+  !path
     .slice(root.length)
     .split(sep)
     .some((segment) => segment.startsWith("."));
-  return hidden ? undefined : path;
-};
 
-/** @returns {Promise<import("node:fs").Stats | undefined>} `undefined` when nothing is there. */
-const statOrUndefined = (path) => stat(path).catch(() => undefined);
+/**
+ * Finds what a path names on disk. A symbolic link is judged by its own name
+ * and by where it leads, so a link cannot expose a hidden file or a directory
+ * outside `root`.
+ *
+ * @param {string} root absolute directory being served, itself fully resolved.
+ * @param {string} path absolute path as requested.
+ * @returns {Promise<{path?: string, stats?: import("node:fs").Stats}>} the
+ *   resolved path and what is there; empty when nothing is, or when it may not
+ *   be served.
+ */
+const locate = async (root, path) => {
+  if (!isServable(root, path)) return {};
+  try {
+    const resolved = await realpath(path);
+    return isServable(root, resolved) ? { path: resolved, stats: await stat(resolved) } : {};
+  } catch {
+    // Nothing is there.
+    return {};
+  }
+};
 
 /**
  * Answers one request.
@@ -111,15 +125,16 @@ const serve = async (root, request, response) => {
 
   let pathname;
   let search;
-  let path;
+  let requested;
   try {
     ({ pathname, search } = new URL(request.url, "http://test-server.invalid"));
-    path = resolveServedPath(root, pathname);
+    requested = resolve(root, `.${decodeURIComponent(pathname)}`);
   } catch {
+    // The path is not valid percent-encoding.
     sendEmpty(response, 400);
     return;
   }
-  let stats = path && (await statOrUndefined(path));
+  let { path, stats } = await locate(root, requested);
   if (stats?.isDirectory()) {
     if (!pathname.endsWith("/")) {
       // Relative references on the page resolve against the directory. One
@@ -127,8 +142,7 @@ const serve = async (root, request, response) => {
       sendEmpty(response, 301, { Location: `/${pathname.replace(/^\/+/, "")}/${search}` });
       return;
     }
-    path = join(path, INDEX_FILE);
-    stats = await statOrUndefined(path);
+    ({ path, stats } = await locate(root, join(path, INDEX_FILE)));
   } else if (pathname.endsWith("/")) {
     // A file has no directory form.
     stats = undefined;
@@ -156,7 +170,8 @@ const serve = async (root, request, response) => {
  * @returns {import("node:http").Server} a server that is not yet listening.
  */
 export const createStaticServer = ({ root }) => {
-  const servedRoot = resolve(root);
+  // Resolved once, so each file's resolved path can be compared with it.
+  const servedRoot = realpathSync(root);
   return createServer((request, response) => serve(servedRoot, request, response));
 };
 

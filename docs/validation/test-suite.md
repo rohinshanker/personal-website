@@ -120,16 +120,23 @@ exact wall-clock deadline; sleeping for that delay does not establish eligibilit
 Keep the production timing rules unchanged and restore timer mocks after each test.
 
 A spec must not depend on how long a Playwright call takes. Recording a DOM
-snapshot around every call once added about 30 ms to each, and five tests
-passed only because of it. The shapes to avoid:
+snapshot around every call once slowed each one, and eight tests passed only
+because of it. The shapes to avoid:
 
 - Reading runner-side state (a mock's recorded requests, `diagnostics`) straight
   after the page action that causes it. The request or event arrives later, so
   poll the record itself.
 - Polling a state that already holds before the work starts, such as "idle"
   before a load begins as well as after it fails.
+- Checking once (`isVisible()`) for something the page shows later, such as the
+  stats window a beaten record raises about 440 ms after the win. Wait for it.
 - Comparing exact rectangles while the window's opening animation still scales
-  it.
+  it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
+  for the window; headless Chromium counts that animation in frames, so a
+  loaded machine stretches it well past its 260 ms.
+- Writing `scrollTop` while Chromium still animates a keyboard scroll. The
+  write does not stop the animation, and the rest of its travel is applied
+  afterwards. Poll the scroll to its end first.
 - Spending a hand-cranked clock's budget on a Web Animation. `element.animate()`
   keeps real time whatever the page clock says. `advanceOnettUntil` in
   `tests/ui/helpers/onett-review.mjs` holds each step to real time while a
@@ -148,13 +155,17 @@ The browser suite is CPU-bound, so its settings are chosen for CPU time.
 - **Trace.** `playwright.config.mjs` keeps a trace only for a failed test, and
   without DOM snapshots or the filmstrip: recording those for every passing
   test doubled the suite's CPU time. A failed test still gets its screenshot,
-  action log, console and network record. For snapshots, rerun the failures
-  with `npx playwright test --project=ui --last-failed --trace on`; CI does
-  that in the same job.
+  action log and console messages. Playwright 1.61 records the network log
+  only together with snapshots, so that is left out too; the `diagnostics`
+  fixture still reports failed requests in the test's own error. For the full
+  trace, rerun the failures with
+  `npx playwright test --project=ui --last-failed --trace on`; CI does that in
+  the same job.
 - **Test server.** `tests/ui/static-server.mjs` serves the checkout over
   keep-alive connections; `tests/ui-test-server.test.mjs` is its contract. It
   serves no byte ranges and no directory listings, refuses a request whose
-  `Host` is not its own, and never serves a dot-prefixed path. Home loads from
+  `Host` is not its own, and never serves a dot-prefixed path or a symbolic
+  link that leads to one or out of the checkout. Home loads from
   it in about a quarter of the time `python3 -m http.server` took, and that
   server dropped connections when every worker loaded at once.
 
@@ -182,8 +193,8 @@ When a shard's tests fail, its next step runs only those tests again with
 That step is for diagnosis: the job has already failed, and a test that passes
 the second time is still a failure. It skips itself when the first run recorded
 no failed test, because `--last-failed` with an empty record runs everything.
-It reads a copy of `test-results/.last-run.json`, because Playwright rewrites
-the record it reads and the uploaded one must stay the first run's.
+The upload action leaves out dot-files, so `.last-run.json` is never in the
+artifact; the first run's failures are in the HTML report and the job log.
 
 The first mutation, `deploy-worker`, requires `verify`, `slow`, and `browser`
 to succeed, including every browser shard and the visual job. Pages packaging

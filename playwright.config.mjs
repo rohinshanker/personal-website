@@ -23,10 +23,11 @@ export default defineConfig({
     baseURL,
     headless: true,
     screenshot: "only-on-failure",
-    // A failed test keeps its action log, console and network record. DOM
-    // snapshots and the filmstrip are left out because recording them for
-    // every passing test doubles the suite's CPU time; `--trace on` records
-    // them when a failure needs them.
+    // A failed test keeps its action log and console messages. DOM snapshots
+    // and the filmstrip are left out because recording them for every passing
+    // test doubles the suite's CPU time, and Playwright records the network
+    // log only with snapshots; `--trace on` records all three when a failure
+    // needs them.
     trace: { mode: "retain-on-failure", snapshots: false, screenshots: false },
   },
   projects: [

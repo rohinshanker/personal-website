@@ -53,23 +53,20 @@ jobs:
         id: ui-tests
         run: npm run test:ui -- --shard=${{ matrix.shard }}/15 --workers=2
       # Diagnosis only: the step above has already failed the job, and a test
-      # that passes here stays failed. The first run records no DOM snapshots
-      # or filmstrip, so the failed tests run once more with both, into their
-      # own directory beside the first run's artifacts. Playwright rewrites the
-      # failure record it reads, so this run reads a copy and the uploaded
-      # record stays the first run's.
+      # that passes here stays failed. The first run records no DOM snapshots,
+      # filmstrip or network log, so the failed tests run once more with all
+      # three, into their own directory beside the first run's artifacts.
       - name: Record full traces for the failed tests
         if: ${{ failure() && steps.ui-tests.conclusion == 'failure' }}
         timeout-minutes: 10
         env:
           UI_TEST_OUTPUT_DIR: test-results/full-trace
         run: |
-          if ! jq --exit-status '.failedTests | length > 0' test-results/.last-run.json > /dev/null; then
+          if ! jq --exit-status '.failedTests | arrays | length > 0' test-results/.last-run.json > /dev/null; then
             echo "The first run recorded no failed test, so there is nothing to trace."
             exit 0
           fi
-          cp test-results/.last-run.json "$RUNNER_TEMP/first-run.json"
-          npm run test:ui -- --last-failed --last-failed-file "$RUNNER_TEMP/first-run.json" --trace on --workers=2 --reporter=line
+          npm run test:ui -- --last-failed --last-failed-file test-results/.last-run.json --trace on --workers=2 --reporter=line
       - name: Upload browser UI artifacts
         if: always()
         # actions/upload-artifact v4.6.2

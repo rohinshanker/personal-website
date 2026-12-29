@@ -2,7 +2,12 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "./deterministic.mjs";
 import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
-import { consumeDiagnostics, REVIEW_VIEWPORTS, settleRender } from "./helpers/rendered-site.mjs";
+import {
+  consumeDiagnostics,
+  REVIEW_VIEWPORTS,
+  settleRender,
+  settleWindowAnimations,
+} from "./helpers/rendered-site.mjs";
 import {
   createIssuedGameResponder,
   nearWinSolitaireInitial,
@@ -895,8 +900,10 @@ for (const viewport of victoryViewports) {
       .toBeGreaterThanOrEqual(2);
     await expect.poll(() => canvas.evaluate((element) => element.width)).toBeGreaterThan(0);
     await expect(canvas).toBeVisible();
-    // Measure the overlay only once its fonts, images, and layout have settled.
+    // Measure the overlay only once its fonts, images, and layout have settled
+    // and the window has stopped scaling.
     await settleRender(page);
+    await settleWindowAnimations(solitaireWindow);
 
     const geometry = await page.evaluate(() => {
       const boardElement = document.querySelector("#sol-board");

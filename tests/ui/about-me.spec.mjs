@@ -89,6 +89,14 @@ const prepareAboutPage = async (page, { reducedMotion = "reduce" } = {}) => {
   await page.goto("/home.html", { waitUntil: "domcontentloaded" });
 };
 
+/**
+ * How far a scroller is from its end. Chromium animates a keyboard scroll, and
+ * a `scrollTop` written while it runs does not stop it: the rest of the travel
+ * is applied afterwards. Poll this to zero before resetting the scroller.
+ */
+const distanceFromBottom = (scroller) =>
+  scroller.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+
 const aboutMetrics = (page) =>
   page.evaluate(() => {
     const rect = (selector) => {
@@ -768,9 +776,7 @@ test("About Me is complete, scrollable, and responsive", async ({ page }) => {
 
       await aboutBody.focus();
       await aboutBody.press("End");
-      await expect
-        .poll(() => aboutBody.evaluate((element) => element.scrollTop))
-        .toBeGreaterThan(0);
+      await expect.poll(() => distanceFromBottom(aboutBody)).toBeLessThanOrEqual(1);
       await expect(page.locator(".about-signoff")).toBeInViewport();
 
       await page.evaluate(() => {
@@ -836,9 +842,7 @@ test("About Me keeps its Close button reachable in compact phone viewports", asy
 
       await aboutBody.focus();
       await aboutBody.press("End");
-      await expect
-        .poll(() => aboutBody.evaluate((element) => element.scrollTop))
-        .toBeGreaterThan(0);
+      await expect.poll(() => distanceFromBottom(aboutBody)).toBeLessThanOrEqual(1);
       await expect(page.locator(".about-signoff")).toBeInViewport();
       const bottomMetrics = await aboutMetrics(page);
       expect(bottomMetrics.titleBar.top).toBeCloseTo(topMetrics.titleBar.top, 1);

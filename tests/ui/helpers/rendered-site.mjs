@@ -472,6 +472,18 @@ export const settleFrames = (page, frames = 2) =>
   );
 
 /**
+ * Waits for a window's own animations to end. A window scales while it opens,
+ * so a rectangle read before then is not its resting geometry, and visibility
+ * alone does not say the animation is over.
+ *
+ * @param {import("@playwright/test").Locator} win
+ */
+export const settleWindowAnimations = (win) =>
+  win.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+
+/**
  * Waits until fonts and every laid-out image have finished decoding, so a
  * screenshot cannot capture a half-painted frame.
  *

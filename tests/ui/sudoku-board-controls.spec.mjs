@@ -423,12 +423,13 @@ test("keys pressed on the solved dialog leave the finished board alone", async (
   await expect(win.locator("#sudoku-status")).toHaveText("Solved");
   await expect(solveOk).toBeVisible();
 
-  // The record handoff may raise the stats window; bring Sudoku back on top.
+  // A first solve beats the record, and the record handoff raises the stats
+  // window over the board a few hundred milliseconds later. Wait for it, then
+  // bring Sudoku back on top.
   const statsWindow = page.locator("#game-stats-window-sudoku");
-  if (await statsWindow.isVisible()) {
-    await statsWindow.locator('[data-close="game-stats-sudoku"]').click();
-    await expect(statsWindow).toBeHidden();
-  }
+  await expect(statsWindow).toBeVisible();
+  await statsWindow.locator('[data-close="game-stats-sudoku"]').click();
+  await expect(statsWindow).toBeHidden();
   await win.locator(".title-bar").first().click();
   await solveOk.focus();
   await expect(solveOk).toBeFocused();

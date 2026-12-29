@@ -7,6 +7,7 @@ import {
   openHomeDesktop,
   REVIEW_VIEWPORTS,
   settleFrames,
+  settleWindowAnimations,
 } from "./helpers/rendered-site.mjs";
 import {
   createIssuedGameResponder,
@@ -94,10 +95,8 @@ const stagePresentation = async (page, options = {}) => {
   });
   const win = page.locator('[data-app-window="solitaire"]');
   await expect(win).toBeVisible();
-  // The window scales while it opens, and callers compare exact rectangles.
-  await win.evaluate((element) =>
-    Promise.all(element.getAnimations().map((animation) => animation.finished)),
-  );
+  // Callers compare exact rectangles.
+  await settleWindowAnimations(win);
 };
 
 /**

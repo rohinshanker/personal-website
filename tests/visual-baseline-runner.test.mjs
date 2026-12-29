@@ -231,7 +231,7 @@ test("CI traces a failed browser test in full without changing the verdict", asy
   );
   assert.equal(step["continue-on-error"], undefined);
   assert.equal(steps[suite]["continue-on-error"], undefined);
-  assert.ok(Number.isInteger(step["timeout-minutes"]), "a broken build must not trace for long");
+  assert.equal(step["timeout-minutes"], 10, "a broken build must not trace for long");
   assert.deepEqual(
     step.env,
     { UI_TEST_OUTPUT_DIR: "test-results/full-trace" },
@@ -240,16 +240,16 @@ test("CI traces a failed browser test in full without changing the verdict", asy
   assert.equal(
     step.run,
     [
-      // An empty failure record would make Playwright rerun every test.
-      "if ! jq --exit-status '.failedTests | length > 0' test-results/.last-run.json > /dev/null; then",
+      // Playwright reruns every test when the record lists none, or when the
+      // list is not an array.
+      "if ! jq --exit-status '.failedTests | arrays | length > 0' test-results/.last-run.json > /dev/null; then",
       '  echo "The first run recorded no failed test, so there is nothing to trace."',
       "  exit 0",
       "fi",
-      // Playwright rewrites the record it reads; the upload keeps the first run's.
-      'cp test-results/.last-run.json "$RUNNER_TEMP/first-run.json"',
-      // The same failures, unsharded, with snapshots, and without replacing
-      // the first run's HTML report.
-      'npm run test:ui -- --last-failed --last-failed-file "$RUNNER_TEMP/first-run.json" --trace on --workers=2 --reporter=line',
+      // The same failures, unsharded, with a full trace, and without replacing
+      // the first run's HTML report. The record is read from the first run's
+      // directory, because this run's own directory has none.
+      "npm run test:ui -- --last-failed --last-failed-file test-results/.last-run.json --trace on --workers=2 --reporter=line",
       "",
     ].join("\n"),
   );
