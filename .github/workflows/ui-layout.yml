@@ -12,13 +12,13 @@ concurrency:
 
 jobs:
   ui:
-    name: Layout, behaviour, and accessibility (${{ matrix.shard }}/5)
+    name: Layout, behaviour, and accessibility (${{ matrix.shard }}/15)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - name: Check out source
         # actions/checkout v6.0.2
@@ -50,7 +50,23 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
       - name: Run browser UI tests
-        run: npm run test:ui -- --shard=${{ matrix.shard }}/5 --workers=2
+        id: ui-tests
+        run: npm run test:ui -- --shard=${{ matrix.shard }}/15 --workers=2
+      # Diagnosis only: the step above has already failed the job, and a test
+      # that passes here stays failed. The first run records no DOM snapshots,
+      # filmstrip or network log, so the failed tests run once more with all
+      # three, into their own directory beside the first run's artifacts.
+      - name: Record full traces for the failed tests
+        if: ${{ failure() && steps.ui-tests.conclusion == 'failure' }}
+        timeout-minutes: 10
+        env:
+          UI_TEST_OUTPUT_DIR: test-results/full-trace
+        run: |
+          if ! jq --exit-status --slurp 'length == 1 and (.[0].failedTests | type == "array" and length > 0)' test-results/.last-run.json > /dev/null; then
+            echo "The first run recorded no failed test, so there is nothing to trace."
+            exit 0
+          fi
+          npm run test:ui -- --last-failed --last-failed-file test-results/.last-run.json --trace on --workers=2 --reporter=line
       - name: Upload browser UI artifacts
         if: always()
         # actions/upload-artifact v4.6.2

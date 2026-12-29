@@ -1,12 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-import {
-  resolveUiTestBaseUrl,
-  resolveUiTestOutputDir,
-  resolveUiTestPort,
-} from "./tests/ui/server-config.mjs";
+import { resolveUiTestBaseUrl, resolveUiTestOutputDir } from "./tests/ui/server-config.mjs";
 
-const port = resolveUiTestPort();
 const baseURL = resolveUiTestBaseUrl();
 
 /** Pixel baselines are generated and compared in one pinned Linux container. */
@@ -28,7 +23,12 @@ export default defineConfig({
     baseURL,
     headless: true,
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    // A failed test keeps its action log and console messages. DOM snapshots
+    // and the filmstrip are left out because recording them for every passing
+    // test doubles the suite's CPU time, and Playwright records the network
+    // log only with snapshots; `--trace on` records all three when a failure
+    // needs them.
+    trace: { mode: "retain-on-failure", snapshots: false, screenshots: false },
   },
   projects: [
     {
@@ -50,9 +50,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `python3 -m http.server ${port} --bind 127.0.0.1`,
-    // http.server logs every request to stderr, so surface it only when a
-    // startup problem is being diagnosed.
+    // Reads the same UI_TEST_PORT this file does.
+    command: "node tests/ui/static-server.mjs",
     stderr: process.env.UI_TEST_SERVER_LOGS === "1" ? "pipe" : "ignore",
     stdout: "ignore",
     url: `${baseURL}/home.html`,

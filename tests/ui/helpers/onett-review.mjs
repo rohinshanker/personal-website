@@ -27,11 +27,46 @@ export const freezeOnettClock = async (page) => {
   await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2030-01-02T00:00:00Z"));
 };
+
+const STEP_MS = 32;
+
+/**
+ * True while a Web Animation with an end is running. The page clock does not
+ * drive those: the shake, a carried icon and a dust grain keep real time.
+ */
+const hasRealTimeAnimation = () =>
+  document
+    .getAnimations()
+    .some(
+      (animation) =>
+        animation.playState === "running" &&
+        Number.isFinite(animation.effect.getComputedTiming().endTime),
+    );
+
+/**
+ * Advances the frozen page clock one frame at a time until `predicate` holds.
+ *
+ * While a finite animation runs, a step takes as long in real time as it
+ * advances the clock, so the two finish in the order they would on the live
+ * site and `limit` is never spent waiting for an animation the clock cannot
+ * move. Between animations the clock runs as fast as the page answers.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {(arg: unknown) => unknown} predicate evaluated in the page each step.
+ * @param {unknown} [arg] passed to `predicate`.
+ * @param {number} [limit] page-clock milliseconds to spend before failing.
+ * @returns {Promise<unknown>} the first truthy value `predicate` returns.
+ */
 export const advanceOnettUntil = async (page, predicate, arg, limit = 60000) => {
-  for (let elapsed = 0; elapsed < limit; elapsed += 32) {
+  for (let elapsed = 0; elapsed < limit; elapsed += STEP_MS) {
     const value = await page.evaluate(predicate, arg);
     if (value) return value;
-    await page.clock.fastForward(32);
+    const stepStarted = performance.now();
+    await page.clock.fastForward(STEP_MS);
+    if (await page.evaluate(hasRealTimeAnimation)) {
+      const remaining = STEP_MS - (performance.now() - stepStarted);
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
   }
   throw new Error("Onett virtual-time condition did not settle");
 };

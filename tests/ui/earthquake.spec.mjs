@@ -505,15 +505,12 @@ test("failed event script load is silent, invisible and retryable", async ({
 }) => {
   await prepare(page, { width: 1280, height: 800 });
   await page.route("**/scripts/home/events/earthquake.js?*", (route) => route.abort("failed"));
-  // The script is idle both before the dependency chain starts and after
-  // the failure. Wait for the request itself before checking for recovery.
-  await Promise.all([
-    page.waitForEvent(
-      "requestfailed",
-      (request) => new URL(request.url()).pathname === "/scripts/home/events/earthquake.js",
-    ),
-    trigger(page),
-  ]);
+  await trigger(page);
+  // The script is "idle" before its load starts as well as after it fails, so
+  // wait for the failure itself to reach the runner on both channels.
+  await expect
+    .poll(() => [diagnostics.requestFailures.length, diagnostics.consoleErrors.length])
+    .toEqual([1, 1]);
   await expect
     .poll(() => page.evaluate(() => window.homeResources.resourceState("earthquake")))
     .toBe("idle");

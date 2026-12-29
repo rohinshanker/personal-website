@@ -7,6 +7,7 @@ import {
   openHomeDesktop,
   REVIEW_VIEWPORTS,
   settleFrames,
+  settleWindowAnimations,
 } from "./helpers/rendered-site.mjs";
 import {
   createIssuedGameResponder,
@@ -92,7 +93,10 @@ const stagePresentation = async (page, options = {}) => {
     ok: true,
     message: "Staged a local Solitaire win. Press the check button to auto-solve.",
   });
-  await expect(page.locator('[data-app-window="solitaire"]')).toBeVisible();
+  const win = page.locator('[data-app-window="solitaire"]');
+  await expect(win).toBeVisible();
+  // Callers compare exact rectangles.
+  await settleWindowAnimations(win);
 };
 
 /**

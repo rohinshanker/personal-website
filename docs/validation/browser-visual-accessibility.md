@@ -27,13 +27,13 @@ random events, cleared storage, and a decoded-render wait.
 ## CI release gate
 
 `ui-layout.yml` is a reusable workflow called once by the release workflow at
-its own commit. Three UI shards run with two workers each and zero retries;
+its own commit. Fifteen UI shards run with two workers each and zero retries;
 all shards continue after a peer fails so their diagnostics remain available.
 The visual job uses the pinned ARM container. Both Worker and Pages releases
 wait for browser/visual success as well as the fast and full slow Node tiers.
 
 CI uploads per-shard traces, failure media, and HTML reports. Reproduce a shard
-with `npm run test:ui -- --shard=1/3 --workers=2`, changing the shard number and
+with `npm run test:ui -- --shard=1/15 --workers=2`, changing the shard number and
 giving concurrent local runs separate ports/output directories. The
 expected-failure diagnostic probes are deliberate tests of the failure gate,
 not application failures.
@@ -47,7 +47,7 @@ not application failures.
 | --- | --- | --- |
 | `UI_TEST_PORT` | `4173` | Port the suite serves this checkout on. |
 | `UI_TEST_OUTPUT_DIR` | `test-results` | Traces and failure media. |
-| `UI_TEST_SERVER_LOGS` | unset | `1` pipes the static server's stderr. |
+| `UI_TEST_SERVER_LOGS` | unset | `1` pipes the test server's stderr, where a startup error appears. |
 
 **The suite always starts and owns its own server.** A responding URL does not
 establish which checkout is behind it, and matching a couple of HTML files

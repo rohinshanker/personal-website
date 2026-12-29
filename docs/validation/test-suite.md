@@ -2,7 +2,7 @@
 
 - Purpose: Define test coverage, isolation, timing, and release acceptance contracts.
 - Scope: Node behavior and source contracts, browser UI, Game Stats and Clash Royale Workers, generated artifacts, security, and CI.
-- Last verified: 2026-11-08
+- Last verified: 2026-12-28
 
 ## Test tiers
 
@@ -119,11 +119,61 @@ timer callback and assert the scheduled delay. A real timer can wake before the
 exact wall-clock deadline; sleeping for that delay does not establish eligibility.
 Keep the production timing rules unchanged and restore timer mocks after each test.
 
+A spec must not depend on how long a Playwright call takes. Recording a DOM
+snapshot around every call once slowed each one, and nine tests passed only
+because of it. The shapes to avoid:
+
+- Reading runner-side state (a mock's recorded requests, `diagnostics`) straight
+  after the page action that causes it. The request or event arrives later, so
+  poll the record itself.
+- Polling a state that already holds before the work starts, such as "idle"
+  before a load begins as well as after it fails.
+- Checking once (`isVisible()`) for something the page shows later, such as the
+  stats window a beaten record raises about 440 ms after the win. Wait for it.
+- Comparing exact rectangles while the window's opening animation still scales
+  it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
+  for the window; headless Chromium counts that animation in frames, so a
+  loaded machine stretches it well past its 260 ms. A Game Stats window is
+  also clamped into the viewport one frame after that animation, and carries
+  `data-game-stats-viewport-clamp-scheduled` until it is; wait for the
+  attribute to go before checking that the window fits.
+- Writing `scrollTop` while Chromium still animates a keyboard scroll. The
+  write does not stop the animation, and the rest of its travel is applied
+  afterwards. Poll the scroll to its end first.
+- Spending a hand-cranked clock's budget on a Web Animation. `element.animate()`
+  keeps real time whatever the page clock says. `advanceOnettUntil` in
+  `tests/ui/helpers/onett-review.mjs` holds each step to real time while a
+  finite animation runs; a new crank must do the same.
+
 Keep screenshots for reviewed visual baselines or documented review evidence.
 Automatic failure screenshots and traces cover routine failure diagnosis.
 Independent tests own their browser/storage/mocks and output paths so
 `fullyParallel` remains safe; do not reuse a shared screenshot filename or a
 production player profile across concurrent cases.
+
+## Speed
+
+The browser suite is CPU-bound, so its settings are chosen for CPU time.
+
+- **Trace.** `playwright.config.mjs` keeps a trace only for a failed test, and
+  without DOM snapshots or the filmstrip: recording those for every passing
+  test doubled the suite's CPU time. A failed test still gets its screenshot,
+  action log and console messages. Playwright 1.61 records the network log
+  only together with snapshots, so that is left out too; the `diagnostics`
+  fixture still reports failed requests in the test's own error. For the full
+  trace, rerun the failures with
+  `npx playwright test --project=ui --last-failed --trace on`; CI does that in
+  the same job.
+- **Test server.** `tests/ui/static-server.mjs` serves the checkout over
+  keep-alive connections; `tests/ui-test-server.test.mjs` is its contract. It
+  serves no byte ranges and no directory listings, refuses a request whose
+  `Host` is not its own, and never serves a dot-prefixed path or a symbolic
+  link that leads to one or out of the checkout. Home loads from
+  it in about a quarter of the time `python3 -m http.server` took, and that
+  server dropped connections when every worker loaded at once.
+
+Compare CPU-seconds (`/usr/bin/time -p`) or paired runs of one sample when
+measuring a change. Other sessions on the same machine distort wall-clock time.
 
 ## CI and deployment
 
@@ -135,11 +185,19 @@ environment gate the owner approves by hand; pushing to `main` runs every check
 but publishes nothing until then. A newer push still cancels a run that is
 waiting for approval.
 
-The UI job runs five shards, two workers per shard, with `fail-fast: false` and
-`retries: 0`. Tests are individually parallelizable. Each shard uploads a
+The UI job runs fifteen shards, two workers per shard, with `fail-fast: false`
+and `retries: 0`. Tests are individually parallelizable. Each shard uploads a
 separate trace/failure-media/HTML-report artifact; the visual job runs in the
 pinned ARM container. A failed shard remains a failure instead of being hidden
 by a retry.
+
+When a shard's tests fail, its next step runs only those tests again with
+`--trace on` into `test-results/full-trace`, beside the first run's artifacts.
+That step is for diagnosis: the job has already failed, and a test that passes
+the second time is still a failure. It skips itself when the first run recorded
+no failed test, because `--last-failed` with an empty record runs everything.
+The upload action leaves out dot-files, so `.last-run.json` is never in the
+artifact; the first run's failures are in the HTML report and the job log.
 
 The first mutation, `deploy-worker`, requires `verify`, `slow`, and `browser`
 to succeed, including every browser shard and the visual job. Pages packaging
@@ -181,10 +239,10 @@ To reproduce an individual CI shard locally, assign a unique port/output path:
 ```bash
 CI=1 UI_TEST_PORT=4281 UI_TEST_OUTPUT_DIR=test-results/shard-1 \
   PLAYWRIGHT_HTML_REPORT=test-results/shard-1/report \
-  npm run test:ui -- --shard=1/5 --workers=2
+  npm run test:ui -- --shard=1/15 --workers=2
 ```
 
-Run shards 2/5 through 5/5 with their own ports, output paths, and HTML report directories when running concurrently.
+Give each other shard its own port, output path, and HTML report directory when running several concurrently.
 
 Run the pinned visual container after the local UI shards finish. Concurrent
 host browser shards can slow the container's local asset delivery enough to hit
@@ -209,7 +267,7 @@ Keep transient reports under ignored `test-results/`, `playwright-report/`, or
   the visitor can see an element.
 - Wait for non-zero decoded sprite dimensions before canvas sampling. Image
   completion alone does not guarantee a carousel's loading state has settled.
-- The Python test server does not serve byte ranges. For a later video frame,
+- The test server does not serve byte ranges. For a later video frame,
   wait for presented playback progress and pause it; do not assume assigning
   `currentTime` successfully seeks. Assert actual canvas pixels before keeping
   a decoded-media screenshot.
