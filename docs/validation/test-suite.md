@@ -120,7 +120,7 @@ exact wall-clock deadline; sleeping for that delay does not establish eligibilit
 Keep the production timing rules unchanged and restore timer mocks after each test.
 
 A spec must not depend on how long a Playwright call takes. Recording a DOM
-snapshot around every call once slowed each one, and eight tests passed only
+snapshot around every call once slowed each one, and nine tests passed only
 because of it. The shapes to avoid:
 
 - Reading runner-side state (a mock's recorded requests, `diagnostics`) straight
@@ -133,7 +133,10 @@ because of it. The shapes to avoid:
 - Comparing exact rectangles while the window's opening animation still scales
   it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
   for the window; headless Chromium counts that animation in frames, so a
-  loaded machine stretches it well past its 260 ms.
+  loaded machine stretches it well past its 260 ms. A Game Stats window is
+  also clamped into the viewport one frame after that animation, and carries
+  `data-game-stats-viewport-clamp-scheduled` until it is; wait for the
+  attribute to go before checking that the window fits.
 - Writing `scrollTop` while Chromium still animates a keyboard scroll. The
   write does not stop the animation, and the rest of its travel is applied
   afterwards. Poll the scroll to its end first.

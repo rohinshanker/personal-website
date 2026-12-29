@@ -768,6 +768,9 @@ const expectGlobalSudokuResult = async (statsWindow, scenario) => {
 };
 
 const expectStatsWindowContained = async (page, statsWindow) => {
+  // The site clamps a stats window into the viewport one frame after its
+  // opening animation ends. Until then it is scaled and can overhang.
+  await expect(statsWindow).not.toHaveAttribute("data-game-stats-viewport-clamp-scheduled");
   const layout = await statsWindow.evaluate((windowElement) => {
     const bounds = windowElement.getBoundingClientRect();
     const body = windowElement.querySelector(".window-body");
