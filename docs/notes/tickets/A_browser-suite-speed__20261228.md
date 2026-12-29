@@ -37,13 +37,13 @@ Both fail on the old harness too and are not caused by this change.
 
 ## Checks run
 
-On `694a6af9` unless a commit is named. Machine load from other sessions made wall-clock times noisy; CPU-seconds are the fairer comparison.
+On `42eab0ab` unless a commit is named. Machine load from other sessions made wall-clock times noisy; CPU-seconds are the fairer comparison.
 
 - Node tier: 1,470 of 1,470. Syntax check, Biome, secret scan and `git diff --check` pass.
 - Server contract `tests/ui-test-server.test.mjs`: 16 of 16. Four deliberate breakages of the link handling were each caught.
 - Workflow and config contracts: 18 deliberate breakages of `ui-layout.yml` and `playwright.config.mjs` were each caught.
 - Trace step, rehearsed with the workflow's own script and a deliberately failing test: it reran exactly that one test; the full trace held 153 DOM snapshots and 180 network entries against none of either in the first run's trace; the first run's artifacts and HTML report were unchanged. An empty list, a list that is not an array, two JSON documents, text that is not JSON and a missing file all skip.
-- Repaired tests: the first five, four spec files five times over, 470 of 470 on `033b49ed`. The last three, 20 of 20 each on `e009759b`; before the repair About Me failed 10 of 20 and Sudoku 9 of 20, and both pass 20 of 20 on `4151052b`.
+- Repaired tests: the first five, four spec files five times over, 470 of 470 on `033b49ed`. The next three, 20 of 20 each on `e009759b`; before the repair About Me failed 10 of 20 and Sudoku 9 of 20, and both pass 20 of 20 on `4151052b`. The Snake check, with frames slowed by a sampler, failed 6 of 6 before the repair and passed 6 of 6 after; the Snake and Sudoku publish specs then passed five times over, 215 of 215.
 - Visual baselines in the pinned container: 9 of 9 on `033b49ed` and on `e009759b`.
 - Whole browser suite, 896 tests:
 
@@ -51,7 +51,9 @@ On `694a6af9` unless a commit is named. Machine load from other sessions made wa
 | --- | --- | --- | --- | --- |
 | `4151052b` (before) | 5 | 880 passed; 14 of the 16 failures were dropped connections from the Python server | 21.3 min | 7,121 |
 | `033b49ed` | 5 | 892 passed; the four failures are the three later repairs and the earthquake flake | 13.0 min | 3,385 |
-| `e009759b` | 8 | 892 passed; four timeouts and the clock failure above, with the load average above 100 because the visual container ran beside it. Each passes 10 of 10 at normal load | 12.4 min | 3,792 |
+| `e009759b` | 8 | 892 passed; three timeouts and the clock failure above, with the load average above 100 because the visual container ran beside it. Each passes 10 of 10 at normal load | 12.4 min | 3,792 |
+| `694a6af9` | 5 | 895 passed; the one failure is the Snake stats-window check, since repaired | 11.6 min | 3,092 |
+| `42eab0ab` | 5 | 896 passed | 11.8 min | 3,086 |
 
-- Independent review: a read-only Codex reviewer read `033b49ed` and then `e009759b`. Its four findings on the first commit were verified and fixed, it confirmed the fixes and the three later repairs, and its last finding (the two-document record) is fixed in `694a6af9`, which it has not read.
+- Independent review: a read-only Codex reviewer read `033b49ed` and then `e009759b`. Its four findings on the first commit were verified and fixed, it confirmed the fixes and the three later repairs, and its last finding (the two-document record) is fixed in `694a6af9`. It has not read that commit or the Snake repair in `42eab0ab`.
 - Not run: the workflow itself. Fifteen shards, the trace step on a runner and the release graph are unproven until the branch is pushed. The projection from the last green run's timings is about three minutes of tests in the slowest shard.
