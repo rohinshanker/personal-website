@@ -469,14 +469,20 @@ const closeStatsWindow = async (page, game, app, stats) => {
 };
 
 const assertNoHorizontalOverflow = async (page, stats) => {
+  // The window is clamped a frame after its opening animation ends. While it
+  // opens it is drawn scaled, so its first frames sit inside any viewport.
   await expect
     .poll(
       () =>
         stats.evaluate((windowElement) => {
           const rect = windowElement.getBoundingClientRect();
-          return rect.left >= 0 && rect.right <= window.innerWidth;
+          return (
+            !windowElement.classList.contains("is-opening") &&
+            rect.left >= 0 &&
+            rect.right <= window.innerWidth
+          );
         }),
-      { message: "stats window should finish clamping inside the viewport" },
+      { message: "stats window should finish opening and clamping inside the viewport" },
     )
     .toBe(true);
 
