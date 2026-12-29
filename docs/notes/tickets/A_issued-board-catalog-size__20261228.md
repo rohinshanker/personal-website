@@ -4,9 +4,9 @@
 - Status: active
 - Opened: 2026-12-28
 - Updated: 2026-12-28
-- Current State: Built and committed on local branch `agent/leaderboard-audit-and-cursor`, not pushed. The table now holds 256 Sudoku puzzles in each of the six levels (1,536; it held 16 each, 96) and 256 Solitaire deals (2,048 boards with the eight suit relabelings; it held 48 deals, 384 boards). The owner asked for a larger table on 2026-12-28 ("rebuilt the table larger.") and named no sizes; the sizes are the coordinator's choice and are listed below for him. It takes effect when the Worker deploys.
+- Current State: Built and committed on local branch `agent/leaderboard-audit-and-cursor`, not pushed. The table now holds 256 Sudoku puzzles in each of the six levels (1,536; it held 16 each, 96) and 256 Solitaire deals (2,048 boards with the eight suit relabelings; it held 48 deals, 384 boards). The owner asked for a larger table on 2026-12-28 ("rebuilt the table larger.") and named no sizes; the coordinator chose them and he confirmed them the same day ("Keep 256 and 256"). Asked whether to push, he chose to hold. It takes effect when the Worker deploys.
 - Verification: See below.
-- Cleanup: After the push deploys and the owner has accepted or changed the sizes, delete this ticket and its queue row. How to resize the table is already in `docs/validation/leaderboard-result-verification.md`, "Shared rules and catalog".
+- Cleanup: After the push deploys, delete this ticket and its queue row. How to resize the table is already in `docs/validation/leaderboard-result-verification.md`, "Shared rules and catalog".
 
 Agent-written; the owner has read a summary in chat, not this file.
 
@@ -19,7 +19,9 @@ Agent-written; the owner has read a summary in chat, not this file.
 
 The 96 puzzles and 48 deals of the old table are the first entries of the new one, in the same order. A session stores the board it was issued, so a game in progress when the Worker deploys keeps its board.
 
-## Choices for the owner
+## Choices
+
+The first two were put to the owner on 2026-12-28 and he kept both as built. The third was reported to him, not asked.
 
 1. 256 puzzles per Sudoku level. He named no number; "a few hundred per level" was the coordinator's earlier wording to him.
 2. Solitaire grown too, to 256 deals. His message did not say which game.

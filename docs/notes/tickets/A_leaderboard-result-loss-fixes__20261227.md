@@ -4,9 +4,9 @@
 - Status: active
 - Opened: 2026-12-27
 - Updated: 2026-12-28
-- Current State: Built, reviewed and gated on local branch `agent/leaderboard-audit-and-cursor` (worktree `/Users/Rohin/Desktop/coding_stuff/.worktrees/leaderboard-audit`), which starts from the modeling commit `4083ab4d` so the three pieces can go to `main` as one push. Nothing is pushed and nothing was sent to the production Worker. The owner asked for the work and a commit on 2026-12-27; a push needs his word, and the release run his approval. On 2026-12-28 he approved all twenty of the agents' choices below. The two limits left in place are still open with him, and he has not said to push.
+- Current State: Built, reviewed and gated on local branch `agent/leaderboard-audit-and-cursor` (worktree `/Users/Rohin/Desktop/coding_stuff/.worktrees/leaderboard-audit`), which starts from the modeling commit `4083ab4d` so the three pieces can go to `main` as one push. Nothing is pushed and nothing was sent to the production Worker. The owner asked for the work and a commit on 2026-12-27; a push needs his word, and the release run his approval. On 2026-12-28 he approved all twenty of the agents' choices below and accepted the two limits left in place. Asked the same day whether to push, he chose to hold; the branch stays local until he says otherwise.
 - Verification: On the integrated tree, 2026-12-27: `node --test tests/*.test.mjs` 1591 of 1591; secret scan, syntax check, Biome lint (no errors), `git diff --check` and `update-game-integrity --check` pass; `npm run test:ui` 973 of 973; `npm run test:visual` 9 of 9 in the pinned container. `tests/ui/result-loss-acceptance.spec.mjs` plays real games in a page against the Worker's own code over a private SQLite database: 16 of 16 pass, and the 12 probes for M1 to M9 fail on the unfixed tree `b2d9668d`. Each patch has a "ready" from a reviewer of the other provider. Not verified: a physical phone, Web Locks in Firefox and Safari, a real browser's keepalive body limit, a changed system clock or a throttled page in a real browser, and the production Worker.
-- Cleanup: After the push deploys and a result is seen on the live leaderboard, delete this ticket and its queue row. The rules already live in `docs/validation/leaderboard-result-verification.md`, `game-stats-backend.md`, `game-stats-refresh-control.md`, `game-stats-multiplayer.md` and `sudoku-board-controls.md`. Remove the writer branches and worktrees (`agent/audit-session-transport`, `-r2`, `-r3`, `agent/audit-publication`, `agent/audit-sudoku-restore`, `agent/audit-text-cursor`) by `/Users/Rohin/docs/validation/worktree-removal.md`.
+- Cleanup: After the push deploys and a result is seen on the live leaderboard, delete this ticket and its queue row. The rules already live in `docs/validation/leaderboard-result-verification.md`, `game-stats-backend.md`, `game-stats-refresh-control.md`, `game-stats-multiplayer.md` and `sudoku-board-controls.md`. Remove the writer branches and worktrees (`agent/audit-session-transport`, `-r2`, `-r3`, `agent/audit-publication`, `agent/audit-sudoku-restore`, `agent/audit-text-cursor`) by `/Users/Rohin/docs/validation/worktree-removal.md` once the release has deployed; the owner chose on 2026-12-28 to keep them until then.
 
 Agent-written; the owner has read a summary in chat, not this file.
 
@@ -77,7 +77,7 @@ Sudoku (M5 to M7):
 
 ## Limits left in place
 
-Coordinator's decisions, still for the owner to accept or reopen:
+Coordinator's decisions. The owner accepted both on 2026-12-28, choosing "Accept the limit" for each when asked:
 
 - A page closed while its win is still waiting on a timing request leaves nothing to resume. The player is told once and the result stays local.
 - A rate-limit answer on a timing or finish request that names a wait longer than 30 seconds is final for that game.
