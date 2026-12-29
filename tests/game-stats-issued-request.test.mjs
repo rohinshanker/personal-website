@@ -50,6 +50,14 @@ test("verified issuance retries a release mismatch and clears its waiting state"
   assert.deepEqual(changes, ["release-waiting", "release-waiting", "ready"]);
 });
 
+test("prefetch conflicts do not retry or change the active game's sync status", async () => {
+  const { context, requests, changes } = load({ statuses: [409, 200] });
+  await assert.rejects(context.request("/sessions", {}, { prefetch: true }), { status: 409 });
+  assert.equal(requests.length, 1);
+  assert.equal("prefetch" in requests[0].options, false);
+  assert.deepEqual(changes, []);
+});
+
 test("retry exhaustion, other errors and non-issuance conflicts preserve the actual error", async () => {
   for (const [path, status, count] of [
     ["/sessions", 409, 3],

@@ -188,8 +188,33 @@ for (const viewport of viewports) {
   }) => {
     test.setTimeout(60_000);
     await installSeed(page);
-    await openSolitaire(page, viewport);
+    const api = await openSolitaire(page, viewport);
     await expectStandardInitialBoard(page);
+    const first = api.verified.boardFor("solitaire");
+    expect(api.sessionRequests).toHaveLength(1);
+    await page.locator("#sol-stock").click();
+    await expect.poll(() => api.sessionRequests.length).toBe(2);
+    const next = api.verified.boardFor("solitaire");
+    expect(api.sessionRequests[1].recentSolitaireLayouts).toEqual([first.solitaireLayout]);
+    await expect.poll(() => api.verified.timing.map(({ id }) => id)).toEqual([first.id]);
+    const readHistory = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("personalSiteSolitaireLayoutsV1")));
+    expect(await readHistory()).toEqual([first.solitaireLayout]);
+    await page.locator("#sol-undo").click();
+    if (await page.locator("#sol-auto-solve").isVisible()) {
+      await page.locator("#sol-auto-solve").click();
+    }
+    await page.locator("#sol-reset").click();
+    await expectStandardInitialBoard(page);
+    await expect.poll(() => api.verified.timing.map(({ id }) => id)).toEqual([first.id, next.id]);
+    expect(api.sessionRequests).toHaveLength(2);
+    expect(await readHistory()).toEqual([first.solitaireLayout, next.solitaireLayout]);
+    expect(
+      await page.evaluate(() => window.homeSolitaire.solState.stock.map((card) => card.id)),
+    ).toEqual(next.initial.stock);
+    await page.locator('[data-app-window="solitaire"]').screenshot({
+      path: test.info().outputPath("solitaire-prefetched.png"),
+    });
     const geometry = await page.locator(".sol-app").evaluate((app) => {
       const rect = app.getBoundingClientRect();
       return {
@@ -251,7 +276,7 @@ test("a generated Solitaire deal wins through the public controls", async ({ pag
   await stock.focus();
   await expect(stock).toBeFocused();
   await page.keyboard.press("Enter");
-  expect(api.sessionRequests).toHaveLength(1);
+  await expect.poll(() => api.sessionRequests.length).toBe(2);
   expect(
     await page.locator("#sol-moves img").evaluateAll((images) => images.map((img) => img.alt)),
   ).toEqual(["0", "0", "1"]);
@@ -275,12 +300,13 @@ test("a generated Solitaire deal wins through the public controls", async ({ pag
     await page.locator("#sol-moves img").evaluateAll((images) => images.map((img) => img.alt)),
   ).toEqual(["0", "0", "0"]);
   await expect(page.locator("#sol-tableau .sol-card.is-selected")).toHaveCount(0);
-  // Reset is a new board, so it is issued one of its own.
+  // Reset consumes the reserved session without asking for a third one.
   await expect.poll(() => api.sessionRequests.length).toBe(2);
 
   await stock.focus();
   await page.keyboard.press("Space");
-  expect(api.sessionRequests).toHaveLength(2);
+  await expect.poll(() => api.sessionRequests.length).toBe(3);
+  expect(api.sessionRequests[2].recentSolitaireLayouts).toEqual([1, 2]);
   expect(
     await page.locator("#sol-moves img").evaluateAll((images) => images.map((img) => img.alt)),
   ).toEqual(["0", "0", "1"]);
@@ -347,6 +373,8 @@ test("a generated Solitaire deal wins through the public controls", async ({ pag
   // solve itself, and the draw and undo that preceded it, because they were part
   // of the same game. That ordered list is the move count, so the counter is
   // asserted against the server's reply rather than raced against it.
+  await expect.poll(() => api.verified.finishes.length).toBe(1);
+  expect(api.verified.finishes[0].id).toBe("session-solitaire-verified-2");
   const replay = api.verified.replayFor("solitaire");
   expect(replay.slice(0, 2).map(({ op }) => op)).toEqual(["draw", "undo"]);
   expect(replay).toHaveLength(totalMoves + 2);

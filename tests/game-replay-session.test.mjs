@@ -517,3 +517,183 @@ test("running saves cannot invent a past pause and missing continuation limits a
   assert.equal(fixture.errors[0].code, "invalid-response");
   assert.equal(normalizeIssuedGame(fixture.issued, "sudoku", config).limits.continuations, 1);
 });
+
+const solitaireHarness = async ({ saved = [], writable = true, reserve } = {}) => {
+  const state = { statsSession: "" };
+  const issues = [];
+  const timings = [];
+  const failures = [];
+  const deals = await Promise.all(
+    [0, 1, 2, 3].map((solitaireLayout) => {
+      const id = `session-solitaire-${solitaireLayout}`;
+      return makeDescriptor({
+        game: "solitaire",
+        id,
+        gameId: id,
+        config: {},
+        solitaireLayout,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+    }),
+  );
+  const session = createGameSession({
+    game: "solitaire",
+    getState: () => state,
+    readLayouts: () => saved,
+    writeLayouts: (ids) => {
+      if (writable) saved = ids;
+      return writable;
+    },
+    request: async (path, payload, options) => {
+      if (path === "/sessions") {
+        const index = issues.length;
+        issues.push({ payload, options });
+        if (index === 1 && reserve) return reserve(deals[index]);
+        return deals[index];
+      }
+      assert.ok(path.endsWith("/timing"));
+      timings.push(payload);
+      return { timing: { phase: "running", revision: 1, elapsedMs: 0 } };
+    },
+    reportFailure: (error) => failures.push(error),
+  });
+  return { session, issues, timings, state, failures, deals, history: () => saved };
+};
+
+test("Solitaire reserves once after play, clocks only the displayed deal and hands off the replay", async () => {
+  const { session, issues, timings, state, history, deals } = await solitaireHarness({
+    saved: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
+  });
+  const first = await session.issueGame({});
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].payload.recentSolitaireLayouts.length, 10);
+  assert.equal(history().includes(0), false);
+  const starting = session.resumeGame();
+  assert.equal(session.recordInput({ op: "draw" }), true);
+  await starting;
+  session.recordInput({ op: "undo" });
+  assert.deepEqual(history(), [11, 10, 9, 8, 7, 6, 5, 4, 3, 0]);
+  assert.equal(issues.length, 2);
+  assert.equal(issues[1].options.prefetch, true);
+  assert.deepEqual(issues[1].payload.recentSolitaireLayouts, history());
+  assert.equal(state.statsSession, first.sessionKey);
+  assert.deepEqual(
+    session.exportGame().inputs.map(({ op }) => op),
+    ["draw", "undo"],
+  );
+  assert.deepEqual(
+    timings.map((t) => t.session.id),
+    [deals[0].id],
+  );
+  const claim = session.claimCompletion();
+  const second = await session.issueGame({});
+  assert.equal(claim.descriptor.id, first.id);
+  assert.equal(second.id, deals[1].id);
+  assert.equal(issues.length, 2);
+  assert.equal(history().includes(1), false);
+  assert.equal(timings.length, 1);
+  assert.deepEqual(session.exportGame().inputs, []);
+  await session.resumeGame();
+  await session.resumeGame();
+  assert.deepEqual(history(), [10, 9, 8, 7, 6, 5, 4, 3, 0, 1]);
+  assert.deepEqual(
+    timings.map((t) => t.session.id),
+    [first.id, second.id],
+  );
+  session.recordInput({ op: "draw" });
+  assert.equal(issues.length, 3);
+});
+
+test("Solitaire ignores malformed storage and keeps recent layouts if writes fail", async () => {
+  for (const saved of [null, {}, "bad", ["1", 1024, -1, null, false]]) {
+    const { session, issues } = await solitaireHarness({ saved, writable: false });
+    await session.issueGame({});
+    assert.equal(issues[0].payload.recentSolitaireLayouts, undefined);
+    await session.resumeGame();
+    await session.issueGame({});
+    assert.deepEqual(issues[1].payload.recentSolitaireLayouts, [0]);
+    assert.equal(issues[1].options.prefetch, false);
+  }
+});
+
+test("Reset uses an in-flight Solitaire deal once and a second Reset supersedes it", async () => {
+  const held = deferred();
+  const { session, issues, deals, failures } = await solitaireHarness({
+    reserve: () => held.promise,
+  });
+  await session.issueGame({});
+  await session.resumeGame();
+  session.recordInput({ op: "draw" });
+  const pending = session.issueGame({});
+  assert.equal(issues.length, 2);
+  assert.equal(issues[1].options.signal.aborted, false);
+  const replacement = await session.issueGame({});
+  assert.equal(issues[1].options.signal.aborted, true);
+  held.resolve(deals[1]);
+  assert.equal(await pending, null);
+  assert.equal(replacement.id, deals[2].id);
+  assert.equal(session.exportGame().descriptor.id, replacement.id);
+  assert.deepEqual(failures, []);
+});
+
+test("a stale reservation or a layout played by another tab is replaced before display", async () => {
+  for (const stale of [true, false]) {
+    const { session, issues, deals, history } = await solitaireHarness({
+      reserve: (deal) => (stale ? { ...deal, expiresAt: new Date(0).toISOString() } : deal),
+    });
+    await session.issueGame({});
+    await session.resumeGame();
+    session.recordInput({ op: "draw" });
+    if (!stale) history().push(1);
+    assert.equal((await session.issueGame({})).id, deals[2].id);
+    assert.equal(issues.length, 3);
+    assert.deepEqual(issues[2].payload.recentSolitaireLayouts, stale ? [0] : [0, 1]);
+  }
+});
+
+test("a failed reservation is silent, does not retry during play and leaves Reset usable", async () => {
+  const { session, issues, deals, failures } = await solitaireHarness({
+    reserve: () => Promise.reject(new Error("offline")),
+  });
+  await session.issueGame({});
+  await session.resumeGame();
+  session.recordInput({ op: "draw" });
+  await new Promise(setImmediate);
+  session.recordInput({ op: "undo" });
+  assert.equal(issues.length, 2);
+  assert.equal(session.hasIssuedGame(), true);
+  assert.deepEqual(failures, []);
+  assert.equal((await session.issueGame({})).id, deals[2].id);
+  assert.equal(issues[2].options.prefetch, false);
+});
+
+test("dropping Solitaire cancels unclaimed reservations and legacy sessions remain playable", async () => {
+  const { session, deals, issues } = await solitaireHarness();
+  await session.issueGame({});
+  await session.resumeGame();
+  session.recordInput({ op: "draw" });
+  session.dropSession();
+  assert.ok(issues[1].options.signal.aborted);
+  delete deals[2].solitaireLayout;
+  assert.equal((await session.issueGame({})).id, deals[2].id);
+  await session.resumeGame();
+  session.recordInput({ op: "draw" });
+  assert.equal(issues.length, 3);
+});
+
+test("a prefetched board with a bad commitment or started timer cannot replace a game", async () => {
+  for (const override of [
+    { initialCommitment: "a".repeat(64) },
+    { timing: { phase: "running", revision: 1, elapsedMs: 1 } },
+  ]) {
+    const { session, issues, failures } = await solitaireHarness({
+      reserve: (deal) => ({ ...deal, ...override }),
+    });
+    await session.issueGame({});
+    await session.resumeGame();
+    session.recordInput({ op: "draw" });
+    assert.equal(await session.issueGame({}), null);
+    assert.equal(issues.length, 2);
+    assert.equal(failures[0].code, "invalid-response");
+  }
+});

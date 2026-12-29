@@ -2,7 +2,7 @@
 
 - Purpose: Keep compatible game mechanics in small shared helpers while preserving each game's policies.
 - Scope: Home games, utility and window contracts, Game Stats hooks, the verified-session adapter, and Solitaire rendering.
-- Last verified: 2026-12-11
+- Last verified: 2026-12-28
 
 ## Ownership
 
@@ -104,7 +104,18 @@ Game styles live in [styles/home/apps](../../styles/home/apps). Use `homeUtil.pr
 
 Reserve the first board’s geometry in `beforeOpen` and request one deal. Commit
 the issued board, or generate one local deal if issuance fails. Reopening keeps
-the pending request or current board. Reset requests a new deal. Stage Admin
+the pending request or current board. The first legal input on a catalog
+deal reserves one more verified session. Reset consumes it once, including
+when its request is still pending. Explicitly dropping a session cancels the
+reservation. Failed background requests leave the current replay untouched.
+
+Only the displayed board starts timing and enters the ten-layout history
+in `personalSiteSolitaireLayoutsV1`. History falls back to memory if storage
+is blocked. Discard a reservation with a conflicting layout, a different
+configuration, or a minute or less left on its session and request a fresh deal.
+No session credentials are stored with the layout IDs.
+
+Stage Admin
 presentation boards before opening so lazy initialization does not generate a
 discarded deal. Presentation wins never publish or trigger gameplay events. A
 completed board remains terminal until Reset; foundation clicks and undo cannot reopen that deal

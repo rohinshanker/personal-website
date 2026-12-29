@@ -73,6 +73,7 @@
   };
 
   const GAME_STATS_STORAGE_KEY = "personalSiteGameStatsV1";
+  const SOLITAIRE_LAYOUTS_KEY = "personalSiteSolitaireLayoutsV1";
 
   const GAME_STATS_SYNC_QUEUE_STORAGE_KEY = "personalSiteGameStatsSyncQueueV1";
 
@@ -4312,7 +4313,7 @@
     requestGameStatsAdministratorAuthentication();
   };
 
-  const requestIssuedGameStatsApi = async (path, payload, requestOptions = {}) => {
+  const requestIssuedGameStatsApi = async (path, payload, { prefetch, ...requestOptions } = {}) => {
     if (!isGameStatsBackendConfigured()) {
       throw Object.assign(new Error("Game tracking is not configured"), { code: "unconfigured" });
     }
@@ -4331,6 +4332,7 @@
         } catch (error) {
           if (
             path !== "/sessions" ||
+            prefetch ||
             Number(error?.status) !== 409 ||
             attempt >= GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS ||
             requestOptions.signal?.aborted
@@ -4392,6 +4394,8 @@
           getState,
           buildVersion: gameStatsBackend.buildVersion,
           request: requestIssuedGameStatsApi,
+          readLayouts: () => readJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, []),
+          writeLayouts: (ids) => writeJsonStorage(() => localStorage, SOLITAIRE_LAYOUTS_KEY, ids),
           reportFailure: (error) => {
             if (error?.code === "session-expired") setGameStatsSyncState("session-expired");
             else

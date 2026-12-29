@@ -165,6 +165,7 @@ export const createSession = async (request, env, rawPayload, dependencies = {})
       "replayVersion",
       "generatorVersion",
       "firstCell",
+      "recentSolitaireLayouts",
     ],
     "session request",
   );
@@ -187,9 +188,13 @@ export const createSession = async (request, env, rawPayload, dependencies = {})
   }
   if (resultProtocol !== 1) throw new HttpError(409, "Unsupported result protocol");
   if (
-    ["rulesVersion", "replayVersion", "generatorVersion", "firstCell"].some(
-      (field) => rawPayload[field] !== undefined,
-    )
+    [
+      "rulesVersion",
+      "replayVersion",
+      "generatorVersion",
+      "firstCell",
+      "recentSolitaireLayouts",
+    ].some((field) => rawPayload[field] !== undefined)
   ) {
     throw new HttpError(400, "Verified game fields require resultProtocol 2");
   }

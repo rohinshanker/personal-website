@@ -459,7 +459,7 @@ test("the runtime blocks input while solving, lands each card before the next, a
   // The window lifecycle hooks run in solitaire-board-lifecycle.test.mjs.
   assert.match(
     mainSource,
-    /const solNewGame = \(\) => \{[\s\S]*?solCancelAutoSolve\(\);\n  solStats\.dropSession\(\);\n  solState\.presentation = null;/,
+    /const solNewGame = \(\) => \{[\s\S]*?solCancelAutoSolve\(\);[\s\S]*?solState\.presentation = null;[\s\S]*?solStats\.issueGame\(\{\}\);/,
   );
   assert.match(
     mainSource,

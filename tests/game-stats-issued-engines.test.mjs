@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import {
+  loadRuleEngines,
+  loadSolitaireSolver,
+  proveWinnable,
+} from "../scripts/build-issued-game-catalog.mjs";
 import worker from "../workers/game-stats/src/index.mjs";
-import { digestCanonical, VERSION_FIELDS } from "../workers/game-stats/src/verified-results.mjs";
+import { generateIssuedInitial } from "../workers/game-stats/src/issued-game-catalog.mjs";
+import {
+  digestCanonical,
+  selectSolitaireSeed,
+  VERSION_FIELDS,
+} from "../workers/game-stats/src/verified-results.mjs";
 import { applyGameStatsMigrations, SqliteD1Database } from "./helpers/sqlite-d1.mjs";
 
 const origin = "https://rohin.shanker.me";
@@ -87,6 +97,92 @@ test("the production Worker issues every supported configuration using its real 
     ids.add(issued.id);
   }
   assert.equal(ids.size, cases.length);
+});
+
+test("every non-recent layout stays selectable in all eight suit variants", () => {
+  const excluded = [1023, 8, 0, 37, 1, 97, 2, 3, 510, 511];
+  const eligible = Array.from({ length: 1024 }, (_, id) => id).filter(
+    (id) => !excluded.includes(id),
+  );
+  for (let variant = 0; variant < 8; variant += 1) {
+    const selected = eligible.map((_, word) =>
+      selectSolitaireSeed(variant * eligible.length + word, excluded),
+    );
+    assert.deepEqual(
+      selected,
+      eligible.map((id) => variant * 1024 + id),
+    );
+  }
+  assert.equal(selectSolitaireSeed(0, [0, 0, 1]), 2);
+});
+
+test("the Worker bounds layout hints and accepts them only on verified Solitaire", async (t) => {
+  const { dispatch } = harness(t);
+  const payload = { ...VERSION_FIELDS, game: "solitaire", config: {}, buildVersion };
+  for (const recentSolitaireLayouts of [
+    null,
+    "1",
+    {},
+    [-1],
+    [1024],
+    [0.1],
+    ["3"],
+    Array(11).fill(0),
+  ]) {
+    assert.equal((await dispatch("/sessions", { ...payload, recentSolitaireLayouts })).status, 400);
+  }
+  for (const invalid of [
+    { ...payload, game: "sudoku", config: { difficulty: "easy" } },
+    { game: "solitaire", config: {}, buildVersion },
+  ]) {
+    assert.equal(
+      (await dispatch("/sessions", { ...invalid, recentSolitaireLayouts: [] })).status,
+      400,
+    );
+  }
+});
+
+test("the Worker shuffles and commits the actual stock before the game starts", async (t) => {
+  const { issue, dispatch, database } = harness(t);
+  const words = [0, 13, 0, 17, 0, 21];
+  const original = crypto.getRandomValues.bind(crypto);
+  t.mock.method(crypto, "getRandomValues", (values) => {
+    if (values instanceof Uint32Array && values.length === 1) return values.fill(words.shift());
+    return original(values);
+  });
+  const base = generateIssuedInitial("solitaire", {}, 0);
+  const engines = await loadRuleEngines();
+  const solve = await loadSolitaireSolver();
+  const moves = solve(globalThis.homeSolitaireRules.toBoard(base));
+  const first = await issue("solitaire", {});
+  const second = await issue("solitaire", {});
+  for (const issued of [first, second]) {
+    assert.equal(issued.solitaireLayout, 0);
+    assert.deepEqual(issued.initial.tableau, base.tableau);
+    assert.deepEqual(issued.initial.stock.toSorted(), base.stock.toSorted());
+    assert.notDeepEqual(issued.initial.stock, base.stock);
+    assert.equal(issued.initialCommitment, await digestCanonical(issued.initial));
+    const stored = await database
+      .prepare("SELECT initial_json, timing_phase FROM game_stat_sessions WHERE id = ?")
+      .bind(issued.id)
+      .first();
+    assert.equal(stored.timing_phase, "ready");
+    assert.deepEqual(JSON.parse(stored.initial_json), issued.initial);
+    proveWinnable(engines, issued.initial, moves);
+  }
+  assert.notDeepEqual(first.initial.stock, second.initial.stock);
+  const response = await dispatch("/sessions", {
+    ...VERSION_FIELDS,
+    game: "solitaire",
+    config: {},
+    buildVersion,
+    recentSolitaireLayouts: [1, 0, 3],
+  });
+  assert.equal(response.status, 201);
+  const next = await response.json();
+  assert.equal(next.solitaireLayout, 2);
+  assert.deepEqual(next.initial.tableau, generateIssuedInitial("solitaire", {}, 2).tableau);
+  assert.equal(words.length, 0);
 });
 
 test("the production Sudoku catalog and engine finish and publish an actual issued replay", async (context) => {

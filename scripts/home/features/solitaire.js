@@ -1664,7 +1664,7 @@
   const solNewGame = () => {
     const token = ++solIssueToken;
     solCancelAutoSolve();
-    solStats.dropSession();
+    // issueGame retires the active session and takes any reserved deal atomically.
     solState.presentation = null;
     solState.dealing = true;
     solBoardReady = false;

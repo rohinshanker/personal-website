@@ -2,7 +2,7 @@
 
 - Purpose: Preserve server verification of legal game replays and the controlled release contract.
 - Scope: Shared engines, issued games, timing, completion receipts, provenance, restore, execution bounds, and validation.
-- Last verified: 2026-12-20
+- Last verified: 2026-12-28
 
 This guide covers result protocol 2. The legacy signed-session path and deployment
 runbook are in [game-stats-backend.md](game-stats-backend.md). Check the live
@@ -50,10 +50,9 @@ Worker deploys before the page that does.
 versions 1. Bump the relevant version when a deployed contract changes. Legacy
 issuance cutoff and cosmetic build hashes do not replace rules compatibility.
 
-Solitaire/Sudoku issuance selects from an offline prevalidated catalog rather
-than running a search during the request. The catalog contains 48 winnable
-Solitaire base deals with eight legal suit relabelings (384 variants), and 16
-unique Sudoku puzzles in each of six difficulties (96 puzzles). The full
+The catalog contains 1,024 proven Solitaire layouts with eight legal suit
+relabelings (8,192 variants before stock shuffling) and 16 unique Sudoku
+puzzles in each of six difficulties (96 puzzles). The full
 `npm run game-stats:catalog:check` regenerates and checks both proofs and bytes;
 the required Worker release verification job runs it before deployment.
 
@@ -73,6 +72,13 @@ Commitments are SHA-256 of canonical JSON, lowercase 64-character hex with no
 prefix. The browser adapter validates the descriptor and recomputes the initial
 commitment before adopting it. A new board needs its own issuance; edits made
 before a late response arrives must not acquire that response's provenance.
+
+Verified Solitaire requests may supply `recentSolitaireLayouts`, up to ten
+integer indices from 0 through 1,023. The Worker samples among all other
+layouts and returns `solitaireLayout` for browser history. Neither field
+authorizes a game or changes the empty Solitaire configuration. The committed
+initial state includes the independently shuffled stock in its exact order.
+Existing clients can omit the hint. Deploy the Worker before the client.
 
 `recordInput` assigns contiguous sequence numbers beginning at one. Inputs
 before a running acknowledgment are buffered; they cannot alter an already

@@ -182,6 +182,8 @@ export const createIssuedGameResponder = ({
       id: `session-${game}-verified-${sequence}`,
       initial: initials[game],
     });
+    // Synthetic near-win boards have no catalog identity.
+    if (game === "solitaire" && !initials[game]) descriptor.solitaireLayout = sequence % 1024;
     boards.set(descriptor.id, descriptor);
     latest.set(game, descriptor);
     gameOf.set(descriptor.id, game);
