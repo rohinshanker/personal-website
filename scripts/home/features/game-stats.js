@@ -1052,6 +1052,7 @@
     // issuance failure carries no reason. Any other 409 is this game's own.
     if (status === 409 && (reason === "build-mismatch" || reason === "")) {
       gameStatsBuildMismatchPending = true;
+      gameStatsBuildRefusalCount += 1;
       setGameStatsSyncState("build-mismatch");
       return;
     }
@@ -4254,6 +4255,9 @@
 
   let gameStatsBuildMismatchPending = false;
 
+  /** Build refusals heard so far, so an older answer cannot outvote a newer one. */
+  let gameStatsBuildRefusalCount = 0;
+
   let gameStatsAuthenticationReturnFocus = null;
 
   let gameStatsAuthenticationDeferredForCompletion = false;
@@ -4652,8 +4656,8 @@
    * The issued-game request adapter. `onReleaseWait(true|false)` brackets each
    * wait for a compatible build, so the session can leave it off its start
    * deadline. A `prefetch` reserves a later board: it never waits for a build,
-   * and its success says nothing about the game on the board. It ends only a
-   * build mismatch that was already showing when it was sent.
+   * and its success says nothing about the game on the board. It ends a build
+   * mismatch only if no build refusal was heard after it was sent.
    */
   const requestIssuedGameStatsApi = async (
     path,
@@ -4667,7 +4671,7 @@
     if (path === "/sessions" && window.navigator?.onLine === false) {
       throw Object.assign(new Error("The browser is offline"), { code: "offline" });
     }
-    const mismatchAtStart = gameStatsBuildMismatchPending;
+    const refusalsAtStart = gameStatsBuildRefusalCount;
     let waiting = false;
     try {
       for (let attempt = 0; ; attempt += 1) {
@@ -4690,14 +4694,17 @@
           }
           if (path === "/sessions") {
             if (!prefetch) acknowledgeGameStatsIssuance();
-            else if (mismatchAtStart) clearGameStatsBuildMismatch();
+            else if (refusalsAtStart === gameStatsBuildRefusalCount) clearGameStatsBuildMismatch();
           }
           return body;
         } catch (error) {
           const releaseRetries = gameStatsBuildMismatchPending
             ? 0
             : GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS;
-          if (path === "/sessions" && Number(error?.status) === 409) error.code = "build-mismatch";
+          if (path === "/sessions" && Number(error?.status) === 409) {
+            error.code = "build-mismatch";
+            gameStatsBuildRefusalCount += 1;
+          }
           // Once a mismatch outlasted the release wait, later boards try once.
           if (
             path !== "/sessions" ||

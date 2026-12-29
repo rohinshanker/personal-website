@@ -23,9 +23,9 @@ const load = ({
     window: { setTimeout, clearTimeout },
     isGameStatsBackendConfigured: () => configured,
     fetchGameStatsApi: async (path, options) => {
-      requests.push({ path, options });
-      onRequest(context);
-      return { status: statuses[Math.min(requests.length - 1, statuses.length - 1)] };
+      const index = requests.push({ path, options }) - 1;
+      await onRequest(context, index);
+      return { status: statuses[Math.min(index, statuses.length - 1)] };
     },
     readGameStatsApiJson: async (response) => {
       if (response.status !== 200)
@@ -36,13 +36,15 @@ const load = ({
     GAME_STATS_SESSION_BUILD_RETRY_INTERVAL_MS: delay,
     trackChange: (state) => changes.push(state),
     acknowledgeGameStatsIssuance: () => changes.push("issued"),
-    clearGameStatsBuildMismatch: () => changes.push("build-accepted"),
   });
   vm.runInContext(
     [
       "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready';",
       `let gameStatsBuildMismatchPending = ${mismatchPending};`,
-      "globalThis.setMismatch = (pending) => { gameStatsBuildMismatchPending = pending; };",
+      "let gameStatsBuildRefusalCount = 0;",
+      // As the page does: a refusal is counted when it is recorded, and only a showing mismatch clears.
+      "globalThis.recordRefusal = () => { gameStatsBuildMismatchPending = true; gameStatsBuildRefusalCount += 1; };",
+      "const clearGameStatsBuildMismatch = () => { if (!gameStatsBuildMismatchPending) return; gameStatsBuildMismatchPending = false; trackChange('build-accepted'); };",
       "const setGameStatsSyncState = (state) => { gameStatsSyncState = state; trackChange(state); };",
       source.slice(start, end),
       "globalThis.request = requestIssuedGameStatsApi;",
@@ -82,15 +84,46 @@ test("a board reserved during a build mismatch ends the mismatch and nothing els
   assert.equal((await context.request("/sessions", {}, { prefetch: true })).ok, true);
   assert.deepEqual(changes, ["build-accepted"]);
 
-  // A refusal that lands while the reservation is out is the newer answer.
-  const raced = load({ onRequest: (page) => page.setMismatch(true) });
-  assert.equal((await raced.context.request("/sessions", {}, { prefetch: true })).ok, true);
-  assert.deepEqual(raced.changes, []);
-
   // Only a board request speaks for the build.
   const timing = load({ mismatchPending: true });
   assert.equal((await timing.context.request("/sessions/game-1/timing", {})).ok, true);
   assert.deepEqual(timing.changes, []);
+});
+
+test("a reservation's answer does not outvote a build refusal heard after it was sent", async () => {
+  // Another board is refused while the reservation is out, and its game reports it.
+  const reported = load({ onRequest: (page) => page.recordRefusal() });
+  assert.equal((await reported.context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(reported.changes, []);
+
+  // The same with a mismatch already showing when the reservation left.
+  const repeated = load({ mismatchPending: true, onRequest: (page) => page.recordRefusal() });
+  assert.equal((await repeated.context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(repeated.changes, []);
+
+  // A refusal nobody reports, because its game was dropped, is still heard here.
+  const dropped = load({
+    mismatchPending: true,
+    statuses: [200, 409],
+    onRequest: async (page, index) => {
+      if (index === 0) await assert.rejects(page.request("/sessions", {}), { status: 409 });
+    },
+  });
+  assert.equal((await dropped.context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.equal(dropped.requests.length, 2);
+  assert.deepEqual(dropped.changes, []);
+
+  // A refused reservation counts too: the one sent before it stays silent.
+  const pair = load({
+    mismatchPending: true,
+    statuses: [200, 409],
+    onRequest: async (page, index) => {
+      if (index === 0)
+        await assert.rejects(page.request("/sessions", {}, { prefetch: true }), { status: 409 });
+    },
+  });
+  assert.equal((await pair.context.request("/sessions", {}, { prefetch: true })).ok, true);
+  assert.deepEqual(pair.changes, []);
 });
 
 test("retry exhaustion, other errors and non-issuance conflicts preserve the actual error", async () => {

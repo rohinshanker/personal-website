@@ -111,11 +111,12 @@ reservation. Failed background requests leave the current replay untouched.
 
 A reservation is one request: no retry and no wait for a release. Its success
 says nothing about the board on the table, so it never clears a local-only
-notice. It ends a build mismatch only when the mismatch was already showing
-as the request was sent; one that appears while the request is out is the
-newer answer and stays. When Reset shows a reserved deal, the session reports
-it (`reportReservationUsed`) and the local-only notice of the game before
-goes; a deal reserved earlier does not end a build mismatch. The Solitaire
+notice. It ends a build mismatch only if no build refusal was heard after the
+request was sent (`gameStatsBuildRefusalCount`); a refusal that arrives while
+it is out is the newer answer and stays. When Reset shows a reserved deal,
+the session reports it (`reportReservationUsed`) and the local-only notice of
+the game before goes; a deal reserved earlier does not end a build mismatch.
+The Solitaire
 deals spec plays two sequences in a page: a table that goes local-only while
 its reservation is out, then Reset; and a mismatch raised by Sudoku that
 outlives a reserved deal and ends when the next reservation is issued.

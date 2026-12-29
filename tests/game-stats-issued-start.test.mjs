@@ -39,6 +39,7 @@ const loadRequestAdapter = ({ statuses = [200], onLine = true, mismatchPending =
     [
       "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready';",
       `let gameStatsBuildMismatchPending = ${mismatchPending};`,
+      "let gameStatsBuildRefusalCount = 0;",
       "const setGameStatsSyncState = (state) => { gameStatsSyncState = state; };",
       extract("const requestIssuedGameStatsApi =", "\n\nconst createGameStatsHooks ="),
       "globalThis.request = requestIssuedGameStatsApi;",
@@ -85,6 +86,7 @@ const loadNoticeHarness = () => {
       "let gameStatsSyncMessage = '';",
       "let gameStatsReleaseWaitCount = 0;",
       "let gameStatsBuildMismatchPending = false;",
+      "let gameStatsBuildRefusalCount = 0;",
       "const renderGameStatsWindows = () => {};",
       extract("const getGameStatsSyncStateDefinition =", "\n\nconst isGameStatsSyncBusy ="),
       extract(
@@ -183,6 +185,7 @@ const loadFailureHarness = () => {
       "let gameStatsSyncMessage = '';",
       "let gameStatsReleaseWaitCount = 0;",
       "let gameStatsBuildMismatchPending = false;",
+      "let gameStatsBuildRefusalCount = 0;",
       "const renderGameStatsWindows = () => {};",
       extract("const getGameStatsSyncStateDefinition =", "\n\nconst isGameStatsSyncBusy ="),
       extract(
@@ -193,6 +196,7 @@ const loadFailureHarness = () => {
       "globalThis.issued = () => acknowledgeGameStatsIssuance();",
       "globalThis.reservationUsed = () => clearGameStatsLocalOnlyGameNotice();",
       "globalThis.buildAccepted = () => clearGameStatsBuildMismatch();",
+      "globalThis.refusals = () => gameStatsBuildRefusalCount;",
       "globalThis.set = (state, options) => setGameStatsSyncState(state, options);",
       "globalThis.read = () => ({ state: gameStatsSyncState, message: gameStatsSyncMessage, pending: gameStatsBuildMismatchPending });",
     ].join("\n"),
@@ -212,6 +216,8 @@ test("only an issuance 409 is a build mismatch, and it clears when a board is is
     context.report({ status: 409, reason });
     assert.deepEqual(plain(context.read()), { state: "ready", message: conflict, pending: false });
   }
+  // A game's own conflict is not a build refusal.
+  assert.equal(context.refusals(), 0);
   // A conflict is this game's: publishing goes on, and the next issued board
   // clears its notice.
   context.set("publishing");
@@ -232,6 +238,10 @@ test("only an issuance 409 is a build mismatch, and it clears when a board is is
       message: mismatch,
       pending: true,
     });
+    // Each recorded refusal is counted, so an older answer can be told from a newer one.
+    assert.equal(fresh.refusals(), 1);
+    fresh.report({ status: 409, reason });
+    assert.equal(fresh.refusals(), 2);
     fresh.set("publishing");
     assert.equal(fresh.read().state, "publishing");
     fresh.set("ready");

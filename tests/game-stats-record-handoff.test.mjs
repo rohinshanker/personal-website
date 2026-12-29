@@ -134,6 +134,8 @@ const loadRecordFlowHarness = async ({ savedProfile = true, applyResult = true }
       "const queueGameStatsSubmission = (_event, session) => { queueCalls += 1; queuedSession = session; };",
       'let gameStatsSyncState = "ready";',
       'let gameStatsSyncMessage = "";',
+      "let gameStatsBuildMismatchPending = false;",
+      "let gameStatsBuildRefusalCount = 0;",
       "const setGameStatsSyncState = (state, { message = '' } = {}) => { gameStatsSyncState = state; gameStatsSyncMessage = message; };",
       "const syncQueuedGameStats = () => { syncCalls += 1; };",
       source.slice(failureStart, failureEnd),

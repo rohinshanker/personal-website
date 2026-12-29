@@ -161,7 +161,7 @@ const openPage = (server, storedText = null) => {
       "const fetchGameStatsApi = async (path, options) => { const answer = await dispatch(path, options.body); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => { if (answer.truncated) throw new TypeError('Connection terminated while receiving body'); return JSON.parse(answer.text); } }; };",
       "const isGameStatsBackendConfigured = () => true;",
       "const acknowledgeGameStatsIssuance = () => {};",
-      "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready'; let gameStatsBuildMismatchPending = false;",
+      "let gameStatsReleaseWaitCount = 0; let gameStatsSyncState = 'ready'; let gameStatsBuildMismatchPending = false; let gameStatsBuildRefusalCount = 0;",
       "const GAME_STATS_SESSION_BUILD_RETRY_ATTEMPTS = 0; const GAME_STATS_SESSION_BUILD_RETRY_INTERVAL_MS = 1;",
       "const states = []; const setGameStatsSyncState = (state, details = {}) => states.push({ state, ...details });",
       extract(
