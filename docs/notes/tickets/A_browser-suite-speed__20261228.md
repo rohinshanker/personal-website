@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-28
 - Updated: 2026-12-29
-- Current State: On `main` in the same push as this line, merged through `release/bundle-1229` (see `A_release-bundle__20261229.md`). The owner asked for the three steps on 2026-12-28 and for the push on 2026-12-29. The fifteen-shard graph and its timing have not run in GitHub Actions; that push's release run is the first. Two older flaky tests were found and left alone; each has its own ticket and the owner's decision of 2026-12-29 (see "Found, not fixed"). Four more browser tests that raced the page were repaired during the merge (`dd31d063`, `c6833d67`, `e8ab302d`); `A_release-bundle__20261229.md` lists them.
+- Current State: On `main` in the same push as this line, merged through `release/bundle-1229` (see `A_release-bundle__20261229.md`). The owner asked for the three steps on 2026-12-28 and for the push on 2026-12-29. The fifteen-shard graph and its timing have not run in GitHub Actions; that push's release run is the first. Two older flaky tests were found and left alone; each has its own ticket and the owner's decision of 2026-12-29 (see "Found, not fixed"). Four more browser tests that raced the page were repaired during the merge (`3020a77b`, `5592efc4`, `52cc9975`); `A_release-bundle__20261229.md` lists them.
 - Verification: See "Checks run". Each of the nine repaired tests was a test fault, shown by a probe of the page at the failing moment; none of the nine found a defect in the site.
 - Cleanup: Resolve after the branch is on `main` and one release run is green with fifteen browser shards. Record that run's slowest shard here first, then delete this ticket and its queue row. The reusable rules are already in `docs/validation/test-suite.md` ("Speed", "CI and deployment" and the list under "Browser tests").
 
@@ -37,23 +37,23 @@ Both fail on the old harness too and are not caused by this change.
 
 ## Checks run
 
-On `42eab0ab` unless a commit is named. Machine load from other sessions made wall-clock times noisy; CPU-seconds are the fairer comparison.
+On `7c1288c2` unless a commit is named. Machine load from other sessions made wall-clock times noisy; CPU-seconds are the fairer comparison.
 
 - Node tier: 1,470 of 1,470. Syntax check, Biome, secret scan and `git diff --check` pass.
 - Server contract `tests/ui-test-server.test.mjs`: 16 of 16. Four deliberate breakages of the link handling were each caught.
 - Workflow and config contracts: 18 deliberate breakages of `ui-layout.yml` and `playwright.config.mjs` were each caught.
 - Trace step, rehearsed with the workflow's own script and a deliberately failing test: it reran exactly that one test; the full trace held 153 DOM snapshots and 180 network entries against none of either in the first run's trace; the first run's artifacts and HTML report were unchanged. An empty list, a list that is not an array, two JSON documents, text that is not JSON and a missing file all skip.
-- Repaired tests: the first five, four spec files five times over, 470 of 470 on `033b49ed`. The next three, 20 of 20 each on `e009759b`; before the repair About Me failed 10 of 20 and Sudoku 9 of 20, and both pass 20 of 20 on `4151052b`. The Snake check, with frames slowed by a sampler, failed 6 of 6 before the repair and passed 6 of 6 after; the Snake and Sudoku publish specs then passed five times over, 215 of 215.
-- Visual baselines in the pinned container: 9 of 9 on `033b49ed` and on `e009759b`.
+- Repaired tests: the first five, four spec files five times over, 470 of 470 on `0fe0f6f5`. The next three, 20 of 20 each on `1388c90d`; before the repair About Me failed 10 of 20 and Sudoku 9 of 20, and both pass 20 of 20 on `4151052b`. The Snake check, with frames slowed by a sampler, failed 6 of 6 before the repair and passed 6 of 6 after; the Snake and Sudoku publish specs then passed five times over, 215 of 215.
+- Visual baselines in the pinned container: 9 of 9 on `0fe0f6f5` and on `1388c90d`.
 - Whole browser suite, 896 tests:
 
 | Commit | Workers | Result | Wall | CPU-seconds |
 | --- | --- | --- | --- | --- |
 | `4151052b` (before) | 5 | 880 passed; 14 of the 16 failures were dropped connections from the Python server | 21.3 min | 7,121 |
-| `033b49ed` | 5 | 892 passed; the four failures are the three later repairs and the earthquake flake | 13.0 min | 3,385 |
-| `e009759b` | 8 | 892 passed; three timeouts and the clock failure above, with the load average above 100 because the visual container ran beside it. Each passes 10 of 10 at normal load | 12.4 min | 3,792 |
-| `694a6af9` | 5 | 895 passed; the one failure is the Snake stats-window check, since repaired | 11.6 min | 3,092 |
-| `42eab0ab` | 5 | 896 passed | 11.8 min | 3,086 |
+| `0fe0f6f5` | 5 | 892 passed; the four failures are the three later repairs and the earthquake flake | 13.0 min | 3,385 |
+| `1388c90d` | 8 | 892 passed; three timeouts and the clock failure above, with the load average above 100 because the visual container ran beside it. Each passes 10 of 10 at normal load | 12.4 min | 3,792 |
+| `674f2bb6` | 5 | 895 passed; the one failure is the Snake stats-window check, since repaired | 11.6 min | 3,092 |
+| `7c1288c2` | 5 | 896 passed | 11.8 min | 3,086 |
 
-- Independent review: a read-only Codex reviewer read `033b49ed` and then `e009759b`. Its four findings on the first commit were verified and fixed, it confirmed the fixes and the three later repairs, and its last finding (the two-document record) is fixed in `694a6af9`. It has not read that commit or the Snake repair in `42eab0ab`.
+- Independent review: a read-only Codex reviewer read `0fe0f6f5` and then `1388c90d`. Its four findings on the first commit were verified and fixed, it confirmed the fixes and the three later repairs, and its last finding (the two-document record) is fixed in `674f2bb6`. It has not read that commit or the Snake repair in `7c1288c2`.
 - Not run: the workflow itself. Fifteen shards, the trace step on a runner and the release graph are unproven until the branch is pushed. The projection from the last green run's timings is about three minutes of tests in the slowest shard.
