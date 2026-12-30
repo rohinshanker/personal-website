@@ -3,8 +3,8 @@
 - Scope: How fast the Playwright browser suite runs, locally and in the release workflow: `playwright.config.mjs`, the test server under `tests/ui/`, `.github/workflows/ui-layout.yml`, and nine browser tests that depended on the old speed. No site code changes.
 - Status: active
 - Opened: 2026-12-28
-- Updated: 2026-12-28
-- Current State: Built, reviewed and gated on branch `agent/browser-suite-speed` from `4151052b`, committed locally and not pushed. The owner asked for the three steps on 2026-12-28 ("implement steps 1-3") after reading the measurements in chat. The fifteen-shard graph and its timing have not run in GitHub Actions. Two older flaky tests were found and left alone; both need the owner's decision (see "Found, not fixed").
+- Updated: 2026-12-29
+- Current State: On `main` in the same push as this line, merged through `release/bundle-1229` (see `A_release-bundle__20261229.md`). The owner asked for the three steps on 2026-12-28 and for the push on 2026-12-29. The fifteen-shard graph and its timing have not run in GitHub Actions; that push's release run is the first. Two older flaky tests were found and left alone; both need the owner's decision (see "Found, not fixed"). Four more browser tests that raced the page were repaired during the merge (`dd31d063`, `c6833d67`, `e8ab302d`); `A_release-bundle__20261229.md` lists them.
 - Verification: See "Checks run". Each of the nine repaired tests was a test fault, shown by a probe of the page at the failing moment; none of the nine found a defect in the site.
 - Cleanup: Resolve after the branch is on `main` and one release run is green with fifteen browser shards. Record that run's slowest shard here first, then delete this ticket and its queue row. The reusable rules are already in `docs/validation/test-suite.md` ("Speed", "CI and deployment" and the list under "Browser tests").
 
