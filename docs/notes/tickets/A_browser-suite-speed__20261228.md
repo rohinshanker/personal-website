@@ -4,7 +4,7 @@
 - Status: active
 - Opened: 2026-12-28
 - Updated: 2026-12-29
-- Current State: On `main` in the same push as this line, merged through `release/bundle-1229` (see `A_release-bundle__20261229.md`). The owner asked for the three steps on 2026-12-28 and for the push on 2026-12-29. The fifteen-shard graph and its timing have not run in GitHub Actions; that push's release run is the first. Two older flaky tests were found and left alone; both need the owner's decision (see "Found, not fixed"). Four more browser tests that raced the page were repaired during the merge (`dd31d063`, `c6833d67`, `e8ab302d`); `A_release-bundle__20261229.md` lists them.
+- Current State: On `main` in the same push as this line, merged through `release/bundle-1229` (see `A_release-bundle__20261229.md`). The owner asked for the three steps on 2026-12-28 and for the push on 2026-12-29. The fifteen-shard graph and its timing have not run in GitHub Actions; that push's release run is the first. Two older flaky tests were found and left alone; each has its own ticket and the owner's decision of 2026-12-29 (see "Found, not fixed"). Four more browser tests that raced the page were repaired during the merge (`dd31d063`, `c6833d67`, `e8ab302d`); `A_release-bundle__20261229.md` lists them.
 - Verification: See "Checks run". Each of the nine repaired tests was a test fault, shown by a probe of the page at the failing moment; none of the nine found a defect in the site.
 - Cleanup: Resolve after the branch is on `main` and one release run is green with fifteen browser shards. Record that run's slowest shard here first, then delete this ticket and its queue row. The reusable rules are already in `docs/validation/test-suite.md` ("Speed", "CI and deployment" and the list under "Browser tests").
 
@@ -32,8 +32,8 @@ Agent-written; the owner has read a summary in chat, not this file.
 
 Both fail on the old harness too and are not caused by this change.
 
-- **`earthquake.spec.mjs` "all fallen icons retain a hit target on every frame of the fall and carry".** Fails 1 of 20 on `4151052b`, and 2 of 20 and 3 of 40 on the branch, always with one miss for the Game Progress icon in the quake phase. An instrumented run shows why: for one frame the falling icon is wholly behind the sleeping-cat icon in the same column, so all five sampled points hit the cat. The choice is the owner's: draw a falling icon above the resting ones, or let the test accept one desktop icon covering another. Until then the release run fails on it about once in fifteen.
-- **`vanishing-popup-layout.spec.mjs` "vanishing popup keeps its geometry at below 340px popup cap".** Failed once with `clock.pauseAt: Cannot fast-forward to the past`, in a full run while the machine's load average was above 100. It passes 10 of 10 at normal load. The test installs the page clock at an instant and then pauses it at the same instant. The cause was not reproduced.
+- **`earthquake.spec.mjs` "all fallen icons retain a hit target on every frame of the fall and carry".** Fails 1 of 20 on `4151052b`, and 2 of 20 and 3 of 40 on the branch, always with one miss for the Game Progress icon in the quake phase. An instrumented run shows why: for one frame the falling icon is wholly behind the sleeping-cat icon in the same column, so all five sampled points hit the cat. Until it is repaired the release run fails on it about once in fifteen. Ticket: `O_earthquake-icon-hit-target-flake__20261229.md`.
+- **`vanishing-popup-layout.spec.mjs` "vanishing popup keeps its geometry at below 340px popup cap".** Failed once with `clock.pauseAt: Cannot fast-forward to the past`, in a full run while the machine's load average was above 100. It passes 10 of 10 at normal load. The test installs the page clock at an instant and then pauses it at the same instant; the cause was found later. Ticket: `O_vanishing-popup-clock-pause-flake__20261229.md`.
 
 ## Checks run
 

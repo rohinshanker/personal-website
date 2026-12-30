@@ -49,5 +49,5 @@ The site code last changed in `bb76d0bb`; the three commits after it change test
 
 ## Found, not fixed
 
-- At phone width a Game Stats window opens 1.5 px past the right edge and moves 12 px left one frame after its opening animation ends. A press on its close button that spans that move closes nothing. The live site's code (`4151052b`) does the same.
-- The two older flaky tests recorded in `A_browser-suite-speed__20261228.md` still await the owner's decision.
+- At phone width a Game Stats window opens 1.5 px past the right edge and moves 12 px left one frame after its opening animation ends. A press on its close button that spans that move closes nothing. The live site's code (`4151052b`) does the same. Ticket: `O_game-stats-window-phone-placement__20261229.md`.
+- The two older flaky tests recorded in `A_browser-suite-speed__20261228.md`. Tickets, each with the owner's decision of 2026-12-29: `O_earthquake-icon-hit-target-flake__20261229.md` and `O_vanishing-popup-clock-pause-flake__20261229.md`.
