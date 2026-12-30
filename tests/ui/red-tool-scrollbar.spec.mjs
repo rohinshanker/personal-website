@@ -1,5 +1,5 @@
 import { expect, test } from "./deterministic.mjs";
-import { REVIEW_VIEWPORTS } from "./helpers/rendered-site.mjs";
+import { REVIEW_VIEWPORTS, resizeViewport } from "./helpers/rendered-site.mjs";
 
 test.setTimeout(180_000);
 
@@ -93,7 +93,10 @@ test("Red Tool chat remains scrollable and contained across viewports", async ({
 
   for (const viewport of viewports) {
     await test.step(viewport.name, async () => {
-      await page.setViewportSize(viewport);
+      // The window must open after the page has heard the resize. One that
+      // arrives while it opens moves it, which is a fault of the site's and
+      // not what this test is about.
+      await resizeViewport(page, viewport);
       const result = await page.evaluate(() =>
         window.rohinAdminOrchestrator.runEvent("red-tool", {
           source: "red-tool-scrollbar-test",

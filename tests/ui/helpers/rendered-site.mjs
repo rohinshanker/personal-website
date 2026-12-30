@@ -498,6 +498,37 @@ export const settleFrames = (page, frames = 2) =>
   );
 
 /**
+ * Resizes the viewport of a loaded page and waits until the page has heard
+ * `resize` at the new size. `setViewportSize` returns once the browser has the
+ * size, which can be before the page's handlers run: a test that acts at once
+ * has the late `resize` land on what it just did.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {{width: number, height: number}} size
+ */
+export const resizeViewport = async (page, { width, height }) => {
+  await page.evaluate(
+    (target) => {
+      const arrived = () =>
+        window.innerWidth === target.width && window.innerHeight === target.height;
+      window.__viewportResized = arrived()
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            const heard = () => {
+              if (!arrived()) return;
+              window.removeEventListener("resize", heard);
+              resolve();
+            };
+            window.addEventListener("resize", heard);
+          });
+    },
+    { width, height },
+  );
+  await page.setViewportSize({ width, height });
+  await page.evaluate(() => window.__viewportResized);
+};
+
+/**
  * Waits for a window's own animations to end. A window scales while it opens,
  * so a rectangle read before then is not its resting geometry, and visibility
  * alone does not say the animation is over.

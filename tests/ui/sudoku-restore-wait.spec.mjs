@@ -9,6 +9,7 @@ import {
   openApp,
   openSudokuBoard,
   REVIEW_VIEWPORTS,
+  settleWindowAnimations,
 } from "./helpers/rendered-site.mjs";
 import {
   ISSUED_API_BASE_URL,
@@ -279,6 +280,9 @@ test("a held restore keeps Play waiting and the board untouched until it answers
   await expect.poll(() => api.restores.length).toBe(1);
   await untilPlayOffered(page);
   await page.clock.runFor(200);
+  // Play fades in on rendered frames, which the paused page clock does not
+  // drive, and it still reads as hidden on the fade's first frame.
+  await settleWindowAnimations(win.locator("#sudoku-play"));
   const ready = await readLoader(win);
   expect(ready).toMatchObject({ label: "Loading", playVisible: true });
   // The waiting label is the only thing that changed: nothing on the loader moved.
