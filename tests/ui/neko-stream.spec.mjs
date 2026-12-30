@@ -1226,7 +1226,15 @@ test("the taskbar stream and menu remain layered, contained, and usable at every
       const stripTop = Math.max(0, actionMetrics.taskbarTop - 64);
 
       if (viewport.name === "mobile") {
+        // The lane follows the taskbar when the page hears the resize, which is
+        // after the viewport itself has changed.
+        await page.evaluate(() => {
+          window.__viewportResized = new Promise((resolve) => {
+            window.addEventListener("resize", resolve, { once: true });
+          });
+        });
         await page.setViewportSize({ width: 844, height: 390 });
+        await page.evaluate(() => window.__viewportResized);
         const resizedLaneMetrics = await readNekoPoseMetrics(page);
         resizedLaneMetrics.poses.forEach((pose) => {
           expectNekoPoseAligned(pose, resizedLaneMetrics.taskbarTop);
