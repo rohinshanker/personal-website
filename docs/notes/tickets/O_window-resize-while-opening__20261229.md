@@ -27,7 +27,9 @@ What a visitor can meet: a window that opens while the browser is being resized,
 
 ## Tests
 
-`tests/ui/red-tool-scrollbar.spec.mjs` met this by accident, 3 times in 12 in a two-CPU container, and now opens its window only after the page has heard the resize. Nothing covers this path today.
+Two tests met this by accident: `tests/ui/red-tool-scrollbar.spec.mjs`, 3 times in 12 in a two-CPU container, and the alert prompt test of `tests/ui/neko-stream.spec.mjs`, which failed the second release run of 2026-12-29. The fixture now holds every `page.setViewportSize` until the page has heard it, so a spec no longer opens a window ahead of the `resize` it caused. Nothing covers this path on purpose today.
+
+The alert prompt test still meets the wrong write on every run. Its page clock is paused, so the clamp for a heard `resize` waits for the test's next clock step, which comes after the alert has opened. The write trace shows `clampVisibleWindowTitleBars` moving the alert from 23 to 186 and the event runtime's own clamp, queued behind it, putting it back in the same frame. That only works because the test pins placement to the far corner, where the wrong position is out of bounds; from the code, a window placed mid-screen would keep the wrong position, which no probe has checked. A fix to the site should leave that test passing with the wrong write gone from its trace.
 
 ## Not decided
 

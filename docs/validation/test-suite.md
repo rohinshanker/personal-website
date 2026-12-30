@@ -153,11 +153,14 @@ because of it. The shapes to avoid:
   keeps real time whatever the page clock says. `advanceOnettUntil` in
   `tests/ui/helpers/onett-review.mjs` holds each step to real time while a
   finite animation runs; a new crank must do the same.
-- Acting straight after `setViewportSize` on a loaded page. The call returns
-  before the page hears `resize`, and the late event lands on what the test
-  just did: it closes a menu, or moves a window that is still opening.
-  `resizeViewport` in `tests/ui/helpers/rendered-site.mjs` waits until the
-  page has heard the new size.
+- Acting straight after a viewport change that the page has not heard.
+  Playwright's `setViewportSize` returns before the page hears `resize`, and
+  the late event lands on what the test just did: it closes a menu, or moves a
+  window that is still opening. The fixture makes `page.setViewportSize` wait
+  until the page has heard the new size (`hearViewportChanges` in
+  `tests/ui/helpers/rendered-site.mjs`, proved by
+  `tests/ui/viewport-change.spec.mjs`). A further page a spec opens itself is
+  not covered; pass it to `hearViewportChanges` first.
 - Reading a style that a CSS transition is still changing, under a paused page
   clock. `page.clock` drives timers, not transitions, and a transition's first
   frame still reads its starting value: Sudoku's Play button reads
