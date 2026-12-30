@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./deterministic.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
 import { isolateProductionRandomEventPolicies } from "./helpers/random-event-debug.mjs";
-import { REVIEW_VIEWPORTS, resizeViewport } from "./helpers/rendered-site.mjs";
+import { REVIEW_VIEWPORTS } from "./helpers/rendered-site.mjs";
 
 test.setTimeout(120_000);
 
@@ -632,7 +632,7 @@ test("both Neko launchers provide the bounded /nekostream menu without changing 
   await expect(desktopLauncher).toBeFocused();
   // A viewport change closes the menu, so the page must have heard this one
   // before the next menu opens.
-  await resizeViewport(page, viewports[2]);
+  await page.setViewportSize(viewports[2]);
 
   await taskbarLauncher.focus();
   await taskbarLauncher.press("Shift+F10");
@@ -1230,7 +1230,7 @@ test("the taskbar stream and menu remain layered, contained, and usable at every
       if (viewport.name === "mobile") {
         // The lane follows the taskbar when the page hears the resize, which is
         // after the viewport itself has changed.
-        await resizeViewport(page, { width: 844, height: 390 });
+        await page.setViewportSize({ width: 844, height: 390 });
         const resizedLaneMetrics = await readNekoPoseMetrics(page);
         resizedLaneMetrics.poses.forEach((pose) => {
           expectNekoPoseAligned(pose, resizedLaneMetrics.taskbarTop);

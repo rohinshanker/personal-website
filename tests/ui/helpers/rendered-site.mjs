@@ -498,34 +498,43 @@ export const settleFrames = (page, frames = 2) =>
   );
 
 /**
- * Resizes the viewport of a loaded page and waits until the page has heard
- * `resize` at the new size. `setViewportSize` returns once the browser has the
- * size, which can be before the page's handlers run: a test that acts at once
- * has the late `resize` land on what it just did.
+ * Makes `page.setViewportSize` return only once the page has heard `resize` at
+ * the new size. Playwright's own call returns once the browser has the size,
+ * which can be before the page's handlers run: a test that acts at once has
+ * the late `resize` land on what it just did, such as a menu it opened or a
+ * window that is still opening.
+ *
+ * A call for the size the viewport already has changes nothing, so there is no
+ * `resize` to wait for. Under mobile emulation a page's inner size need not
+ * equal the viewport's, which is why that is decided from Playwright's record.
  *
  * @param {import("@playwright/test").Page} page
- * @param {{width: number, height: number}} size
  */
-export const resizeViewport = async (page, { width, height }) => {
-  await page.evaluate(
-    (target) => {
-      const arrived = () =>
-        window.innerWidth === target.width && window.innerHeight === target.height;
-      window.__viewportResized = arrived()
-        ? Promise.resolve()
-        : new Promise((resolve) => {
-            const heard = () => {
-              if (!arrived()) return;
-              window.removeEventListener("resize", heard);
-              resolve();
-            };
-            window.addEventListener("resize", heard);
-          });
-    },
-    { width, height },
-  );
-  await page.setViewportSize({ width, height });
-  await page.evaluate(() => window.__viewportResized);
+export const hearViewportChanges = (page) => {
+  const setViewportSize = page.setViewportSize.bind(page);
+  page.setViewportSize = async ({ width, height }) => {
+    const current = page.viewportSize();
+    if (current?.width === width && current?.height === height) {
+      await setViewportSize({ width, height });
+      return;
+    }
+    const change = await page.evaluateHandle(
+      (target) => ({
+        heard: new Promise((resolve) => {
+          const heard = () => {
+            if (window.innerWidth !== target.width || window.innerHeight !== target.height) return;
+            window.removeEventListener("resize", heard);
+            resolve();
+          };
+          window.addEventListener("resize", heard);
+        }),
+      }),
+      { width, height },
+    );
+    await setViewportSize({ width, height });
+    await change.evaluate(({ heard }) => heard);
+    await change.dispose();
+  };
 };
 
 /**

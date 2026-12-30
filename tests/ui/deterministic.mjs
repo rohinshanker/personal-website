@@ -4,6 +4,7 @@ import { routeProductionRandomEventPolicies } from "./helpers/random-event-debug
 import {
   assertNoRuntimeDiagnostics,
   collectRuntimeDiagnostics,
+  hearViewportChanges,
   installDeterministicSudokuWorker,
   installGameStatsBackend,
   installHermeticNetwork,
@@ -36,6 +37,10 @@ export { expect };
  * pass, so the assertion lives here rather than in each spec. A spec that
  * intentionally provokes a failure consumes exactly the entries it expects
  * with `consumeDiagnostics`.
+ *
+ * A viewport change on the test's page returns only once the page has heard
+ * it, so a spec may act straight after `page.setViewportSize`. A further page
+ * that a spec opens itself is not covered.
  */
 export const test = base.extend({
   motionNoticeDismissed: [true, { option: true }],
@@ -76,6 +81,10 @@ export const test = base.extend({
     await installGameStatsBackend(context);
     await installSkyNameGenerator(context);
     await use(context);
+  },
+  page: async ({ page }, use) => {
+    hearViewportChanges(page);
+    await use(page);
   },
   diagnostics: [
     async ({ context }, use) => {
