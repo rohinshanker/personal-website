@@ -119,6 +119,15 @@ timer callback and assert the scheduled delay. A real timer can wake before the
 exact wall-clock deadline; sleeping for that delay does not establish eligibility.
 Keep the production timing rules unchanged and restore timer mocks after each test.
 
+A Node test must not count event-loop turns while `crypto.subtle` work is
+outstanding. The thread pool answers a hash in real time, so a slow runner
+spends the turns before the answer arrives and the test goes on as if the page
+had already acted. Take each turn with `settledTurn` from
+`tests/helpers/settled-turn.mjs`, which waits that work out. To find an exposed
+test, answer every `crypto.subtle` call a few hundred turns late from a
+`--import` preload that wraps the `SubtleCrypto` prototype; a test that then
+fails or hangs counts turns across real work.
+
 A spec must not depend on how long a Playwright call takes. Recording a DOM
 snapshot around every call once slowed each one, and nine tests passed only
 because of it. The shapes to avoid:
@@ -144,6 +153,16 @@ because of it. The shapes to avoid:
   keeps real time whatever the page clock says. `advanceOnettUntil` in
   `tests/ui/helpers/onett-review.mjs` holds each step to real time while a
   finite animation runs; a new crank must do the same.
+- Acting straight after `setViewportSize` on a loaded page. The call returns
+  before the page hears `resize`, and the late event lands on what the test
+  just did: it closes a menu, or moves a window that is still opening.
+  `resizeViewport` in `tests/ui/helpers/rendered-site.mjs` waits until the
+  page has heard the new size.
+- Reading a style that a CSS transition is still changing, under a paused page
+  clock. `page.clock` drives timers, not transitions, and a transition's first
+  frame still reads its starting value: Sudoku's Play button reads
+  `visibility: hidden` until the second rendered frame of its fade. Wait for
+  the element's animations with `settleWindowAnimations`.
 
 Keep screenshots for reviewed visual baselines or documented review evidence.
 Automatic failure screenshots and traces cover routine failure diagnosis.
@@ -210,6 +229,13 @@ Local workflow-contract tests verify configuration, not execution by GitHub.
 Confirm the changed release graph in a successful Actions release. Three
 consecutive successful main browser matrices provide the stability acceptance
 signal for the no-retry suite. Do not manufacture unrelated pushes to create it.
+
+A failure seen only on a runner is reproduced in the pinned Playwright container
+held to two CPUs, not by loading this Mac: start it with `docker run --cpus=2`
+on the worktree with `/repo/node_modules` in a named volume, run `npm ci` inside
+it, then run the test with `--workers=2 --repeat-each=<n>`, or the Node file
+with `node --test --test-timeout=<ms>`. Tests that need the Worker's own
+binaries fail there for want of a Linux install and say nothing about the code.
 
 ## Repeatable validation
 
