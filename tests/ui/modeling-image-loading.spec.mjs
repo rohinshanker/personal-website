@@ -137,7 +137,13 @@ test("the route shows a preview first, upgrades only the selected photo and neve
   await openRoute(page);
   await settleRender(page);
 
-  await expect.poll(async () => widthOf((await imageState(slideImage(page, 0))).src)).toBe(960);
+  // The image points at the display size before that file has loaded in it.
+  await expect
+    .poll(async () => {
+      const state = await imageState(slideImage(page, 0));
+      return [widthOf(state.src), state.ready];
+    })
+    .toEqual([960, true]);
   const [selected, neighbour] = await Promise.all([
     imageState(slideImage(page, 0)),
     imageState(slideImage(page, 1)),
