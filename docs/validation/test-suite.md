@@ -166,6 +166,36 @@ because of it. The shapes to avoid:
   frame still reads its starting value: Sudoku's Play button reads
   `visibility: hidden` until the second rendered frame of its fade. Wait for
   the element's animations with `settleWindowAnimations`.
+- Waiting in real time for a state the page holds for a set time, such as the
+  two seconds the Onett car rests. A slow machine spends the wait before the
+  state arrives. Hold the page clock and step to the state (`advanceOnettUntil`).
+- Polling from the test for a moment that a deadline in the page follows.
+  `expect.poll` backs off to a second between tries, and Sudoku gives up on a
+  held restore three seconds after the window opens. Have the page take the
+  reading itself, on a timer set beside its own (`watchSudokuLoader` in
+  `tests/ui/result-loss-acceptance.spec.mjs`), and check that the test still
+  fails on the page it guards against: a first repair that only read sooner
+  released the restore before the loader ended and passed a broken page.
+- Writing a scroll position while the page still owes a scroll of its own. The
+  video editor focuses a newly opened effect tab and scrolls it into view on
+  the next frame. Wait for the focus first.
+- Reading a video's natural size before its metadata has loaded. Poll
+  `readyState` first.
+- Leaving a second page open once it has shown what it was opened for. It can
+  still owe a write to storage the pages share: a Sudoku page whose restore
+  was refused saves again when that settles, over the first page's newer save.
+  Close it.
+- Bounding a click's elapsed time closely. Elapsed time includes whatever else
+  the runner is doing: a click that did nothing took 146 ms on two busy cores.
+  Such a limit can only catch a freeze of another order (`NON_BLOCKING_MS` in
+  `tests/ui/sudoku-generation.spec.mjs`). To show that work left the page's
+  thread, read in the same task what the click left behind (`clickAndRead`
+  there): nothing else has run when the click returns.
+- Pausing a running page clock at an instant chosen a call earlier.
+  `page.clock.pauseAt` refuses an instant the clock has passed, and a runner
+  stalled for a tenth of a second passes it. `pauseClockSoon` in
+  `tests/ui/helpers/rendered-site.mjs` reads the page's time and reads it again
+  after a miss; `tests/ui/clock-pause.spec.mjs` proves it.
 
 Keep screenshots for reviewed visual baselines or documented review evidence.
 Automatic failure screenshots and traces cover routine failure diagnosis.
@@ -239,6 +269,16 @@ on the worktree with `/repo/node_modules` in a named volume, run `npm ci` inside
 it, then run the test with `--workers=2 --repeat-each=<n>`, or the Node file
 with `node --test --test-timeout=<ms>`. Tests that need the Worker's own
 binaries fail there for want of a Linux install and say nothing about the code.
+
+The container is linux/arm64, where Playwright's browser is a plain Chromium
+build: it plays no H.264 video and its `window.find` returns false. The 27 tests
+that play a video or find text in the page fail there in every pass
+(`carousel-video-playback`, `lancer-battle-result-playback`, `nataraja-layout`,
+`minesweeper-blast-scroll-lock`, one test each of `modeling-portfolio` and
+`runtime-diagnostics`) and say nothing about the code. A failure that comes and
+goes there is the one to chase. Before pushing a change to the tests, run the
+fifteen shards there a few times over: three passes found four races that
+three release runs had not yet met.
 
 ## Repeatable validation
 
