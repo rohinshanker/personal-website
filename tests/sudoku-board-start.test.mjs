@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { readHomeScript } from "./helpers/home-scripts.mjs";
+import { settledTurn } from "./helpers/settled-turn.mjs";
 
 const puzzle = "402030000795020003001705400100004005609000000248507310900108500800050071017043092";
 const solution =
@@ -18,7 +19,7 @@ const deferred = () => {
   });
   return { promise, resolve, reject };
 };
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = settledTurn;
 
 async function controller(
   issueGame,

@@ -12,6 +12,7 @@ import vm from "node:vm";
 
 import { handleRequest } from "../workers/game-stats/src/router.mjs";
 import { readHomeScript } from "./helpers/home-scripts.mjs";
+import { settledTurn } from "./helpers/settled-turn.mjs";
 import { applyGameStatsMigrations, SqliteD1Database } from "./helpers/sqlite-d1.mjs";
 
 const migrationPaths = [
@@ -251,7 +252,7 @@ const winOnPage = async (server, page, eventId) => {
 
 const settle = async (condition) => {
   for (let turn = 0; turn < 200 && !condition(); turn += 1) {
-    await new Promise(setImmediate);
+    await settledTurn();
   }
   assert.ok(condition(), "the page did not reach the expected request");
 };

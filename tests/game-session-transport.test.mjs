@@ -3,6 +3,7 @@ import test from "node:test";
 
 import "../scripts/home/games/rules.js";
 import "../scripts/home/games/session.js";
+import { settledTurn } from "./helpers/settled-turn.mjs";
 
 const rules = globalThis.homeGameRules;
 const { createGameSession, replayHash } = globalThis.homeGameSession;
@@ -141,7 +142,7 @@ const createSession = (server, { game = "sudoku" } = {}) => {
   return { session, state, errors };
 };
 
-const flush = () => new Promise(setImmediate);
+const flush = settledTurn;
 
 test("an entry during an in-flight pause joins only the replay after the resume", async () => {
   const server = await createStrictServer();
@@ -246,8 +247,8 @@ const settle = async () => {
 };
 
 /**
- * Settles until `condition()` holds, within a bound. A timing body hashes its
- * prefix with crypto.subtle, which a fixed number of turns may not cover.
+ * Settles until `condition()` holds, within a bound. A turn here waits out the
+ * hash of a timing body's prefix, so the bound does not depend on the machine.
  */
 const settleUntil = async (condition) => {
   for (let round = 0; round < 200 && !condition(); round += 1) await flush();
