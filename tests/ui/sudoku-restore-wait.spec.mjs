@@ -8,6 +8,7 @@ import {
   installGameStatsBackend,
   openApp,
   openSudokuBoard,
+  pauseClockSoon,
   REVIEW_VIEWPORTS,
   settleWindowAnimations,
 } from "./helpers/rendered-site.mjs";
@@ -161,23 +162,6 @@ const reloadHeld = async (page, held) => {
   await expect.poll(() => held.requests).toBe(1);
   await pauseClockSoon(page);
   await page.clock.runFor(100);
-};
-
-/**
- * Pauses the running clock 100 ms ahead of the page's time. A busy machine can
- * spend longer than that between reading the time and pausing, which Playwright
- * refuses as a move into the past, so a missed moment is read again.
- */
-const pauseClockSoon = async (page) => {
-  for (let attempt = 1; ; attempt += 1) {
-    const now = await page.evaluate(() => Date.now());
-    try {
-      await page.clock.pauseAt(new Date(now + 100));
-      return;
-    } catch (error) {
-      if (attempt === 5 || !error.message.includes("fast-forward to the past")) throw error;
-    }
-  }
 };
 
 /**
@@ -484,6 +468,10 @@ test("a second page on a running save sends no pause while the playing page keep
   expect(api.timing.slice(timingBefore)).toEqual([]);
   expect(await readBoard(second)).toMatchObject({ session: false });
   expect(await readBoard(page)).toMatchObject({ playing: true, session: true });
+  // The second page writes its local copy of the save again once its refused
+  // restore settles, which can be after the playing page's next save. It has
+  // shown what it is here to show, so it goes before the save is handed back.
+  await second.close();
   // The playing page still exports its proof: the save is its own again.
   await page.evaluate(() => window.homeSudoku.flushSudokuSave());
   expect((await readSave(page)).verified).toEqual(saved.verified);

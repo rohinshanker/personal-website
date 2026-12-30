@@ -18,8 +18,18 @@ test.setTimeout(180_000);
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const WORKER_SOURCE = "scripts/home/sudoku-generator.worker.js";
 const GENERATION_TIMEOUT_MS = 60_000;
-/** A click that carves a puzzle on this thread costs far more than this. */
-const NON_BLOCKING_MS = 50;
+/**
+ * A click that holds the page thread this long has frozen the window, as the
+ * carver that once ran on this thread did for seconds.
+ *
+ * The limit cannot be much lower. Elapsed time includes whatever else the
+ * machine is doing: a click that carved nothing has taken 146 ms on two busy
+ * cores. So it cannot tell today's carver apart, which takes 2 to 55 ms. Where
+ * a worker runs, `clickAndRead` tells it from the generator's own books; where
+ * none can start, the static puzzle read after each click shows that nothing
+ * was carved.
+ */
+const NON_BLOCKING_MS = 1_000;
 
 const installGenerationBridge = async (page) => {
   await routeHomeScript(page, "sudoku", (source) =>
@@ -59,6 +69,30 @@ const timeClick = (page, selector) =>
     document.querySelector(target).click();
     return performance.now() - start;
   }, selector);
+
+/**
+ * Clicks in page context and reads the generator's books for `difficulty`
+ * before the page can run anything else. What they show when the click
+ * returns was done inside it: a puzzle carved on this thread would already be
+ * on the board or back in the pool, with no request left for the worker.
+ */
+const clickAndRead = (page, selector, difficulty) =>
+  page.evaluate(
+    ([target, level]) => {
+      const start = performance.now();
+      document.querySelector(target).click();
+      const heldMs = performance.now() - start;
+      const generation = window.__sudokuGenerationTest;
+      return {
+        heldMs,
+        board: generation.readPuzzle().difficulty,
+        pooled: generation.pooledCountFor(level),
+        waiting: generation.waiterCountFor(level),
+        inFlight: generation.inFlightCount(),
+      };
+    },
+    [selector, difficulty],
+  );
 
 const waitForGeneratedBoard = async (page, win, previousDifficulty) => {
   await expect(win.locator("#sudoku-grid")).toHaveAttribute("aria-busy", "false", {
@@ -160,7 +194,11 @@ test("New Game and a cold difficulty both return without holding the thread", as
   await page.keyboard.press("8");
   expect((await bridge(page, "readBoard")).undoDisabled).toBe(false);
 
-  expect(await timeClick(page, "#sudoku-new")).toBeLessThan(NON_BLOCKING_MS);
+  // The spare went onto the board, and its replacement is a request with the
+  // worker, not a puzzle already back in the pool.
+  const newGame = await clickAndRead(page, "#sudoku-new", "easy");
+  expect(newGame.heldMs).toBeLessThan(NON_BLOCKING_MS);
+  expect(newGame).toMatchObject({ pooled: 0, inFlight: 1 });
   const swapped = await bridge(page, "readBoard");
   expect(swapped.undoDisabled).toBe(true);
   expect(swapped.values).toBe((await bridge(page, "readPuzzle")).puzzle);
@@ -175,7 +213,10 @@ test("New Game and a cold difficulty both return without holding the thread", as
   // still returns at once; carving it on this thread is what used to freeze
   // the window for seconds.
   expect(await bridge(page, "pooledCountFor", "extreme")).toBe(0);
-  expect(await timeClick(page, '[data-sudoku-difficulty="extreme"]')).toBeLessThan(NON_BLOCKING_MS);
+  const cold = await clickAndRead(page, '[data-sudoku-difficulty="extreme"]', "extreme");
+  expect(cold.heldMs).toBeLessThan(NON_BLOCKING_MS);
+  // The old board is still up, waiting on the worker for the new one.
+  expect(cold).toMatchObject({ board: second.difficulty, pooled: 0, waiting: 1 });
 
   const extreme = await waitForGeneratedBoard(page, win, second.difficulty);
   expect(extreme.difficulty).toBe("extreme");

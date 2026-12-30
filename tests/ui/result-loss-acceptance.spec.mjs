@@ -154,6 +154,38 @@ const fillSudoku = async (win, backend, limit = 81, patience = undefined) => {
   }
 };
 
+// How long Sudoku's loader runs before it can offer Play.
+const SUDOKU_LOADER_MS = 1_300;
+
+/**
+ * Watches for the next Sudoku loader and has the page read itself a tenth of a
+ * second after that loader has run its course: whether Play is offered, and
+ * what the loader says. The page's own timers order the reading behind the
+ * loader's last tick, where a reading asked for from here arrives when a busy
+ * machine lets it.
+ */
+const watchSudokuLoader = (page) =>
+  page.evaluateHandle(
+    (readAfterMs) => ({
+      ran: new Promise((resolve) => {
+        const app = document.querySelector(".sudoku-app");
+        new MutationObserver((_records, observer) => {
+          if (!app.classList.contains("is-sudoku-loading")) return;
+          observer.disconnect();
+          setTimeout(
+            () =>
+              resolve({
+                playOffered: !document.getElementById("sudoku-play").disabled,
+                label: document.getElementById("sudoku-loading-label").textContent,
+              }),
+            readAfterMs,
+          );
+        }).observe(app, { attributeFilter: ["class"] });
+      }),
+    }),
+    SUDOKU_LOADER_MS + 100,
+  );
+
 const finishSudoku = async (win, backend) => {
   await fillSudoku(win, backend);
   const status = win.locator("#sudoku-status");
@@ -341,22 +373,21 @@ test("M7: pressing Play before the restore answers keeps the saved Sudoku's proo
   await openHome(page);
   await fillSudoku(await startSudoku(page, backend), backend, 3);
   await reloadHome(page);
+  const loader = await watchSudokuLoader(page);
   const win = await openApp(page, "sudoku");
-  // The loader running its course is the moment the unfixed page offered Play.
-  await expect
-    .poll(
-      async () => Number(await win.locator("#sudoku-loading-meter").getAttribute("aria-valuenow")),
-      { timeout: 20_000 },
-    )
-    .toBeGreaterThanOrEqual(98);
+  // The loader running its course is the moment the unfixed page offered Play
+  // with the restore still unanswered, which is the audit's case, and a quick
+  // player took it. The fixed page says it is waiting, for three seconds from
+  // the open, and then plays on without the proof: the answer has to reach it
+  // sooner, so the page reads that moment itself and nothing here polls for it.
+  const shown = await loader.evaluate(({ ran }) => ran);
   expect(seen(backend, RESTORE)).toHaveLength(1);
-  // By now the page either offers Play with the restore still unanswered, which
-  // is the audit's case, or says it is waiting. A quick player takes the first.
   const play = win.locator("#sudoku-play");
-  await expect(play.or(win.getByText("Restoring saved puzzle")).first()).toBeVisible();
-  if (await play.isVisible()) {
+  if (shown.playOffered) {
     await play.click();
     await fillSudoku(win, backend, 1);
+  } else {
+    expect(shown.label).toBe("Restoring saved puzzle");
   }
   releaseRestore();
   const board = win.locator(".sudoku-game-content");

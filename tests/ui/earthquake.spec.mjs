@@ -2,7 +2,7 @@ import { readProductionScript } from "../helpers/home-scripts.mjs";
 import { expect, test } from "./deterministic.mjs";
 import { scanForViolations } from "./helpers/accessibility-contracts.mjs";
 import { replaceOnce, routeHomeScript } from "./helpers/home-script-routes.mjs";
-import { consumeDiagnostics } from "./helpers/rendered-site.mjs";
+import { consumeDiagnostics, pauseClockSoon } from "./helpers/rendered-site.mjs";
 
 const prepare = async (page, viewport, reducedMotion = "no-preference", chasing = false) => {
   await page.clock.install();
@@ -333,9 +333,6 @@ const phase = async (page, name, app) => {
     }, app);
   }
 };
-const freeze = async (page) => {
-  await page.clock.pauseAt(new Date(Date.now() + 100));
-};
 const pointerClick = async (page, app) => {
   const point = await page.locator(`.desktop-icon[data-app="${app}"]`).evaluate((node) => {
     const r = node.getBoundingClientRect();
@@ -354,7 +351,7 @@ for (const app of ["minesweeper", "snake", "solitaire", "sudoku", "paint"]) {
       await start(page, app);
       await phase(page, "rest", app);
       if (name === "carry") await phase(page, name, app);
-      await freeze(page);
+      await pauseClockSoon(page);
       await expect(page.locator(`[data-app-window="${app}"]`)).toBeHidden();
       await pointerClick(page, app);
       await expect(page.locator(`[data-app-window="${app}"]`)).toBeVisible();
@@ -368,7 +365,7 @@ for (const app of ["minesweeper", "snake", "solitaire", "sudoku"]) {
     await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
     await start(page, app);
     await phase(page, "fall", app);
-    await freeze(page);
+    await pauseClockSoon(page);
     const icon = page.locator(`.desktop-icon[data-app="${app}"]`);
     await icon.focus();
     await page.keyboard.press("Enter");
@@ -384,7 +381,7 @@ test.describe("touch activation", () => {
     await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
     await start(page, "minesweeper");
     await phase(page, "rest", "minesweeper");
-    await freeze(page);
+    await pauseClockSoon(page);
     const r = await page.locator('.desktop-icon[data-app="minesweeper"]').boundingBox();
     await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
     await expect(page.locator('[data-app-window="minesweeper"]')).toBeVisible();
@@ -413,7 +410,7 @@ for (const chasing of [false, true])
           window.__expiredPrints.length &&
           window.__expiredPrints.every((node) => !node.isConnected),
       );
-      await freeze(page);
+      await pauseClockSoon(page);
       await page.locator('.desktop-icon[data-app="neko"]').focus();
       await page.keyboard.press("Enter");
       const snapshot = await page.evaluate((interruption) => {
@@ -533,7 +530,7 @@ test("fallen icon retains hover, native tooltip and keyboard focus ring", async 
   });
   await start(page, "paint");
   await phase(page, "rest", "paint");
-  await freeze(page);
+  await pauseClockSoon(page);
   const icon = page.locator('.desktop-icon[data-app="paint"]');
   await icon.hover();
   expect(
@@ -662,7 +659,7 @@ test("queued click after a completed real fetch is applied exactly once", async 
   await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
   await start(page, true);
   await page.waitForFunction(() => document.querySelector('[data-bed-phase="carry"]'));
-  await freeze(page);
+  await pauseClockSoon(page);
   await page.locator('.desktop-icon[data-app="neko"]').focus();
   await page.keyboard.press("Enter");
   expect(await page.evaluate(() => window.__readNeko().state)).toBe("fetching");

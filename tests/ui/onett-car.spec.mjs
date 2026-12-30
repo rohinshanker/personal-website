@@ -26,6 +26,19 @@ const start = async (page, from) => {
     });
   }, from);
 };
+
+/**
+ * Starts the event under a held page clock and steps it to the two seconds the
+ * car rests for. Waiting for that moment in real time loses it on a slow
+ * machine: the warning and the pass before it can take longer than the wait.
+ */
+const startAndRest = async (page, from) => {
+  await start(page, from);
+  await advanceOnettUntil(
+    page,
+    () => document.querySelector(".oc-scene")?.dataset.phase === "rest",
+  );
+};
 for (const [width, height] of [
   [375, 812],
   [768, 1024],
@@ -280,8 +293,9 @@ test("real taskbar button remains in its DOM slot and opens its app after landin
   await page.locator("#about-window").evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((a) => a.finished));
   });
-  await start(page, "right");
-  await expect(page.locator(".oc-scene")).toHaveAttribute("data-phase", "rest");
+  await page.evaluate(() => window.homeResources.loadOnettCarResources());
+  await freezeOnettClock(page);
+  await startAndRest(page, "right");
   const button = page.locator('.taskbar-apps .taskbar-icon[data-app="about"]');
   await expect(page.locator("[data-event-spacer]")).toHaveCount(1);
   const point = await button.evaluate((el) => {
@@ -393,8 +407,9 @@ test("sound is once per run, stop rewinds, mute and rejected playback never dela
     };
   });
   await boot(page, 1280, 800, "no-preference");
-  await start(page, "left");
-  await expect(page.locator(".oc-scene")).toHaveAttribute("data-phase", "rest");
+  await page.evaluate(() => window.homeResources.loadOnettCarResources());
+  await freezeOnettClock(page);
+  await startAndRest(page, "left");
   expect(
     await page.evaluate(() =>
       window.__sound.filter((s) => s.src.includes("/onett/")).map((s) => s.src.split("/").at(-1)),
@@ -410,8 +425,7 @@ test("sound is once per run, stop rewinds, mute and rejected playback never dela
     ),
   ).toBe(true);
   await page.evaluate(() => document.body.classList.add("is-admin-audio-off"));
-  await start(page, "right");
-  await expect(page.locator(".oc-scene")).toHaveAttribute("data-phase", "rest");
+  await startAndRest(page, "right");
   expect(
     await page.evaluate(() => window.__sound.filter((s) => s.src.includes("/onett/")).length),
   ).toBe(2);
@@ -422,8 +436,7 @@ test("sound is once per run, stop rewinds, mute and rejected playback never dela
       window.homeResources.getOnettAudio(file).muted = true;
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await start(page, "left");
-  await expect(page.locator(".oc-scene")).toHaveAttribute("data-phase", "rest");
+  await startAndRest(page, "left");
   const muted = await page.evaluate(() =>
     window.__sound.filter((s) => s.src.includes("/onett/")).slice(2),
   );

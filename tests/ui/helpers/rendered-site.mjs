@@ -497,6 +497,30 @@ export const settleFrames = (page, frames = 2) =>
     frames,
   );
 
+/** How many times `pauseClockSoon` reads the page's time before it gives up. */
+export const PAUSE_CLOCK_ATTEMPTS = 5;
+
+/**
+ * Pauses a running page clock 100 ms ahead of the page's own time. A busy
+ * machine can spend longer than that between reading the time and pausing,
+ * which Playwright refuses as a move into the past, so a missed moment is read
+ * again. Any other failure, and a fifth miss, is thrown.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+export const pauseClockSoon = async (page) => {
+  for (let attempt = 1; ; attempt += 1) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(new Date(now + 100));
+      return;
+    } catch (error) {
+      if (attempt === PAUSE_CLOCK_ATTEMPTS || !error.message.includes("fast-forward to the past"))
+        throw error;
+    }
+  }
+};
+
 /**
  * Makes `page.setViewportSize` return only once the page has heard `resize` at
  * the new size. Playwright's own call returns once the browser has the size,

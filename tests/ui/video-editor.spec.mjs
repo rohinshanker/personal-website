@@ -1166,6 +1166,13 @@ test("updates the preview frame presets and contains imported video", async ({ p
   const previewVideo = page.locator("#preview-video");
   await expect(previewVideo).toBeVisible();
   await expect(previewVideo).toHaveCSS("object-fit", "contain");
+  // A video has no natural size until its metadata has loaded.
+  await expect
+    .poll(
+      () => previewVideo.evaluate((video) => video.readyState >= HTMLMediaElement.HAVE_METADATA),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
   const containment = await previewVideo.evaluate((video) => {
     const videoBounds = video.getBoundingClientRect();
     const stageBounds = video.parentElement.getBoundingClientRect();
@@ -2265,6 +2272,9 @@ test("opens, focuses, reorders, closes, and reopens effect tabs and edits effect
   await expect(homeTab).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: "Effect editor home" })).toBeVisible();
   await launchEffect("transitions").click();
+  // The site focuses the opened tab and scrolls it into view on the next frame.
+  // The scroll reset below must come after that, or the strip moves under the drag.
+  await expect(page.getByRole("tab", { name: "Transitions" })).toBeFocused();
 
   const draggedTab = page.locator('[data-effect-tab-wrapper][data-effect="windows-98"]');
   const dragTarget = page.locator('[data-effect-tab-wrapper][data-effect="closed-captions"]');
