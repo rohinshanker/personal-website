@@ -293,6 +293,11 @@ test("M4: a conflict on one game leaves the next game able to publish without a 
   // The refused game is this device's only; the page says so and does not
   // tell the player to reload.
   expect(backend.verifiedEvents("minesweeper")).toHaveLength(0);
+  // A first win is a record, so the page raises the stats window about 440 ms
+  // later, in front of the game. Left open it can cover the next cell to press.
+  const stats = page.locator("#game-stats-window-minesweeper");
+  await stats.locator('[data-close="game-stats-minesweeper"]').click();
+  await expect(stats).toBeHidden();
   await win.locator("#ms-reset").click();
   await winBeginnerMinesweeper(backend, win);
   await expectVerified(backend, "minesweeper");

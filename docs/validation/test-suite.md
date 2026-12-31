@@ -138,7 +138,9 @@ because of it. The shapes to avoid:
 - Polling a state that already holds before the work starts, such as "idle"
   before a load begins as well as after it fails.
 - Checking once (`isVisible()`) for something the page shows later, such as the
-  stats window a beaten record raises about 440 ms after the win. Wait for it.
+  stats window a beaten record raises about 440 ms after the win. Wait for it,
+  and close it before playing on: it opens in front of the game and can cover
+  the next cell a test presses.
 - Comparing exact rectangles while the window's opening animation still scales
   it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
   for the window; headless Chromium counts that animation in frames, so a
