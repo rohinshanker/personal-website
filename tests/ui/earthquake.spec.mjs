@@ -2,6 +2,7 @@ import { readProductionScript } from "../helpers/home-scripts.mjs";
 import { expect, test } from "./deterministic.mjs";
 import { scanForViolations } from "./helpers/accessibility-contracts.mjs";
 import { replaceOnce, routeHomeScript } from "./helpers/home-script-routes.mjs";
+import { advanceOnettUntil as advanceSceneUntil } from "./helpers/onett-review.mjs";
 import { consumeDiagnostics, pauseClockSoon } from "./helpers/rendered-site.mjs";
 
 const prepare = async (page, viewport, reducedMotion = "no-preference", chasing = false) => {
@@ -121,6 +122,28 @@ const iconStyles = (page) =>
       nodes.map((node) => ({ app: node.dataset.app, style: node.getAttribute("style") || "" })),
     );
 
+const atRest = () => document.querySelector(".earthquake-scene")?.dataset.phase === "rest";
+
+/**
+ * Axe needs a running page clock. Hold just the earthquake at rest until the
+ * scan and hit test finish, then let the original rest timer and crew run.
+ */
+const holdBedForScan = async (page) => {
+  const source = await readProductionScript(
+    new URL("../../scripts/home/events/earthquake.js", import.meta.url),
+  );
+  const rest = 'scene.dataset.phase = "rest";';
+  const body = replaceOnce(
+    source,
+    rest,
+    `${rest}
+    await new Promise((resolve) => { window.__releaseBedRest = resolve; });`,
+  );
+  await page.route("**/scripts/home/events/earthquake.js?*", (route) =>
+    route.fulfill({ contentType: "application/javascript", body }),
+  );
+};
+
 for (const viewport of [
   { width: 375, height: 812 },
   { width: 1280, height: 800 },
@@ -134,33 +157,38 @@ for (const viewport of [
       const requests = [];
       page.on("request", (request) => requests.push(request.url()));
       expect(await page.locator('[data-home-resource="earthquake"]').count()).toBe(0);
+      await holdBedForScan(page);
+      await pauseClockSoon(page);
       await start(page, true);
-      await page.waitForFunction(
-        () => document.querySelector(".earthquake-scene")?.dataset.phase === "quake",
-      );
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll(".desktop-icon")].some(
-          (node) => Number.parseFloat(node.style.translate.split(" ")[1]) > 80,
-        ),
+      await advanceSceneUntil(
+        page,
+        () =>
+          document.querySelector(".earthquake-scene")?.dataset.phase === "quake" &&
+          [...document.querySelectorAll(".desktop-icon")].some(
+            (node) => Number.parseFloat(node.style.translate.split(" ")[1]) > 80,
+          ),
       );
       await page.screenshot({ path: info.outputPath("fall.png") });
-      await page.waitForFunction(
-        () => document.querySelector(".earthquake-scene")?.dataset.phase === "rest",
-      );
+      await advanceSceneUntil(page, atRest);
+      await page.clock.resume();
       await page.screenshot({ path: info.outputPath("rest.png") });
       expect(await scanForViolations(page, info, "rest")).toEqual(accessibility);
       const reach = await page.locator('.desktop-icon[data-app="neko"]').evaluate((node) => {
         const box = node.getBoundingClientRect();
         return {
+          phase: document.querySelector(".earthquake-scene")?.dataset.phase,
           reachable: node.contains(
             document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
           ),
           translated: getComputedStyle(node).translate !== "none",
         };
       });
-      expect(reach).toEqual({ reachable: true, translated: true });
-      await page.waitForFunction(() => document.querySelector('[data-bed-phase="carry"]'));
+      expect(reach).toEqual({ phase: "rest", reachable: true, translated: true });
+      await pauseClockSoon(page);
+      await page.evaluate(() => window.__releaseBedRest());
+      await advanceSceneUntil(page, () => document.querySelector('[data-bed-phase="carry"]'));
       await page.screenshot({ path: info.outputPath("carry-bed.png") });
+      await page.clock.resume();
       await expect(page.locator(".earthquake-scene")).toHaveCount(0, { timeout: 40000 });
       expect(await iconStyles(page)).toEqual(before);
       await expect(page.locator(".earthquake-layer")).toHaveCount(0);
@@ -305,39 +333,30 @@ test("failed cold load stays invisible and retries next trigger", async ({ page,
   await page.evaluate(() => window.homeEventEarthquake.stop());
 });
 
-const phase = async (page, name, app) => {
-  if (name === "fall") {
-    await page.waitForFunction((app) => {
-      const node = document.querySelector(`.desktop-icon[data-app="${app}"]`);
-      return (
-        document.querySelector(".earthquake-scene")?.dataset.phase === "quake" &&
-        Math.abs(Number.parseFloat(node.style.translate.split(" ")[1])) > 5
-      );
-    }, app);
-  } else if (name === "carry") {
-    await page.waitForFunction((app) => {
-      const node = document.querySelector(`.desktop-icon[data-app="${app}"]`);
-      return (
-        document.querySelector(".earthquake-scene")?.dataset.phase === "carry" &&
-        Number.parseFloat(node.style.translate.split(" ")[1]) < window.__floorY - 25
-      );
-    }, app);
-  } else {
-    await page.waitForFunction(
-      () => document.querySelector(".earthquake-scene")?.dataset.phase === "rest",
+const waitForFall = (page, app) =>
+  page.waitForFunction((app) => {
+    const node = document.querySelector(`.desktop-icon[data-app="${app}"]`);
+    return (
+      document.querySelector(".earthquake-scene")?.dataset.phase === "quake" &&
+      Math.abs(Number.parseFloat(node.style.translate.split(" ")[1])) > 5
     );
-    await page.evaluate((app) => {
-      window.__floorY = Number.parseFloat(
-        document.querySelector(`.desktop-icon[data-app="${app}"]`).style.translate.split(" ")[1],
-      );
-    }, app);
-  }
-};
-const pointerClick = async (page, app) => {
+  }, app);
+
+// The scene can still say "carry" after this particular icon is back home.
+// Read its displacement in the same frame as the coordinates for the click.
+const pointerClick = async (page, app, name, floorY) => {
   const point = await page.locator(`.desktop-icon[data-app="${app}"]`).evaluate((node) => {
     const r = node.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    return {
+      x: r.x + r.width / 2,
+      y: r.y + r.height / 2,
+      phase: document.querySelector(".earthquake-scene")?.dataset.phase,
+      offset: Number.parseFloat(node.style.translate.split(" ")[1]),
+    };
   });
+  expect(point.phase).toBe(name);
+  if (name === "carry") expect(point.offset).toBeLessThan(floorY - 25);
+  else expect(point.offset).toBe(floorY);
   await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   await page.mouse.up();
@@ -348,12 +367,28 @@ for (const app of ["minesweeper", "snake", "solitaire", "sudoku", "paint"]) {
     test(`real mouse activates fallen ${app} during ${name}`, async ({ page }) => {
       await prepare(page, { width: 1280, height: 800 });
       await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
-      await start(page, app);
-      await phase(page, "rest", app);
-      if (name === "carry") await phase(page, name, app);
       await pauseClockSoon(page);
+      await start(page, app);
+      await advanceSceneUntil(page, atRest);
+      const floorY = await page
+        .locator(`.desktop-icon[data-app="${app}"]`)
+        .evaluate((node) => Number.parseFloat(node.style.translate.split(" ")[1]));
+      expect(floorY).toBeGreaterThan(0);
+      if (name === "carry") {
+        await advanceSceneUntil(
+          page,
+          ({ app, floorY }) => {
+            const node = document.querySelector(`.desktop-icon[data-app="${app}"]`);
+            return (
+              document.querySelector(".earthquake-scene")?.dataset.phase === "carry" &&
+              Number.parseFloat(node.style.translate.split(" ")[1]) < floorY - 25
+            );
+          },
+          { app, floorY },
+        );
+      }
       await expect(page.locator(`[data-app-window="${app}"]`)).toBeHidden();
-      await pointerClick(page, app);
+      await pointerClick(page, app, name, floorY);
       await expect(page.locator(`[data-app-window="${app}"]`)).toBeVisible();
       await page.evaluate(() => window.homeEventEarthquake.stop());
     });
@@ -364,7 +399,7 @@ for (const app of ["minesweeper", "snake", "solitaire", "sudoku"]) {
     await prepare(page, { width: 1280, height: 800 });
     await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
     await start(page, app);
-    await phase(page, "fall", app);
+    await waitForFall(page, app);
     await pauseClockSoon(page);
     const icon = page.locator(`.desktop-icon[data-app="${app}"]`);
     await icon.focus();
@@ -380,7 +415,7 @@ test.describe("touch activation", () => {
     await prepare(page, { width: 1280, height: 800 });
     await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
     await start(page, "minesweeper");
-    await phase(page, "rest", "minesweeper");
+    await page.waitForFunction(atRest);
     await pauseClockSoon(page);
     const r = await page.locator('.desktop-icon[data-app="minesweeper"]').boundingBox();
     await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
@@ -399,7 +434,7 @@ for (const chasing of [false, true])
       await page.evaluate(() => window.homeWindows.closeAppWindow("about"));
       const before = await iconStyles(page);
       await start(page, true);
-      await phase(page, "rest", "neko");
+      await page.waitForFunction(atRest);
       await page.evaluate(() => {
         window.__seedNekoFootprint();
         window.__expiredPrints = [...document.querySelectorAll(".desktop-neko-footprint")];
@@ -442,7 +477,7 @@ test("full-motion replacement, resize, effects and new gameplay lock restore ico
   const before = await iconStyles(page);
   for (const action of ["replace", "resize", "effects", "lock"]) {
     await start(page, true);
-    await phase(page, "rest", "neko");
+    await page.waitForFunction(atRest);
     await page.evaluate((action) => {
       if (action === "replace") {
         window.homeEventEarthquake.run().catch((e) => {
@@ -459,7 +494,7 @@ test("full-motion replacement, resize, effects and new gameplay lock restore ico
         });
     }, action);
     if (action === "replace") {
-      await phase(page, "rest", "neko");
+      await page.waitForFunction(atRest);
       await page.evaluate(() => window.homeEventEarthquake.stop());
     }
     await expect(page.locator(".earthquake-layer")).toHaveCount(0);
@@ -529,7 +564,7 @@ test("fallen icon retains hover, native tooltip and keyboard focus ring", async 
     document.querySelector('.desktop-icon[data-app="paint"]').title = "Creative Work tooltip";
   });
   await start(page, "paint");
-  await phase(page, "rest", "paint");
+  await page.waitForFunction(atRest);
   await pauseClockSoon(page);
   const icon = page.locator('.desktop-icon[data-app="paint"]');
   await icon.hover();

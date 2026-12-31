@@ -2,7 +2,7 @@
 
 - Purpose: Define test coverage, isolation, timing, and release acceptance contracts.
 - Scope: Node behavior and source contracts, browser UI, Game Stats and Clash Royale Workers, generated artifacts, security, and CI.
-- Last verified: 2026-12-28
+- Last verified: 2026-12-31
 
 ## Test tiers
 
@@ -179,6 +179,11 @@ because of it. The shapes to avoid:
 - Waiting in real time for a state the page holds for a set time, such as the
   two seconds the Onett car rests. A slow machine spends the wait before the
   state arrives. Hold the page clock and step to the state (`advanceOnettUntil`).
+  An axe scan needs running timers. Hold the scene at the transition while
+  the clock runs for the scan, then pause the clock before releasing the
+  scene (`holdBedForScan` in `earthquake.spec.mjs`). When several icons move
+  in one phase, check the target's displacement at the click. An icon can
+  already be home while the crew is carrying another.
 - Polling from the test for a moment that a deadline in the page follows.
   `expect.poll` backs off to a second between tries, and Sudoku gives up on a
   held restore three seconds after the window opens. Have the page take the
