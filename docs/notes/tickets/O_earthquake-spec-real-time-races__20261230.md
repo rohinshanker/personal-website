@@ -1,10 +1,10 @@
 # O_earthquake-spec-real-time-races__20261230 — Open
 
-- Scope: The tests of `tests/ui/earthquake.spec.mjs` that wait in real time for a phase of the scene and then read or act inside it: the four "bed fetch …" tests and the ten "real mouse activates fallen … during rest/carry" tests. The hit-target test of the same spec has its own ticket, `O_earthquake-icon-hit-target-flake__20261229.md`.
+- Scope: The tests of `tests/ui/earthquake.spec.mjs` that wait in real time for a phase of the scene and then read or act inside it: the four "bed fetch …" tests and the ten "real mouse activates fallen … during rest/carry" tests.
 - Status: open
 - Opened: 2026-12-30
 - Updated: 2026-12-30
-- Current State: Not started, and the owner has not been asked. Found on 2026-12-30 while other repairs were being proved in the runner's stand-in: on two pinned cores "bed fetch 1280 chasing=true" failed 1 run of 9, and "real mouse activates fallen minesweeper during carry" 1 run of 39. Neither has failed in a release run, in the five passes of the whole suite in the two-CPU containers that hold a quota, or on this Mac. The first is a fault of the test, read from its own steps; the second is unexplained.
+- Current State: Not started. The owner said on 2026-12-30 that this repair will "come in with the portfolio updates agent sessions"; it is theirs, and the push of that day leaves these tests as they are. Found on 2026-12-30 while other repairs were being proved in the runner's stand-in: on two pinned cores "bed fetch 1280 chasing=true" failed 1 run of 9, and "real mouse activates fallen minesweeper during carry" 1 run of 39. Neither has failed in a release run, in the five passes of the whole suite in the two-CPU containers that hold a quota, or on this Mac. The first is a fault of the test, read from its own steps; the second is unexplained.
 - Verification: See "Evidence". A repair is proven as the Onett car's was: the test as it stands fails every time with the scene's rest shortened, and the repaired one passes.
 - Cleanup: The shape is already in `docs/validation/test-suite.md` ("Waiting in real time for a state the page holds for a set time"). Once the repair is on `main`, delete this ticket and its queue row.
 

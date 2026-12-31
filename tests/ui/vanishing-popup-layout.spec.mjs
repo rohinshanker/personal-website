@@ -190,7 +190,9 @@ for (const scenario of cases) {
       const clickPoint = baseline.buttons[buttonId];
       if (index === scenario.order.length - 1) {
         const explosionStart = new Date("2026-10-09T12:00:00Z");
-        await page.clock.install({ time: explosionStart });
+        // The clock runs from the moment it is installed, and `pauseAt` refuses
+        // an instant it has already passed, so it starts a second early.
+        await page.clock.install({ time: explosionStart.getTime() - 1_000 });
         await page.clock.pauseAt(explosionStart);
       }
       await button.click();

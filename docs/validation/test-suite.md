@@ -128,6 +128,12 @@ test, answer every `crypto.subtle` call a few hundred turns late from a
 `--import` preload that wraps the `SubtleCrypto` prototype; a test that then
 fails or hangs counts turns across real work.
 
+A Node test that waits for several steps of the code must not leave one of the
+code's own real timers running across them. A scene's 280 ms recovery timer
+removed a window that a test still expected, once a busy machine took longer
+than that between the first close and the check (C42 in
+`tests/intro-events-sky.test.mjs`). Hold such a timer in the test and count it.
+
 A spec must not depend on how long a Playwright call takes. Recording a DOM
 snapshot around every call once slowed each one, and nine tests passed only
 because of it. The shapes to avoid:
@@ -145,6 +151,11 @@ because of it. The shapes to avoid:
   it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
   for the window; headless Chromium counts that animation in frames, so a
   loaded machine stretches it well past its 260 ms.
+- Clicking a control in a window that is still opening. The window scales in
+  steps, and `locator.click()` goes ahead when two frames fall in one step. A
+  press on one step and its release on the next land on different elements,
+  so Chromium sends the click to their common ancestor and the control never
+  hears it. Wait for the window with `settleWindowAnimations` first.
 - Writing `scrollTop` while Chromium still animates a keyboard scroll. The
   write does not stop the animation, and the rest of its travel is applied
   afterwards. Poll the scroll to its end first.
@@ -194,7 +205,14 @@ because of it. The shapes to avoid:
   `page.clock.pauseAt` refuses an instant the clock has passed, and a runner
   stalled for a tenth of a second passes it. `pauseClockSoon` in
   `tests/ui/helpers/rendered-site.mjs` reads the page's time and reads it again
-  after a miss; `tests/ui/clock-pause.spec.mjs` proves it.
+  after a miss; `tests/ui/clock-pause.spec.mjs` proves it. A clock installed at
+  the instant it is then paused at is the same race: install it a second
+  earlier (`vanishing-popup-layout.spec.mjs`).
+- Asking on every frame that a moving element is the one a press would reach,
+  when the page draws something above its path on purpose. The cat's icon
+  hides the icon that falls past it for about a millisecond, so one run in
+  fifteen sampled that frame. Count such frames apart from real misses and
+  bound them (`BEHIND_ICON_FRAME_LIMIT` in `earthquake.spec.mjs`).
 
 Keep screenshots for reviewed visual baselines or documented review evidence.
 Automatic failure screenshots and traces cover routine failure diagnosis.

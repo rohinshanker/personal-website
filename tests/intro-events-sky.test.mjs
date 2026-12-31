@@ -1457,6 +1457,14 @@ test("C42 independently draws close offsets and waits for Home exit completion d
     win.setAttribute("aria-hidden", "true");
     return true;
   };
+  // Home's exit ends each window here. The scene also arms a recovery timer in
+  // real time at each close, and three closes can take longer than it to
+  // arrive on a busy machine, so the timers are held and only counted.
+  const recoveries = [];
+  world.window.setTimeout = (_callback, delay) => {
+    recoveries.push(delay);
+    return 0;
+  };
   const { ctx } = createScene(world);
   let settled = false;
   const run = Promise.all(terminal.PROGRAMS.map((p, i) => terminal.runProgram(ctx, p, i, 3))).then(
@@ -1483,6 +1491,7 @@ test("C42 independently draws close offsets and waits for Home exit completion d
   }
   await run;
   assert.equal(pending.length, 3, "duplicate callbacks never restart exit");
+  assert.equal(recoveries.length, 3, "each close arms one recovery");
   assert.equal(leftovers(world).length, 0);
   ctx.finish();
 });

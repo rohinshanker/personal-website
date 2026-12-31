@@ -1,5 +1,9 @@
 import { expect, test } from "./deterministic.mjs";
-import { consumeDiagnostics, installGameStatsBackend } from "./helpers/rendered-site.mjs";
+import {
+  consumeDiagnostics,
+  installGameStatsBackend,
+  settleWindowAnimations,
+} from "./helpers/rendered-site.mjs";
 
 const generator =
   "https://perchance.org/api/downloadGenerator?generatorName=sky-cotl-namegen&listsOnly=true";
@@ -20,6 +24,11 @@ for (const [width, height] of [
       await page.goto("/home.html");
       await page.locator('#about-window [data-close="about"]').click();
       await page.locator('.desktop-icon[data-app="game-progress"]').click();
+      // The window scales in steps while it opens. A press on one step and its
+      // release on the next land on different elements, and no click follows.
+      const progress = page.locator("#game-progress-window");
+      await expect(progress).toBeVisible();
+      await settleWindowAnimations(progress);
       await page.getByRole("button", { name: "Create Profile", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Leaderboard Profile" });
       const name = dialog.getByRole("combobox", { name: "Name", exact: true });
@@ -30,6 +39,7 @@ for (const [width, height] of [
       await name.focus();
       await name.press("ArrowDown");
       await name.press("Enter");
+      await settleWindowAnimations(dialog);
       const box = await dialog.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
