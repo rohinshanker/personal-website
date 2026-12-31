@@ -356,7 +356,7 @@ for (const screen of ["tablet", "wide"]) {
     assert.equal(run.sim.particles.length, 0);
     // The lookout leaves last, about eight seconds in, and the gas clears inside twelve.
     assert.equal(eventsOf(run, "exit").at(-1).actor, LOOKOUT);
-    assert.ok(lastExitOf(run) > 7.5 && lastExitOf(run) < 8.3, `${screen}: ${lastExitOf(run)}`);
+    assert.ok(lastExitOf(run) > 7.1 && lastExitOf(run) < 7.4, `${screen}: ${lastExitOf(run)}`);
     assert.ok(run.sim.time > 10 && run.sim.time < 12, `${screen} runs ${run.sim.time} s`);
   });
 }
@@ -640,23 +640,20 @@ test("patterns A to J are the approved table, unchanged, and fly round five's nu
   }
 });
 
-test("scout n flies at 1.5 + 0.05 (n − 1) times its pattern's speed, with no cap", () => {
-  assert.deepEqual(plain(Sim.SPEED), { base: 1.5, step: 0.05 });
-  assert.deepEqual(
-    [1, 2, 3, 8, 16].map((n) => Sim.speedOf(n)),
-    [1.5, 1.55, 1.6, 1.85, 2.25],
-  );
-  // One number and no second argument: nothing caps it.
-  assert.equal(Sim.speedOf.length, 1);
-  assert.equal(Sim.speedOf(40), 3.45);
+test("speed climbs by 0.05 through the lookout, then by 0.15 on either screen", () => {
+  assert.deepEqual(plain(Sim.SPEED), { base: 1.5, step: 0.05, lateStep: 0.15 });
   assert.deepEqual(plain(Sim.SQUAD.map((line) => line.at)), STARTS);
   for (const narrow of [false, true]) {
     const squad = [...Sim.schedule(narrow)];
-    // One number per crossing, from its place in the order of start. The
-    // lookout's landing counts in that order like any other crossing.
+    const opening = [1.5, 1.55, 1.6, 1.65, 1.7, 1.75, 1.8];
+    if (!narrow) opening.push(1.85);
+    const finish = narrow
+      ? [1.95, 2.1, 2.25, 2.4, 2.55, 2.7, 2.85]
+      : [2, 2.15, 2.3, 2.45, 2.6, 2.75, 2.9, 3.05];
+    assert.equal(squad[opening.length - 1].special, "lookout");
     assert.deepEqual(
       squad.map((line) => line.speed),
-      squad.map((_, index) => Math.round((1.5 + 0.05 * index) * 1e6) / 1e6),
+      [...opening, ...finish],
     );
     // The first starts when it did; every later gap is the table's, divided by
     // the speed of the scout that opens it.
@@ -667,8 +664,6 @@ test("scout n flies at 1.5 + 0.05 (n − 1) times its pattern's speed, with no c
       assert.ok(gap > 0 && Math.abs(gap - was / squad[index - 1].speed) < 1e-9);
     }
   }
-  assert.equal(Sim.schedule(false).at(-1).speed, 2.25);
-  assert.equal(Sim.schedule(true).at(-1).speed, 2.15);
   // The multiplier reaches the scout as data; the rider has none.
   const run = runEvent("desktop");
   for (const line of squadOf("desktop"))
@@ -703,7 +698,7 @@ test("a faster scout flies the same path: the same points, at the scaled times",
       const table = new Map(own.map((point) => [point.tick, point]));
       // At its own speed a scout's clock is the event's.
       for (const point of own) assert.ok(Math.abs(point.since - point.tick * Sim.STEP) < 1e-9);
-      for (const speed of [1.5, 1.85, 2.25]) {
+      for (const speed of [1.5, 1.85, 2.25, 2.85, 3.05]) {
         const label = `${screen} ${letter} at ${speed}×`;
         const fast = tickByTick(letter, screen, { special, speed });
         assert.ok(fast.length > 20, label);
@@ -729,7 +724,7 @@ test("a faster scout flies the same path: the same points, at the scaled times",
 test("a hold shortens with its scout's speed: two seconds of the scout's own clock", () => {
   for (const letter of LETTERS) {
     const own = eventsOf(runPattern(letter, "desktop"), "release", letter);
-    for (const speed of [1.5, 1.85, 2.25]) {
+    for (const speed of [1.5, 1.85, 2.25, 2.85, 3.05]) {
       const fast = eventsOf(runPattern(letter, "desktop", { speed }), "release", letter);
       assert.deepEqual(
         fast.map((release) => release.reason),
@@ -743,18 +738,18 @@ test("a hold shortens with its scout's speed: two seconds of the scout's own clo
       });
     }
   }
-  // A two-second hold of the pattern's is 1.33 s for the first scout and 0.89 s
+  // A two-second hold of the pattern's is 1.33 s for the first scout and 0.66 s
   // for a sixteenth; the band a hook stays bitten shrinks the same way.
   const [least, most] = Sim.HOLD.stick;
   assert.ok(
-    Math.abs(2 / Sim.speedOf(1) - 1.333) < 1e-3 && Math.abs(2 / Sim.speedOf(16) - 0.889) < 1e-3,
+    Math.abs(2 / Sim.speedOf(1) - 1.333) < 1e-3 && Math.abs(2 / Sim.speedOf(16) - 0.656) < 1e-3,
   );
-  // In the event: Armin's wire to the alert, Levi's dive at 1.95× and the last scout's swing.
+  // In the event: Armin's wire to the alert, Levi's dive at 2.15× and the last scout's swing.
   const run = runEvent("desktop");
   const held = (id) => eventsOf(run, "release", id)[0].held;
   assert.ok(Math.abs(held("armin-B") - 1.116) < 0.01, `${held("armin-B")}`);
-  assert.ok(Math.abs(held("levi-H") - 0.897) < 0.01, `${held("levi-H")}`);
-  assert.ok(Math.abs(held("hange-D") - 0.756) < 0.01, `${held("hange-D")}`);
+  assert.ok(Math.abs(held("levi-H") - 0.814) < 0.01, `${held("levi-H")}`);
+  assert.ok(Math.abs(held("hange-D") - 0.557) < 0.01, `${held("hange-D")}`);
   for (const line of squadOf("desktop"))
     for (const { held, reason } of eventsOf(run, "release", line.id)) {
       assert.ok(held <= most / line.speed + Sim.STEP, `${line.id} lets go by its band`);
@@ -799,13 +794,13 @@ test("every placed screen flies clean, nobody twice at once, eight frames or mor
       quickest: spans.reduce((best, span) => (span.frames < best.frames ? span : best)),
     };
   }
-  // The figures the manifest and README give.
+  // Approved B timing at seed 7.
   const near = (value, expected) => Math.abs(value - expected) < 0.06;
   const { desktop, phone } = lengths;
-  assert.ok(near(desktop.lastExit, 7.81) && near(desktop.over, 10.86), JSON.stringify(desktop));
-  assert.ok(near(phone.lastExit, 8.02) && near(phone.over, 11.07), JSON.stringify(phone));
-  // The seed only moves the last puff: the README's ranges, here over ten seeds.
-  const RANGES = { desktop: [10.7, 11.3], phone: [10.7, 11.3] };
+  assert.ok(near(desktop.lastExit, 7.14) && near(desktop.over, 10.32), JSON.stringify(desktop));
+  assert.ok(near(phone.lastExit, 7.38) && near(phone.over, 10.73), JSON.stringify(phone));
+  // The seed changes the final puff but leaves the choreography intact.
+  const RANGES = { desktop: [10.1, 10.42], phone: [10.01, 10.74] };
   for (const [screen, [least, most]] of Object.entries(RANGES)) {
     for (let seed = 1; seed <= 10; seed += 1) {
       const run = runEvent(screen, { seed });
@@ -820,7 +815,7 @@ test("every placed screen flies clean, nobody twice at once, eight frames or mor
   );
   assert.deepEqual(
     [desktop.quickest.id, desktop.quickest.speed, desktop.quickest.frames],
-    ["eren-E", 2, 29],
+    ["annie-J", 2.6, 24],
   );
 });
 
@@ -1109,10 +1104,10 @@ for (const screen of MAIN) {
     );
     assert.ok(passing.length >= 1, "a zip crosses during the flare");
 
-    // About eight seconds from the alert opening to the last scout out, and the
+    // Just over seven seconds from the alert opening to the last scout out, and the
     // gas it leaves is gone inside twelve.
     const lastExit = lastExitOf(run);
-    assert.ok(lastExit > 7.5 && lastExit < 8.3, `last exit at ${lastExit.toFixed(2)} s`);
+    assert.ok(lastExit > 7.1 && lastExit < 7.4, `last exit at ${lastExit.toFixed(2)} s`);
     const over = run.frames.at(-1).t;
     assert.ok(over > lastExit + Sim.GAS.life[0] && over < 12, `over at ${over.toFixed(2)} s`);
     assert.equal(run.sim.particles.length, 0);
@@ -1152,7 +1147,10 @@ for (const screen of MAIN) {
     const lastOther = Math.max(...others.map((event) => event.time));
     const letGo = stand.at(-1).t;
     assert.ok(Math.abs(letGo - lastOther) <= DT + 1e-9, `${letGo} against ${lastOther}`);
-    assert.ok(letGo - landed.time > 2.5, `she stands ${letGo - landed.time} s`);
+    assert.ok(
+      Math.abs(letGo - landed.time - (screen === "phone" ? 2.25 : 1.97)) < 0.03,
+      `she stands ${letGo - landed.time} s`,
+    );
     for (const point of run.tracks[LOOKOUT].filter((point) => point.t > letGo))
       assert.equal(point.surface, null);
     // The stand is the idle loop at the Credits window's pace: half a second a frame.
@@ -1165,7 +1163,7 @@ for (const screen of MAIN) {
       poses.map((held) => held.pose),
       poses.map((_, index) => (index === 0 ? "stride" : index % 2 ? "stand" : "stand2")),
     );
-    assert.ok(poses.length >= 6);
+    assert.equal(poses.length, screen === "phone" ? 6 : 5);
     for (const held of poses.slice(2, -1)) assert.ok(Math.abs(held.frames * DT - 0.5) <= DT + 1e-9);
     // Then she hooks the right edge and is the last out, at her place's speed:
     // as long from the jump as the same scout flown alone.
@@ -1352,7 +1350,7 @@ test("the lookout goes with a dragged alert, and leaves at once when it closes o
     assert.ok(Math.abs(end.x - (rest.x + 16)) < 1e-6, "she keeps her place along it");
     // She still waits for the rest, whose hooks find the alert where it now is, and leaves last.
     assert.ok(Math.abs(end.t - lastOtherOf(dragged)) <= DT + 1e-9, `${screen}: ${end.t}`);
-    assert.ok(end.t - landed > 2.5);
+    assert.ok(end.t > at + 0.6, "she remains through the second drag");
     assert.equal(eventsOf(dragged, "exit").at(-1).actor, LOOKOUT);
 
     // Closed, or dragged too near the top to stand on: she hooks out within a frame.
@@ -1530,7 +1528,7 @@ test("smoke keeps the event's clock: a faster scout leaves the same puffs, and e
   for (const letter of ["C", "E", "G"]) {
     // One scout and no rider, so nothing else draws from the seeded stream.
     const slow = puffsOf(letter, "desktop");
-    for (const speed of [1.5, 1.85, 2.25]) {
+    for (const speed of [1.5, 1.85, 2.25, 2.85, 3.05]) {
       const fast = puffsOf(letter, "desktop", speed);
       const label = `${letter} at ${speed}×`;
       // Puffs for the distance flown do not fall as the speed rises: on the same

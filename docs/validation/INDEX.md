@@ -35,6 +35,6 @@
 | Preserve the approved silent tremor and interactive icon recovery. | Earthquake, icon displacement, carrying crew, Neko lease, lazy loading and Administrator trigger. | 2026-12-11 | [earthquake-event.md](earthquake-event.md) |
 | Preserve the Minesweeper loss explosion independently of game results. | Lazy assets, chance, sound, exits, motion and Administrator controls. | 2026-12-20 | [minesweeper-loss-explosion.md](minesweeper-loss-explosion.md) |
 | Preserve the approved bottom-road van and Neko repair scene. | Onett event, shared displacement and crew, lazy resources and credits. | 2026-12-20 | [onett-car-event.md](onett-car-event.md) |
-| Preserve the approved scouts scene and interactive alert. | Wall breach simulation, lazy art, white gas, Credits and cleanup. | 2026-12-20 | [wall-breach-event.md](wall-breach-event.md) |
+| Preserve the approved scouts scene and interactive alert. | Wall breach simulation, lazy art, white gas, Credits and cleanup. | 2026-12-31 | [wall-breach-event.md](wall-breach-event.md) |
 | Shared motion preference and first-visit notice. | Entry, Home, Modeling, Video Editor and browser fixtures. | 2026-12-21 | [site-settings.md](site-settings.md) |
 | Preserve how often random events fire and how repeats are spaced. | Trigger odds, click counters, quiet checks, saved draw memory, cooldowns, the Start press and the exemptions. | 2026-12-21 | [random-event-frequency.md](random-event-frequency.md) |

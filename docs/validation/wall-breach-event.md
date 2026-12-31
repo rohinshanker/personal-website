@@ -2,7 +2,7 @@
 
 - Purpose: Preserve the approved scouts choreography and desktop interactivity.
 - Scope: Wall breach opening, pure simulation, canvas, loading, Credits and cleanup.
-- Last verified: 2026-12-20
+- Last verified: 2026-12-31
 
 The registered `wall-breach` keeps its interactive kind, standard probability,
 triggers, window preview and preload target. Four 360 ms shakes start at 0,
@@ -13,7 +13,10 @@ The alert is centred horizontally; its top is half the taskbar's top coordinate,
 
 `scripts/home/events/scout-sim.js` is the pure, fixed-step choreography. Its
 pattern table is pinned by Node tests. `schedule()` assigns sixteen crossings
-(fourteen below 600 CSS pixels) with speed `1.5 + 0.05 * index`. Each actor's
+(fourteen below 600 CSS pixels) starting at 1.5×. Each launch adds
+0.05× through Mikasa and 0.15× thereafter. The last launch reaches 3.05×
+on desktop and 2.85× on phones. Each gap uses the previous scout’s speed.
+Each actor's
 flight, sprite and wire clocks scale together; smoke and flare use real time.
 Erwin gallops on the taskbar line. Armin lands and fires upward at 750 sheet
 pixels per second without gravity, leaving a red trail through the top edge.
@@ -61,7 +64,7 @@ Run `node --test tests/wall-breach-scouts.test.mjs tests/credits-random-event-ar
 and `npx playwright test tests/ui/wall-breach.spec.mjs tests/ui/credits-random-event-art.spec.mjs --workers=1`.
 The browser spec samples drawn frames in page time, with real alert clicks,
 persistent dragged placement and lifecycle accounting. A test that acts on one
-moment of the scene holds it there: Mikasa stands for 2.6 s and the tableau
+moment of the scene holds it there: Mikasa stands for about 2 s and the tableau
 shows for 3.5 s, less than a busy runner can take over a screenshot and an
 accessibility scan. `start(page, { holdOnLanding: true })` and `holdTableau()`
 park the run's own frame callbacks through the spec's `requestAnimationFrame`

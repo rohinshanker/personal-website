@@ -233,7 +233,11 @@
       ["scout-smoke", "WallBreachScoutSmoke"],
       ["wall-breach", "homeEventWallBreach"],
     ])
-      await loadEventScript(name, namespace, "scouts-20261220");
+      await loadEventScript(
+        name,
+        namespace,
+        name === "scout-sim" ? "scouts-20261231" : "scouts-20261220",
+      );
     const entries = await Promise.all(
       ["erwin", ...window.WallBreachScoutArt.SCOUTS].map(async (name) => {
         const image = await startResourceLoad(`scout-${name}`, () => {

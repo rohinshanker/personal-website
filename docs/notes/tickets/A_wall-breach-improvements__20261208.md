@@ -3,10 +3,17 @@
 - Scope: Improve the Attack on Titan random event (`wall-breach`): its build-up, the breach itself and its alert window.
 - Status: active
 - Opened: 2026-12-08
-- Updated: 2026-12-20
-- Current State: The owner approved the seventh-round draft on 2026-12-20 ("everything looks good") and the production event was built from it the same day (see "Production build"). It is on `main` in the same push as this text, as the commit "Build approved wall breach scouts as a lazy production scene", and reaches the live site when he approves that push's release run. Stays open until he has seen it there. This ticket text was written by an agent and has not been reviewed by the owner.
+- Updated: 2026-12-31
+- Current State: Owner approved speed B on 2026-12-31. Version B is built in the isolated agent/scouts-speed-b worktree. The step increases from 0.05× to 0.15× after Mikasa launches. The final scout reaches 3.05× on desktop or 2.85× on phones. Pending release.
 - Verification: `node --test tests/wall-breach-scouts.test.mjs tests/credits-random-event-art.test.mjs tests/home-resource-loading.test.mjs`, `npx playwright test tests/ui/wall-breach.spec.mjs tests/ui/credits-random-event-art.spec.mjs --workers=1`, `node docs/assets-src/random-events/scouts/build-idle-strips.mjs --check`, `node scripts/update-game-integrity.mjs --check` and the full gates in `docs/validation/site-quality-gates.md`. What agents ran and rendered is under "Production build". The owner has watched the draft, not the production build.
 - Cleanup: Resolve after the owner has seen the scouts on the live site. The contract is in `docs/validation/wall-breach-event.md`; delete this ticket and its queue row.
+
+## Speed B (2026-12-31)
+
+The opening, physical speed limit, flare and lookout landing are unchanged.
+Last exit is 7.14 s on desktop and 7.38 s on phones. All 1,651 Node tests and
+49 Wall Breach and Credits UI checks passed locally. The rest of the browser
+release suite and live-site review remain outside this local pass.
 
 ## Production build (2026-12-20)
 

@@ -88,9 +88,8 @@
     drift: [14, 54],
     shapes: 6,
   };
-  // Scout n, in the order they start, flies at `base + step × (n − 1)` times
-  // its pattern's speed.
-  const SPEED = { base: 1.5, step: 0.05 };
+  // After the lookout launches, the remaining scouts pick up speed faster.
+  const SPEED = { base: 1.5, step: 0.05, lateStep: 0.15 };
   // The lookout holds each of her two idle frames this long, the pace of the
   // same loop in the Credits window; a brief stand bobs at `STAND_POSE`.
   const LOOKOUT = { pose: 0.5 };
@@ -326,8 +325,14 @@
     { role: "hange", pattern: "D", at: 10.2, entry: { depth: 140 } },
   ];
 
-  /** How many times its pattern's speed the nth scout to start flies. */
-  const speedOf = (n) => Math.round((SPEED.base + SPEED.step * (n - 1)) * 1e6) / 1e6;
+  const lookoutIndex = (lines) => lines.findIndex((line) => line.special === "lookout");
+
+  /** Speed of the nth launch. The lookout moves one place earlier on a phone. */
+  const speedOf = (n, lookout = lookoutIndex(SQUAD)) => {
+    const early = Math.min(n - 1, lookout);
+    const late = n - 1 - early;
+    return Math.round((SPEED.base + SPEED.step * early + SPEED.lateStep * late) * 1e6) / 1e6;
+  };
 
   /**
    * The squad for a screen, each with an id (the sheet, then its pattern), its
@@ -338,11 +343,17 @@
    */
   const schedule = (narrow = false) => {
     const lines = SQUAD.filter((line) => !(narrow && line.wide));
+    const lookout = lookoutIndex(lines);
     let delay = 0;
     return lines.map((line, index) => {
       const before = lines[index - 1];
-      delay = before ? delay + (line.at - before.at) / speedOf(index) : line.at;
-      return { ...line, id: `${line.role}-${line.pattern}`, speed: speedOf(index + 1), delay };
+      delay = before ? delay + (line.at - before.at) / speedOf(index, lookout) : line.at;
+      return {
+        ...line,
+        id: `${line.role}-${line.pattern}`,
+        speed: speedOf(index + 1, lookout),
+        delay,
+      };
     });
   };
 

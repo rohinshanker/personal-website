@@ -156,7 +156,7 @@ for (const [width, height, x, y] of [
       if (motion === "no-preference") {
         await page.waitForFunction(() => window.__frames.some((f) => f.round !== null));
         await page.screenshot({ path: info.outputPath("armin-flare.png") });
-        // Mikasa stands 2.6 s. The scene is held on her landing for the checks below.
+        // Mikasa stands about 2 s. The scene is held on her landing for the checks below.
         await held(page);
         await page.screenshot({ path: info.outputPath("mikasa.png") });
         const evidence = await page.evaluate(() => ({
@@ -191,7 +191,7 @@ for (const [width, height, x, y] of [
       expect(await cleaned(page)).toBe(true);
       if (motion === "reduce") return;
       // Answered while she stood there, Mikasa hooks away at once. Left alone
-      // she would have stood another 2.6 s.
+      // she would have stayed for about 2 s.
       const exit = await page.evaluate(() => {
         const lookout = (frame) => frame.actors.find((a) => a.special === "lookout");
         const stood = window.__frames[window.__heldAt];
@@ -208,17 +208,23 @@ for (const [width, height, x, y] of [
     });
   }
 }
-// Seed 7, approved beab68a draft's drawn-frame recordings.
+// Seed 7, approved version B. Only the launches after the lookout speed up.
 for (const [width, height, expected] of [
   [
     1280,
     800,
-    { arminLand: 2.7167, fire: 2.8792, mikasaLand: 4.4708, mikasaLeave: 7.125, mikasaGone: 7.8125 },
+    { arminLand: 2.7167, fire: 2.8792, mikasaLand: 4.4708, mikasaLeave: 6.45, mikasaGone: 7.1375 },
   ],
   [
     375,
     812,
-    { arminLand: 2.7167, fire: 2.8833, mikasaLand: 4.5333, mikasaLeave: 7.425, mikasaGone: 8.025 },
+    {
+      arminLand: 2.7167,
+      fire: 2.8833,
+      mikasaLand: 4.5333,
+      mikasaLeave: 6.7875,
+      mikasaGone: 7.3833,
+    },
   ],
 ])
   test(`full real-time run ${width}: draft beats, gas and frame budget`, async ({ page }, info) => {
@@ -283,6 +289,7 @@ for (const [width, height, expected] of [
         `${beat}: ${beats[beat]} vs draft ${time}`,
       ).toBeLessThanOrEqual(0.06);
     expect(result.count).toBe(width === 375 ? 14 : 16);
+    expect(result.last.actors.at(-1).speed).toBe(width === 375 ? 2.85 : 3.05);
     expect(result.last.actors.every((a) => a.mode === "gone")).toBe(true);
     // The budget is the scene's own work in a frame. The gap between frames is
     // recorded below but not asserted: a loaded runner drops frames by itself.
