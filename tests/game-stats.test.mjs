@@ -41,6 +41,28 @@ test("Game Stats keeps the Worker wiring and one independently managed window pe
   );
 });
 
+test("a Game Stats window is fitted to the viewport only while it is shown", async () => {
+  const source = await readHomeScript("gameStats");
+  const context = vm.createContext({});
+  vm.runInContext(
+    [
+      "const fitted = [];",
+      "const makeWindow = (name, ...classes) => ({ name, classList: { contains: (value) => classes.includes(value) } });",
+      "const clampWindowFullyIntoViewport = (windowElement) => fitted.push(windowElement.name);",
+      sourceBetween(
+        source,
+        "const clampGameStatsWindowIntoViewport =",
+        "\n\nconst positionNewGameStatsWindow",
+      ),
+      "[undefined, makeWindow('hidden', 'is-hidden'), makeWindow('closing', 'is-closing'), makeWindow('opening', 'is-opening'), makeWindow('resting')].forEach(clampGameStatsWindowIntoViewport);",
+      "globalThis.fitted = fitted;",
+    ].join("\n"),
+    context,
+  );
+
+  assert.deepEqual(plain(context.fitted), ["opening", "resting"]);
+});
+
 test("the production viewport pass positions every visible Game Stats window", async () => {
   const source = await readHomeScript("gameStats");
   const context = vm.createContext({});

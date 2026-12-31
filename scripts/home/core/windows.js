@@ -492,17 +492,48 @@
     return Math.max(0, window.innerHeight - rect.top);
   };
 
-  const readWindowTitleBarClampGeometry = (win, windowRect = null) => {
+  /**
+   * How far the opening or closing animation has scaled a window on each axis.
+   * Both scale it about its centre, so a length on screen divided by this is
+   * that length at rest.
+   */
+  const readWindowScale = (win) => {
+    const { scale } = getComputedStyle(win);
+    if (scale === "none") return { scaleX: 1, scaleY: 1 };
+    const [scaleX, scaleY = scaleX] = scale.split(" ").map(Number);
+    return { scaleX, scaleY };
+  };
+
+  /**
+   * The rectangle a window fills at rest. Positions are written for that
+   * rectangle, so one taken from the scaled outline moves the window by the
+   * difference between the two.
+   */
+  const readWindowRestRect = (win) => {
+    const outline = win.getBoundingClientRect();
+    const { scaleX, scaleY } = readWindowScale(win);
+    const width = outline.width / scaleX;
+    const height = outline.height / scaleY;
+    return {
+      left: outline.left + (outline.width - width) / 2,
+      top: outline.top + (outline.height - height) / 2,
+      width,
+      height,
+    };
+  };
+
+  const readWindowTitleBarClampGeometry = (win) => {
     const titleBar = win?.querySelector(".title-bar");
     if (!win || !titleBar) return null;
 
-    const rect = windowRect || win.getBoundingClientRect();
+    const rect = win.getBoundingClientRect();
     const titleRect = titleBar.getBoundingClientRect();
+    const { scaleX, scaleY } = readWindowScale(win);
     return {
-      height: titleRect.height,
-      offsetX: titleRect.left - rect.left,
-      offsetY: titleRect.top - rect.top,
-      width: titleRect.width,
+      height: titleRect.height / scaleY,
+      offsetX: (titleRect.left - rect.left) / scaleX,
+      offsetY: (titleRect.top - rect.top) / scaleY,
+      width: titleRect.width / scaleX,
     };
   };
 
@@ -542,7 +573,7 @@
 
   const clampWindowFullyIntoViewport = (win, { padding = 12 } = {}) => {
     if (!win) return null;
-    const rect = win.getBoundingClientRect();
+    const rect = readWindowRestRect(win);
     const clearance = getTaskbarViewportClearance();
     const availableWidth = Math.max(1, window.innerWidth - padding * 2);
     const availableHeight = Math.max(1, window.innerHeight - clearance - padding * 2);
@@ -656,7 +687,7 @@
   const readWindowDragGeometry = (win, placement, rect) => {
     const managedGeometry = placement?.dragGeometry?.(win, rect);
     if (managedGeometry) return managedGeometry;
-    const geometry = readWindowTitleBarClampGeometry(win, rect);
+    const geometry = readWindowTitleBarClampGeometry(win);
     return {
       ...titleBarBounds(geometry, getTaskbarViewportClearance()),
       ...(placement?.insets?.(win) || { insetX: 0, insetY: 0 }),
@@ -1379,8 +1410,8 @@
       ) {
         return [];
       }
-      const rect = win.getBoundingClientRect();
-      const geometry = readWindowTitleBarClampGeometry(win, rect);
+      const rect = readWindowRestRect(win);
+      const geometry = readWindowTitleBarClampGeometry(win);
       const position = clampWindowTitleBarPosition(win, rect.left, rect.top, geometry, clearance);
       const { insetX, insetY } = windowVisualInsets(win);
       return [{ win, left: position.left - insetX, top: position.top - insetY }];
@@ -1396,7 +1427,7 @@
 
   const readPortfolioWindowSizes = () =>
     [...document.querySelectorAll(".portfolio-window")].map((win) => {
-      const rect = win.getBoundingClientRect();
+      const rect = readWindowRestRect(win);
       return { win, width: rect.width, height: rect.height };
     });
 
@@ -1577,6 +1608,7 @@
     pauseActiveWindowMedia,
     playActiveAutoplayVideos,
     playMediaElement,
+    readWindowRestRect,
     registerActiveWindowObserver,
     registerActiveWindowKeyHandler,
     registerAdminControlsAccess,

@@ -120,7 +120,7 @@ test("Game Progress renders lifetime totals for its profile and every supported 
   );
   assert.match(
     source,
-    /onOpened: \(win\) => scheduleGameStatsWindowViewportClamp\(win\),\s*onTabChange: \(win\) => scheduleGameStatsWindowViewportClamp\(win\),/,
+    /onOpened: \(win\) => clampGameStatsWindowIntoViewport\(win\),\s*onTabChange: \(win\) => clampGameStatsWindowIntoViewport\(win\),/,
   );
 });
 

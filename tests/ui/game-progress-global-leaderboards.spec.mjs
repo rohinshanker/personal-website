@@ -85,17 +85,6 @@ for (const viewport of viewports) {
       for (const otherGame of games.filter((candidate) => candidate.slug !== game.slug)) {
         await expect(page.locator(`#game-stats-window-${otherGame.slug}`)).toBeHidden();
       }
-      // The window is moved into the viewport a frame after its opening animation
-      // ends. A press that spans that move releases off the button and closes nothing.
-      await expect
-        .poll(() =>
-          leaderboard.evaluate(
-            (element) =>
-              !element.classList.contains("is-opening") &&
-              element.dataset.gameStatsViewportClampScheduled !== "true",
-          ),
-        )
-        .toBe(true);
       await leaderboard.locator(`[data-close="game-stats-${game.slug}"]`).click();
       await expect(leaderboard).toBeHidden();
     }

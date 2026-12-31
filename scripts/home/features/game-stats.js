@@ -4067,45 +4067,17 @@
     renderGameProgressWindow();
   };
 
-  const scheduleGameStatsWindowViewportClamp = (windowElement) => {
-    if (!windowElement || windowElement.dataset.gameStatsViewportClampScheduled === "true") {
+  // The clamp measures the window at rest, so one that is still opening is
+  // fitted before its first frame instead of jumping once it has opened.
+  const clampGameStatsWindowIntoViewport = (windowElement) => {
+    if (
+      !windowElement ||
+      windowElement.classList.contains("is-hidden") ||
+      windowElement.classList.contains("is-closing")
+    ) {
       return;
     }
-
-    windowElement.dataset.gameStatsViewportClampScheduled = "true";
-    let onAnimationEnd = null;
-    const clampAfterOpening = () => {
-      if (windowElement.dataset.gameStatsViewportClampScheduled !== "true") return;
-      delete windowElement.dataset.gameStatsViewportClampScheduled;
-      if (onAnimationEnd) {
-        windowElement.removeEventListener("animationend", onAnimationEnd);
-      }
-      if (
-        windowElement.classList.contains("is-hidden") ||
-        windowElement.classList.contains("is-closing")
-      ) {
-        return;
-      }
-      clampWindowFullyIntoViewport(windowElement);
-    };
-
-    if (windowElement.classList.contains("is-opening")) {
-      onAnimationEnd = (event) => {
-        if (event.target !== windowElement || event.animationName !== "retro-window-open") {
-          return;
-        }
-        window.requestAnimationFrame(clampAfterOpening);
-      };
-      windowElement.addEventListener("animationend", onAnimationEnd);
-      window.setTimeout(() => {
-        if (!windowElement.classList.contains("is-opening")) {
-          clampAfterOpening();
-        }
-      }, 320);
-      return;
-    }
-
-    window.requestAnimationFrame(clampAfterOpening);
+    clampWindowFullyIntoViewport(windowElement);
   };
 
   const positionNewGameStatsWindow = (game, windowElement) => {
@@ -4133,7 +4105,6 @@
 
     windowElement.style.left = `${Math.round(left)}px`;
     windowElement.style.top = `${Math.round(top)}px`;
-    scheduleGameStatsWindowViewportClamp(windowElement);
   };
 
   const positionVisibleGameStatsWindows = () => {
@@ -4184,7 +4155,7 @@
     setWindowOpen(`game-stats-${game}`, true);
     renderGameStatsWindow(game);
     if (!wasVisible) positionNewGameStatsWindow(game, windowParts?.windowElement);
-    scheduleGameStatsWindowViewportClamp(windowParts?.windowElement);
+    clampGameStatsWindowIntoViewport(windowParts?.windowElement);
     void syncQueuedGameStats();
   };
 
@@ -4607,15 +4578,15 @@
 
   registerWindowLifecycle("game-progress", {
     onAlreadyOpen: (win) => {
-      scheduleGameStatsWindowViewportClamp(win);
+      clampGameStatsWindowIntoViewport(win);
       void syncQueuedGameStats();
     },
     onOpen: () => {
       renderGameProgressWindow();
       void syncQueuedGameStats();
     },
-    onOpened: (win) => scheduleGameStatsWindowViewportClamp(win),
-    onTabChange: (win) => scheduleGameStatsWindowViewportClamp(win),
+    onOpened: (win) => clampGameStatsWindowIntoViewport(win),
+    onTabChange: (win) => clampGameStatsWindowIntoViewport(win),
   });
 
   // Closing the sign-in window abandons the attempt in flight, so a reopened
@@ -4848,6 +4819,7 @@
     administratorPassword,
     administratorSignIn,
     cancelGameStatsAuthenticationWait,
+    clampGameStatsWindowIntoViewport,
     clampVisibleAdministratorWindow,
     createGameStatsEvent,
     createGameStatsHooks,
@@ -4857,7 +4829,6 @@
     renderGameProgressWindow,
     requestGameStatsAdministratorAuthentication,
     scheduleGameStatsPlayerNameMarquees,
-    scheduleGameStatsWindowViewportClamp,
     setAdministratorAuthenticationLayerElevated,
     startGameStatsSession,
     syncQueuedGameStats,

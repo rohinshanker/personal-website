@@ -3,7 +3,11 @@ import {
   SOLITAIRE_NESTED_INTERACTIVE,
   scanForViolations,
 } from "./helpers/accessibility-contracts.mjs";
-import { installGameStatsBackend, REVIEW_VIEWPORTS } from "./helpers/rendered-site.mjs";
+import {
+  installGameStatsBackend,
+  REVIEW_VIEWPORTS,
+  settleWindowAnimations,
+} from "./helpers/rendered-site.mjs";
 import { installIssuedGameIssuance } from "./helpers/verified-game-session.mjs";
 
 const API_BASE_URL = "https://game-stats.test";
@@ -469,23 +473,9 @@ const closeStatsWindow = async (page, game, app, stats) => {
 };
 
 const assertNoHorizontalOverflow = async (page, stats) => {
-  // The window is clamped a frame after its opening animation ends. While it
-  // opens it is drawn scaled, so its first frames sit inside any viewport.
-  await expect
-    .poll(
-      () =>
-        stats.evaluate((windowElement) => {
-          const rect = windowElement.getBoundingClientRect();
-          return (
-            !windowElement.classList.contains("is-opening") &&
-            rect.left >= 0 &&
-            rect.right <= window.innerWidth
-          );
-        }),
-      { message: "stats window should finish opening and clamping inside the viewport" },
-    )
-    .toBe(true);
-
+  // While it opens the window is drawn scaled, so its first frames would sit
+  // inside any viewport.
+  await settleWindowAnimations(stats);
   const layout = await stats.evaluate((windowElement) => {
     const rect = windowElement.getBoundingClientRect();
     const body = windowElement.querySelector(".window-body");

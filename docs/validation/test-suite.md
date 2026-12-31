@@ -144,10 +144,7 @@ because of it. The shapes to avoid:
 - Comparing exact rectangles while the window's opening animation still scales
   it. `settleWindowAnimations` in `tests/ui/helpers/rendered-site.mjs` waits
   for the window; headless Chromium counts that animation in frames, so a
-  loaded machine stretches it well past its 260 ms. A Game Stats window is
-  also clamped into the viewport one frame after that animation, and carries
-  `data-game-stats-viewport-clamp-scheduled` until it is; wait for the
-  attribute to go before checking that the window fits.
+  loaded machine stretches it well past its 260 ms.
 - Writing `scrollTop` while Chromium still animates a keyboard scroll. The
   write does not stop the animation, and the rest of its travel is applied
   afterwards. Poll the scroll to its end first.

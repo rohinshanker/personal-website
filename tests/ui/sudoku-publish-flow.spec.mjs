@@ -3,7 +3,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./deterministic.mjs";
 import { markFelizJuevesShownToday } from "./helpers/feliz-jueves.mjs";
 import { routeHomeScript } from "./helpers/home-script-routes.mjs";
-import { REVIEW_VIEWPORTS, settleFrames } from "./helpers/rendered-site.mjs";
+import {
+  REVIEW_VIEWPORTS,
+  settleFrames,
+  settleWindowAnimations,
+} from "./helpers/rendered-site.mjs";
 import { createIssuedGameResponder } from "./helpers/verified-game-session.mjs";
 
 test.setTimeout(300_000);
@@ -768,9 +772,8 @@ const expectGlobalSudokuResult = async (statsWindow, scenario) => {
 };
 
 const expectStatsWindowContained = async (page, statsWindow) => {
-  // The site clamps a stats window into the viewport one frame after its
-  // opening animation ends. Until then it is scaled and can overhang.
-  await expect(statsWindow).not.toHaveAttribute("data-game-stats-viewport-clamp-scheduled");
+  // While it opens the window is drawn scaled, which is not where it rests.
+  await settleWindowAnimations(statsWindow);
   const layout = await statsWindow.evaluate((windowElement) => {
     const bounds = windowElement.getBoundingClientRect();
     const body = windowElement.querySelector(".window-body");

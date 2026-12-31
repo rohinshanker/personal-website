@@ -13,6 +13,7 @@
     isAdminControlsAppId,
     isWindowVisible,
     nextWindowZIndex,
+    readWindowRestRect,
     registerActiveWindowObserver,
     registerWindowPlacement,
     restartWindowAnimation,
@@ -143,7 +144,7 @@
     };
   };
 
-  const getRandomEventWindowBounds = (win, rect = win.getBoundingClientRect()) => {
+  const getRandomEventWindowBounds = (win, rect = readWindowRestRect(win)) => {
     const { scale, insetX, insetY } = getRandomEventVisualInsets(win);
     const width = randomEventVisualScales.has(win)
       ? win.offsetWidth * scale

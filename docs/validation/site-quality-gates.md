@@ -189,6 +189,15 @@ with the shared runtime instead of forcing a reverse dependency. Event media
 watchers bind after all event families register; final viewport clamping runs
 after feature-specific size adjustments.
 
+A window is drawn scaled while its opening or closing animation runs, so its
+`getBoundingClientRect()` is then not where it rests. Code that writes a
+window's position, or lays it out by its size, measures it with
+`readWindowRestRect` (`core/windows.js`), which undoes that scale about the
+window's centre; a title-bar press finishes the opening animation first.
+Never wait for the animation to end before placing a window: it would be
+seen to move. `tests/ui/window-opening-geometry.spec.mjs` holds the
+animation at each keyframe to check both.
+
 For a future extraction, move one owning region per commit with its DOM and
 handlers. Update script order, entry warm-up, tests, and cache references together.
 Use `tests/helpers/home-scripts.mjs` for source paths. Run module-contract and
