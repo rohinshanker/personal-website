@@ -196,7 +196,12 @@ window's position, or lays it out by its size, measures it with
 window's centre; a title-bar press finishes the opening animation first.
 Never wait for the animation to end before placing a window: it would be
 seen to move. `tests/ui/window-opening-geometry.spec.mjs` holds the
-animation at each keyframe to check both.
+animation at each keyframe to check both. Three readers still take the
+scaled outline and were not examined for a fault: a press on a corner-resize
+handle, a double-click that expands or restores a window, and the event
+runtime's fallback for a window with no written position. The scale is
+undone about the centre, so an intro gag that squashes a window about its
+bottom edge is measured about 6% of its height off while it lasts.
 
 For a future extraction, move one owning region per commit with its DOM and
 handlers. Update script order, entry warm-up, tests, and cache references together.
