@@ -437,10 +437,12 @@
     });
   };
 
-  /** Opens a window on its first dated entry; a pinned row is never the default. */
+  /** Use the declared default when the opening view differs from the first dated entry. */
   const resetWindowToFirstTab = (win) => {
     if (!win) return;
-    const firstButton = win.querySelector(".selector-item[data-view]:not(.selector-item--pinned)");
+    const firstButton =
+      win.querySelector(".selector-item[data-default-view]") ??
+      win.querySelector(".selector-item[data-view]:not(.selector-item--pinned)");
     if (firstButton) selectWindowTab(win, firstButton.getAttribute("data-view"));
   };
 
@@ -865,7 +867,7 @@
     setPortfolioResponsiveState(win, nextWidth, nextHeight);
   };
 
-  const getAppWindow = (appId) => document.querySelector(`[data-app-window=\"${appId}\"]`);
+  const getAppWindow = (appId) => document.querySelector(`[data-app-window="${appId}"]`);
 
   const launchPromptErrorElement = (appId) =>
     getAppWindow(appId)?.querySelector("[data-launch-prompt-error]") || null;

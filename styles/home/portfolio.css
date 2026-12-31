@@ -1910,3 +1910,131 @@
   margin: 0 0 10px;
   width: 64px;
 }
+
+.gallery-frame--fit {
+  padding: 4px;
+}
+
+.gallery-frame--fit .gallery-scroll {
+  padding: 0;
+  height: auto;
+  max-height: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.gallery-frame--fit img,
+.matrix-preview,
+.project-enlarge img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.viewer-content[data-view^="projects-beng"] {
+  overflow-wrap: anywhere;
+}
+.viewer-content[data-view^="projects-beng"] h3 {
+  font-size: 22px;
+  line-height: 1.12;
+  hyphens: auto;
+}
+.is-portfolio-narrow .viewer-content[data-view^="projects-beng"] h3 {
+  font-size: 19px;
+}
+.viewer-content[data-view^="projects-beng"] p:not(.project-view-subtitle) {
+  line-height: 1.35;
+}
+.project-credit {
+  font-weight: bold;
+}
+.project-deck {
+  padding: 5px;
+}
+.project-deck + p {
+  margin-top: 12px;
+}
+button.project-enlarge,
+button.project-enlarge:active {
+  display: block;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  box-shadow: none;
+  cursor: zoom-in;
+  margin: 0 0 6px;
+}
+.project-reader {
+  border: 0;
+  padding: 3px;
+  background: var(--surface);
+  box-shadow: var(--border-window-outer), var(--border-window-inner);
+  width: min(1380px, calc(100vw - 24px));
+  height: min(920px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+}
+.project-reader[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.project-reader::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.project-reader .title-bar {
+  cursor: default;
+}
+.project-reader .title-bar-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-reader-media {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  background: #1c1f25;
+  box-shadow: var(--border-sunken-outer), var(--border-sunken-inner);
+  padding: 2px;
+}
+.project-reader-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.project-reader-media.is-zoomed img {
+  width: max(150%, 1000px);
+  height: auto;
+  max-width: none;
+}
+.project-reader-controls,
+.project-reader-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.project-reader-controls [hidden] {
+  display: none;
+}
+.project-reader-controls {
+  padding: 0 5px 5px;
+}
+.project-reader-controls button {
+  min-width: 62px;
+  padding: 0 9px;
+}
+.project-reader-pages span {
+  min-width: 66px;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .project-reader-pages {
+    order: -1;
+    flex-basis: 100%;
+  }
+}

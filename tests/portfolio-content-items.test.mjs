@@ -1,7 +1,4 @@
-// Content contract for the newest Projects items (Cyano Gene Visualizer,
-// win98-site-kit) and the pinned new-tab Substack row in Writing: order,
-// default selection, links and the figures each carousel lists.
-
+// Portfolio order, defaults, links and gallery assets.
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
@@ -34,12 +31,14 @@ const exists = (path) =>
     () => false,
   );
 
-test("Projects opens on the Cyano visualizer with the kit second and older items unchanged", async () => {
+test("Projects opens on the Cyano visualizer with both courses and Pichia next and older items unchanged", async () => {
   const projects = windowMarkup(await read("home.html"), "windows");
   const views = selectorViews(projects);
-  assert.deepEqual(views.slice(0, 6), [
+  assert.deepEqual(views, [
     "projects-cyano-gene-visualizer",
-    "projects-win98-site-kit",
+    "projects-beng-4825",
+    "projects-beng-4630",
+    "projects-pichia-visualizer",
     "projects-pulse-oximeter",
     "projects-tcp-congestion-control",
     "projects-ekg",
@@ -64,13 +63,87 @@ test("Projects opens on the Cyano visualizer with the kit second and older items
   assert.match(cyano, /href="https:\/\/cyanovisualizer\.rohinshankerme\.workers\.dev\/"/);
   assert.match(cyano, /href="https:\/\/github\.com\/rohinshanker\/isaacs-cyano-gene-selection"/);
   assert.match(cyano, /button-link--gold-glow[\s\S]*?Open the visualizer/);
-  assert.match(cyano, /Isaacs Lab/);
+  assert.doesNotMatch(projects, /win98-site-kit/);
+  const pichia = panel(projects, "projects-pichia-visualizer");
+  const list = projects.slice(0, projects.indexOf("</ul>"));
+  assert.match(
+    list,
+    /data-view="projects-pichia-visualizer"[\s\S]*?Isaacs Lab · Fall 2026 · Closed Beta/,
+  );
+  for (const section of [cyano, pichia]) {
+    assert.match(section, /Isaacs Lab · Fall 2026 · Closed Beta/);
+  }
+  assert.match(pichia, /<h3>Pichia Visualizer<\/h3>/);
+  assert.ok(pichia.includes('href="https://github.com/rohinshanker/pichia-visualizer"'));
+  assert.match(
+    pichia,
+    /data-src="assets\/projects\/pichia-visualizer\/pca-map.webp"\s+alt="Native codon PCA map[^"]+"/,
+  );
+});
 
-  const kit = panel(projects, "projects-win98-site-kit");
+test("Both course projects credit the team and include complete decks in the approved order", async () => {
+  const projects = windowMarkup(await read("home.html"), "windows");
+  for (const [code, course, credit] of [
+    ["4825", "BENG 4825/5825", "Rohin Shanker, Panos Ketonis, Stephanie Stainton"],
+    ["4630", "BENG 4630/5630", "Rohin, Sophia, Leo"],
+  ]) {
+    const view = panel(projects, "projects-beng-" + code);
+    const path = "assets/projects/beng-" + code;
+    assert.ok(view.includes(course + " · Fall 2026"));
+    assert.ok(view.includes('<p class="project-credit">' + credit + "</p>"));
+    assert.ok(view.includes('data-pdf="' + path + '/presentation.pdf"'));
+    assert.ok(view.includes('data-src="' + path + '/slide-01.webp"'));
+    assert.match(view, /data-slides="19"/);
+    assert.ok(await exists(path + "/presentation.pdf"));
+    for (let number = 1; number <= 19; number++) {
+      assert.ok(await exists(path + "/slide-" + String(number).padStart(2, "0") + ".webp"));
+    }
+    const [before, after] = view.split('class="gallery-frame project-deck"');
+    assert.equal(before.match(/<p>/g).length, 1);
+    if (code === "4825") {
+      assert.ok(before.includes('href="https://github.com/pketonis/BENG5825/tree/main"'));
+      assert.match(after, /Adding brain activity/);
+    } else {
+      assert.doesNotMatch(after, /<p>/);
+    }
+  }
+});
+
+test("Creative Work lists Matrix and the kit first and still opens on Pathfinder", async () => {
+  const creative = windowMarkup(await read("home.html"), "paint");
+  assert.deepEqual(selectorViews(creative), [
+    "creative-matrix-v1-screensaver",
+    "creative-win98-site-kit",
+    "creative-leaving-paradise",
+    "creative-my-brothers-ghost",
+    "creative-pathfinder",
+    "creative-poster-redesigns",
+  ]);
+  assert.match(
+    creative,
+    /class="selector-item is-active" type="button" data-view="creative-pathfinder"/,
+  );
+  const matrix = panel(creative, "creative-matrix-v1-screensaver");
+  assert.match(matrix, /<h3>Matrix Screensaver<\/h3>/);
+  assert.doesNotMatch(matrix, /captured from the live preview/);
+  assert.match(
+    matrix,
+    /data-src="assets\/creative-work\/matrix-v1-screensaver\/matrix-default.webp"\s+alt="Glowing green characters[^"]+"/,
+  );
+  for (const url of [
+    "https://github.com/rohinshanker/matrix-v1-screensaver",
+    "https://github.com/rohinshanker/matrix-v1-screensaver#readme",
+    "https://rohinshanker.github.io/matrix-v1-screensaver/",
+    "https://commons.wikimedia.org/wiki/File:Digital_rain_animation_medium_letters_shine.gif",
+  ]) {
+    assert.ok(matrix.includes('href="' + url + '"'));
+  }
+
+  const kit = panel(creative, "creative-win98-site-kit");
   assert.match(kit, /href="https:\/\/rohinshanker\.github\.io\/win98-site-kit\/"/);
   assert.match(kit, /href="https:\/\/github\.com\/rohinshanker\/win98-site-kit"/);
   assert.match(kit, /button-link--gold-glow[\s\S]*?Open showcase/);
-  for (const section of [cyano, kit]) {
+  for (const section of [matrix, kit]) {
     for (const link of section.matchAll(/<a\b[^>]*>/g)) {
       assert.match(link[0], /target="_blank"/);
       assert.match(link[0], /rel="noreferrer"/);
@@ -146,7 +219,7 @@ test("the new carousels list figures that exist, and their markup shows the firs
   ]);
   for (const [name, folder, count, imageId] of [
     ["cyanoProjectFigures", "assets/projects/cyano-gene-visualizer/", 3, "cyano-project-image"],
-    ["kitProjectFigures", "assets/projects/win98-site-kit/", 2, "kit-project-image"],
+    ["kitCreativeFigures", "assets/creative-work/win98-site-kit/", 2, "kit-creative-image"],
   ]) {
     const start = gallery.indexOf(`const ${name} = Object.freeze([`);
     assert.notEqual(start, -1, `Missing ${name}`);
@@ -167,7 +240,7 @@ test("the new carousels list figures that exist, and their markup shows the firs
     );
   }
   assert.match(gallery, /bindGalleryNavigation\(\s*cyanoProjectPrev,/);
-  assert.match(gallery, /bindGalleryNavigation\(\s*kitProjectPrev,/);
+  assert.match(gallery, /bindGalleryNavigation\(\s*kitCreativePrev,/);
   assert.match(gallery, /element: cyanoProjectImage,/);
-  assert.match(gallery, /element: kitProjectImage,/);
+  assert.match(gallery, /element: kitCreativeImage,/);
 });

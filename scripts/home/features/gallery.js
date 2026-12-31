@@ -29,12 +29,12 @@
   const cyanoProjectPrev = byId("cyano-project-prev");
   const cyanoProjectCounter = byId("cyano-project-counter");
   const cyanoProjectNext = byId("cyano-project-next");
-  const kitProjectImage = byId("kit-project-image");
-  const kitProjectCaption = byId("kit-project-caption");
-  const kitProjectDescription = byId("kit-project-description");
-  const kitProjectPrev = byId("kit-project-prev");
-  const kitProjectCounter = byId("kit-project-counter");
-  const kitProjectNext = byId("kit-project-next");
+  const kitCreativeImage = byId("kit-creative-image");
+  const kitCreativeCaption = byId("kit-creative-caption");
+  const kitCreativeDescription = byId("kit-creative-description");
+  const kitCreativePrev = byId("kit-creative-prev");
+  const kitCreativeCounter = byId("kit-creative-counter");
+  const kitCreativeNext = byId("kit-creative-next");
   const pulseProjectImage = byId("pulse-project-image");
   const pulseProjectCaption = byId("pulse-project-caption");
   const pulseProjectDescription = byId("pulse-project-description");
@@ -113,15 +113,15 @@
   ]);
 
   /** @type {ReadonlyArray<ImageGalleryItem>} */
-  const kitProjectFigures = Object.freeze([
+  const kitCreativeFigures = Object.freeze([
     {
-      src: "assets/projects/win98-site-kit/showcase-desktop.webp",
+      src: "assets/creative-work/win98-site-kit/showcase-desktop.webp",
       alt: "The win98-site-kit showcase desktop with the Projects, Minesweeper and Date and Time windows open.",
       title: "Showcase desktop",
       description: "Draggable windows, the dock, a game and the calendar, all built from the kit.",
     },
     {
-      src: "assets/projects/win98-site-kit/components-icon-browser.webp",
+      src: "assets/creative-work/win98-site-kit/components-icon-browser.webp",
       alt: "The Components demo window open on its searchable browser of 626 Windows icons.",
       title: "Components demo",
       description:
@@ -235,7 +235,7 @@
 
   let cyanoProjectIndex = 0;
 
-  let kitProjectIndex = 0;
+  let kitCreativeIndex = 0;
 
   let pulseProjectIndex = 0;
 
@@ -540,6 +540,112 @@
     previous.addEventListener("click", (event) => move(event, -1));
     next.addEventListener("click", (event) => move(event, 1));
   };
+
+  // The inline deck and enlarged reader share one slide index per project.
+  const setupProjectReader = () => {
+    const reader = byId("project-reader");
+    if (!reader) return;
+    const media = reader.querySelector(".project-reader-media");
+    const large = media.querySelector("img");
+    const pages = reader.querySelector(".project-reader-pages");
+    const download = reader.querySelector("a");
+    const zoom = reader.querySelector("[data-zoom]");
+    let activeDeck = null;
+
+    const setZoom = (zoomed) => {
+      media.classList.toggle("is-zoomed", zoomed);
+      zoom.textContent = zoomed ? "Zoom out" : "Zoom in";
+      media.scrollTo(0, 0);
+    };
+
+    const showImage = (image) => {
+      large.src = image.dataset.src;
+      large.alt = image.alt;
+      media.scrollTo(0, 0);
+      if (activeDeck) {
+        pages.querySelector("span").textContent =
+          activeDeck.querySelector(".gallery-counter").textContent;
+      }
+    };
+
+    for (const image of document.querySelectorAll(".project-enlarge img")) {
+      const panel = image.closest(".viewer-content");
+      const deck = image.closest(".project-deck");
+      if (deck) {
+        const count = Number(deck.dataset.slides);
+        const [previous, next] = deck.querySelectorAll(".gallery-controls button");
+        const counter = deck.querySelector(".gallery-counter");
+        const cover = image.dataset.src;
+        const label = image.alt;
+        let index = 0;
+        bindGalleryNavigation(
+          previous,
+          next,
+          count,
+          () => index,
+          (value) => {
+            index = value;
+          },
+          () => {
+            const number = String(index + 1).padStart(2, "0");
+            setGalleryImageSource(
+              image,
+              {
+                src: cover.replace("01.webp", number + ".webp"),
+                alt: label.replace(/1$/, String(index + 1)),
+              },
+              { trackDeferredSource: true },
+            );
+            setGalleryCounterText(counter, index, count);
+            if (activeDeck === deck) showImage(image);
+          },
+        );
+      }
+
+      for (const button of panel.querySelectorAll("[data-open-media]")) {
+        button.addEventListener("click", () => {
+          activeDeck = deck;
+          byId("project-reader-title").textContent = panel.querySelector("h3").textContent;
+          pages.hidden = download.hidden = !deck;
+          if (deck) {
+            download.href = deck.dataset.pdf;
+            download.download = deck.dataset.pdf.split("/").at(-2) + ".pdf";
+          } else {
+            download.removeAttribute("href");
+          }
+          setZoom(false);
+          showImage(image);
+          reader.showModal();
+        });
+      }
+    }
+
+    const turnPage = (forward) => {
+      activeDeck
+        .querySelector(
+          forward ? ".gallery-controls button:last-child" : ".gallery-controls button:first-child",
+        )
+        .click();
+    };
+    pages.querySelector("button").addEventListener("click", () => turnPage(false));
+    pages.querySelector("button:last-child").addEventListener("click", () => turnPage(true));
+    zoom.addEventListener("click", () => setZoom(!media.classList.contains("is-zoomed")));
+    for (const button of reader.querySelectorAll("[data-dismiss]")) {
+      button.addEventListener("click", () => reader.close());
+    }
+    reader.addEventListener("close", () => {
+      activeDeck = null;
+    });
+    reader.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (activeDeck && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        turnPage(event.key === "ArrowRight");
+      }
+    });
+  };
+
+  setupProjectReader();
 
   const setupGalleryControlLabels = (root = document) => {
     root.querySelectorAll(".gallery-controls button").forEach((button) => {
@@ -848,19 +954,19 @@
     return queueGallerySuccessors(cyanoProjectImage, cyanoProjectFigures, cyanoProjectIndex);
   };
 
-  const updateKitProjectFigure = () => {
+  const updateKitCreativeFigure = () => {
     setProjectFigureContent(
       {
-        image: kitProjectImage,
-        caption: kitProjectCaption,
-        description: kitProjectDescription,
-        counter: kitProjectCounter,
+        image: kitCreativeImage,
+        caption: kitCreativeCaption,
+        description: kitCreativeDescription,
+        counter: kitCreativeCounter,
       },
-      kitProjectFigures[kitProjectIndex],
-      kitProjectIndex,
-      kitProjectFigures.length,
+      kitCreativeFigures[kitCreativeIndex],
+      kitCreativeIndex,
+      kitCreativeFigures.length,
     );
-    return queueGallerySuccessors(kitProjectImage, kitProjectFigures, kitProjectIndex);
+    return queueGallerySuccessors(kitCreativeImage, kitCreativeFigures, kitCreativeIndex);
   };
 
   const updatePulseProjectFigure = () => {
@@ -974,9 +1080,9 @@
       items: cyanoProjectFigures,
     },
     {
-      element: kitProjectImage,
-      index: () => kitProjectIndex,
-      items: kitProjectFigures,
+      element: kitCreativeImage,
+      index: () => kitCreativeIndex,
+      items: kitCreativeFigures,
     },
     {
       element: pulseProjectImage,
@@ -1171,14 +1277,14 @@
   );
 
   bindGalleryNavigation(
-    kitProjectPrev,
-    kitProjectNext,
-    kitProjectFigures.length,
-    () => kitProjectIndex,
+    kitCreativePrev,
+    kitCreativeNext,
+    kitCreativeFigures.length,
+    () => kitCreativeIndex,
     (index) => {
-      kitProjectIndex = index;
+      kitCreativeIndex = index;
     },
-    updateKitProjectFigure,
+    updateKitCreativeFigure,
   );
 
   bindGalleryNavigation(

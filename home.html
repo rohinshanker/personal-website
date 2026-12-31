@@ -114,10 +114,10 @@
     <link rel="stylesheet" href="styles/home/apps/snake.css?v=html-semantics-20260927" />
     <link rel="stylesheet" href="styles/home/apps/sudoku.css?v=desktop-motion-20261228" />
     <!-- The Sudoku generator runs in a worker; main.js reads its versioned URL from here. -->
-    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" as="worker" />
+    <link rel="prefetch" id="sudoku-generator-source" href="scripts/home/sudoku-generator.worker.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" as="worker" />
     <link rel="stylesheet" href="styles/home/apps/game-stats.css?v=site-settings-20261221" />
     <link rel="stylesheet" href="styles/home/apps/life-counter.css?v=html-semantics-20260927" />
-    <link rel="stylesheet" href="styles/home/portfolio.css?v=desktop-motion-20261228" />
+    <link rel="stylesheet" href="styles/home/portfolio.css?v=portfolio-20261231" />
     <link rel="stylesheet" href="styles/home/study-resources.css?v=home-intro-release-1" />
     <link rel="stylesheet" href="styles/home/cursors.css?v=desktop-motion-20261228" />
     <script
@@ -125,7 +125,7 @@
       defer
     ></script>
     <script
-      src="scripts/home/core/resources.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13"
+      src="scripts/home/core/resources.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004"
       defer
     ></script>
   </head>
@@ -626,14 +626,40 @@
                 </button>
               </li>
               <li>
-                <button class="selector-item" type="button" data-view="projects-win98-site-kit">
-                  <img class="selector-thumb" data-src="assets/app-icons/ico/windows.ico" alt="" />
+                <button class="selector-item" type="button" data-view="projects-beng-4825">
+                  <img class="selector-thumb" data-src="assets/app-icons/ico/bar_graph.ico" alt="" />
                   <span>
-                    <span class="selector-title">win98-site-kit</span>
+                    <span class="selector-title">Does pre-stimulus cortical activity predict a mouse’s choice?</span>
                     <span class="selector-desc">
-                      Windows 98 desktop starter kit and CLI.
+                      Computational Neuroscience
                       <br />
-                      Fall 2026
+                      BENG 4825/5825
+                    </span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="selector-item" type="button" data-view="projects-beng-4630">
+                  <img class="selector-thumb" data-src="assets/app-icons/ico/help_book_big.ico" alt="" />
+                  <span>
+                    <span class="selector-title">Engineered Tregs for Autoimmune Suppression: iMOG-CAR-Treg</span>
+                    <span class="selector-desc">
+                      Immunoengineering
+                      <br />
+                      BENG 4630/5630
+                    </span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="selector-item" type="button" data-view="projects-pichia-visualizer">
+                  <img class="selector-thumb" data-src="assets/app-icons/ico/chart1.ico" alt="" />
+                  <span>
+                    <span class="selector-title">Pichia Visualizer</span>
+                    <span class="selector-desc">
+                      Explore gene and transcript data offline.
+                      <br />
+                      Isaacs Lab · Fall 2026 · Closed Beta
                     </span>
                   </span>
                 </button>
@@ -697,7 +723,7 @@
             <div class="viewer-content" data-view="projects-cyano-gene-visualizer">
               <div class="project-view-header">
                 <h3>Cyano Gene Visualizer</h3>
-                <p class="project-view-subtitle">Isaacs Lab · Fall 2026</p>
+                <p class="project-view-subtitle">Isaacs Lab · Fall 2026 · Closed Beta</p>
               </div>
               <div class="pdf-actions">
                 <a
@@ -724,8 +750,8 @@
                 or function, compare a shortlist, and design a reproducible gene panel whose export
                 records the data and scheme behind it.
               </p>
-              <div class="gallery-frame" id="cyano-project-gallery">
-                <div class="gallery-scroll gallery-scroll--pdf">
+              <div class="gallery-frame gallery-frame--fit" id="cyano-project-gallery">
+                <div class="gallery-scroll">
                   <img
                     id="cyano-project-image"
                     data-src="assets/projects/cyano-gene-visualizer/chromosome-tracks.webp"
@@ -746,23 +772,17 @@
                 one opens it in the gene visualizer.
               </p>
             </div>
-            <div class="viewer-content is-hidden" data-view="projects-win98-site-kit">
+            <div class="viewer-content is-hidden" data-view="projects-beng-4825">
               <div class="project-view-header">
-                <h3>win98-site-kit</h3>
-                <p class="project-view-subtitle">Fall 2026</p>
+                <h3>Does pre-stimulus cortical activity predict a mouse’s choice?</h3>
+                <p class="project-view-subtitle">BENG 4825/5825 · Fall 2026</p>
               </div>
+              <p class="project-credit">Rohin Shanker, Panos Ketonis, Stephanie Stainton</p>
               <div class="pdf-actions">
-                <a
-                  class="button-link button-link--gold-glow"
-                  href="https://rohinshanker.github.io/win98-site-kit/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open showcase
-                </a>
+                <button type="button" data-open-media>Open presentation</button>
                 <a
                   class="button-link"
-                  href="https://github.com/rohinshanker/win98-site-kit"
+                  href="https://github.com/pketonis/BENG5825/tree/main"
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -770,30 +790,87 @@
                 </a>
               </div>
               <p>
-                The reusable core of this website, published as a starter kit: the window manager,
-                dock, calendar, carousels, 98.css and the Windows icon library, plus games and apps
-                that an npx CLI adds from a registry. It has no build step and no backend, and every
-                package ships with its own tests.
+                Can we predict which way a mouse will turn before it sees a visual stimulus? We
+                compared predictions based on the mouse’s recent choices with predictions that also
+                included activity in its dorsal cortex.
               </p>
-              <div class="gallery-frame" id="kit-project-gallery">
-                <div class="gallery-scroll gallery-scroll--pdf">
-                  <img
-                    id="kit-project-image"
-                    data-src="assets/projects/win98-site-kit/showcase-desktop.webp"
-                    alt="The win98-site-kit showcase desktop with the Projects, Minesweeper and Date and Time windows open."
-                  />
-                </div>
+              <div class="gallery-frame project-deck" data-slides="19"
+                data-pdf="assets/projects/beng-4825/presentation.pdf">
+                <button type="button" class="project-enlarge" aria-label="Enlarge slide" data-open-media>
+                  <img data-src="assets/projects/beng-4825/slide-01.webp" alt="BENG 4825, slide 1" decoding="async" />
+                </button>
                 <div class="gallery-controls">
-                  <button type="button" id="kit-project-prev">Previous</button>
-                  <span class="gallery-counter" id="kit-project-counter" aria-live="polite">1 of 2</span>
-                  <button type="button" id="kit-project-next">Next</button>
+                  <button type="button" aria-label="Previous slide">Previous</button>
+                  <span class="gallery-counter" aria-live="polite">1 of 19</span>
+                  <button type="button" aria-label="Next slide">Next</button>
                 </div>
               </div>
-              <p class="project-view-subtitle" id="kit-project-caption" aria-live="polite">
-                Showcase desktop
+              <p>
+                Adding brain activity improved predictions for three of five mice. One mouse
+                accounted for most of the improvement. Because the two genotypes were recorded at
+                different times, we couldn’t separate the effects of genotype and recording period.
               </p>
-              <p class="project-figure-description" id="kit-project-description" aria-live="polite">
-                Draggable windows, the dock, a game and the calendar, all built from the kit.
+            </div>
+            <div class="viewer-content is-hidden" data-view="projects-beng-4630">
+              <div class="project-view-header">
+                <h3>Engineered Tregs for Autoimmune Suppression: iMOG-CAR-Treg</h3>
+                <p class="project-view-subtitle">BENG 4630/5630 · Fall 2026</p>
+              </div>
+              <p class="project-credit">Rohin, Sophia, Leo</p>
+              <div class="pdf-actions">
+                <button type="button" data-open-media>Open presentation</button>
+              </div>
+              <p>
+                For our immunoengineering project, we proposed iMOG-CAR-Treg, a regulatory T cell
+                therapy concept. Our presentation explores the rationale for targeting the
+                autoimmune response and the safety questions the proposal raises.
+              </p>
+              <div class="gallery-frame project-deck" data-slides="19"
+                data-pdf="assets/projects/beng-4630/presentation.pdf">
+                <button type="button" class="project-enlarge" aria-label="Enlarge slide" data-open-media>
+                  <img data-src="assets/projects/beng-4630/slide-01.webp" alt="BENG 4630, slide 1" decoding="async" />
+                </button>
+                <div class="gallery-controls">
+                  <button type="button" aria-label="Previous slide">Previous</button>
+                  <span class="gallery-counter" aria-live="polite">1 of 19</span>
+                  <button type="button" aria-label="Next slide">Next</button>
+                </div>
+              </div>
+            </div>
+            <div class="viewer-content is-hidden" data-view="projects-pichia-visualizer">
+              <div class="project-view-header">
+                <h3>Pichia Visualizer</h3>
+                <p class="project-view-subtitle">Isaacs Lab · Fall 2026 · Closed Beta</p>
+              </div>
+              <div class="pdf-actions">
+                <a
+                  class="button-link"
+                  href="https://github.com/rohinshanker/pichia-visualizer"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open repository
+                </a>
+              </div>
+              <p>
+                An offline viewer for exploring Colony 3 gene, RNA, codon-usage, PCA, chromosome,
+                and inferred-function data.
+              </p>
+              <p>
+                Search genes by identifiers, names, products, orthologs, or biological process.
+                Inspect evidence and codon frequencies, and compare selected transcripts in a
+                shortlist.
+              </p>
+              <button type="button" class="project-enlarge" aria-label="Enlarge PCA map" data-open-media>
+                <img
+                  data-src="assets/projects/pichia-visualizer/pca-map.webp"
+                  alt="Native codon PCA map with points colored by functional category."
+                  loading="lazy"
+                  decoding="async"
+                />
+              </button>
+              <p>
+                Native codon PCA map, colored by functional category.
               </p>
             </div>
             <div class="viewer-content is-hidden" data-view="projects-pulse-oximeter">
@@ -988,6 +1065,32 @@
           <div class="selector-panel">
             <ul class="selector-list">
               <li>
+                <button class="selector-item" type="button" data-view="creative-matrix-v1-screensaver">
+                  <img class="selector-thumb" data-src="assets/app-icons/ico/monitor_moon.ico" alt="" />
+                  <span>
+                    <span class="selector-title">Matrix Screensaver</span>
+                    <span class="selector-desc">
+                      Digital rain for macOS and Windows.
+                      <br />
+                      macOS · Windows
+                    </span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="selector-item" type="button" data-view="creative-win98-site-kit">
+                  <img class="selector-thumb" data-src="assets/app-icons/ico/windows.ico" alt="" />
+                  <span>
+                    <span class="selector-title">win98-site-kit</span>
+                    <span class="selector-desc">
+                      Windows 98 desktop starter kit and CLI.
+                      <br />
+                      Fall 2026
+                    </span>
+                  </span>
+                </button>
+              </li>
+              <li>
                 <button class="selector-item" type="button" data-view="creative-leaving-paradise">
                   <img class="selector-thumb selector-thumb--white" data-src="assets/creative-work/lp.webp" alt="" />
                   <span>
@@ -1014,7 +1117,7 @@
                 </button>
               </li>
               <li>
-                <button class="selector-item is-active" type="button" data-view="creative-pathfinder">
+                <button class="selector-item is-active" type="button" data-view="creative-pathfinder" data-default-view>
                   <img class="selector-thumb" data-src="assets/optimized/pathfinder-logo-96.png" alt="" />
                   <span>
                     <span class="selector-title">Pathfinder - Wear it Your Way</span>
@@ -1043,6 +1146,95 @@
           </div>
           <div class="panel-divider" role="separator" aria-orientation="vertical"></div>
           <div class="viewer-panel">
+            <div class="viewer-content is-hidden" data-view="creative-matrix-v1-screensaver">
+              <div class="project-view-header">
+                <h3>Matrix Screensaver</h3>
+                <p class="project-view-subtitle">macOS · Windows</p>
+              </div>
+              <div class="pdf-actions">
+                <a
+                  class="button-link button-link--gold-glow"
+                  href="https://rohinshanker.github.io/matrix-v1-screensaver/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Live preview
+                </a>
+                <a
+                  class="button-link"
+                  href="https://github.com/rohinshanker/matrix-v1-screensaver"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open repository
+                </a>
+              </div>
+              <p>
+                A screen saver for macOS and Windows inspired by Jahobr’s
+                <a href="https://commons.wikimedia.org/wiki/File:Digital_rain_animation_medium_letters_shine.gif" rel="noreferrer" target="_blank">digital rain animation</a>.
+              </p>
+              <p>
+                Download links for each version are in the
+                <a href="https://github.com/rohinshanker/matrix-v1-screensaver#readme" rel="noreferrer" target="_blank">README</a>.
+              </p>
+              <img
+                class="matrix-preview"
+                data-src="assets/creative-work/matrix-v1-screensaver/matrix-default.webp"
+                alt="Glowing green characters cascade down a black background in vertical streams led by bright white glyphs."
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <div class="viewer-content is-hidden" data-view="creative-win98-site-kit">
+              <div class="project-view-header">
+                <h3>win98-site-kit</h3>
+                <p class="project-view-subtitle">Fall 2026</p>
+              </div>
+              <div class="pdf-actions">
+                <a
+                  class="button-link button-link--gold-glow"
+                  href="https://rohinshanker.github.io/win98-site-kit/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open showcase
+                </a>
+                <a
+                  class="button-link"
+                  href="https://github.com/rohinshanker/win98-site-kit"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open repository
+                </a>
+              </div>
+              <p>
+                The reusable core of this website, published as a starter kit: the window manager,
+                dock, calendar, carousels, 98.css and the Windows icon library, plus games and apps
+                that an npx CLI adds from a registry. It has no build step and no backend, and every
+                package ships with its own tests.
+              </p>
+              <div class="gallery-frame gallery-frame--fit" id="kit-creative-gallery">
+                <div class="gallery-scroll">
+                  <img
+                    id="kit-creative-image"
+                    data-src="assets/creative-work/win98-site-kit/showcase-desktop.webp"
+                    alt="The win98-site-kit showcase desktop with the Projects, Minesweeper and Date and Time windows open."
+                  />
+                </div>
+                <div class="gallery-controls">
+                  <button type="button" id="kit-creative-prev">Previous</button>
+                  <span class="gallery-counter" id="kit-creative-counter" aria-live="polite">1 of 2</span>
+                  <button type="button" id="kit-creative-next">Next</button>
+                </div>
+              </div>
+              <p class="project-view-subtitle" id="kit-creative-caption" aria-live="polite">
+                Showcase desktop
+              </p>
+              <p class="project-figure-description" id="kit-creative-description" aria-live="polite">
+                Draggable windows, the dock, a game and the calendar, all built from the kit.
+              </p>
+            </div>
             <div class="viewer-content" data-view="creative-pathfinder">
               <h3>Pathfinder</h3>
               <div class="video-embed">
@@ -4307,6 +4499,26 @@
         </div>
       </div>
     </main>
+    <dialog class="project-reader" id="project-reader" aria-labelledby="project-reader-title">
+      <div class="title-bar">
+        <div class="title-bar-text" id="project-reader-title">Project</div>
+        <div class="title-bar-controls">
+          <button type="button" aria-label="Close" data-dismiss></button>
+        </div>
+      </div>
+      <div class="project-reader-media"><img alt="" /></div>
+      <div class="project-reader-controls">
+        <button type="button" data-dismiss autofocus>Back</button>
+        <div class="project-reader-pages" hidden>
+          <button type="button">Previous</button>
+          <span aria-live="polite"></span>
+          <button type="button">Next</button>
+        </div>
+        <button type="button" data-zoom>Zoom in</button>
+        <a class="button-link" download hidden>Save PDF</a>
+      </div>
+    </dialog>
+
 
     <div
       class="admin-countdown-overlay"
@@ -7617,37 +7829,37 @@
         </div>
       </div>
     </div>
-    <script src="scripts/home/game-stats-backend.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
+    <script src="scripts/home/game-stats-backend.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
     <script src="scripts/home/app-icon-manifest.js?v=game-stats-cloudflare-20260721" defer></script>
     <script src="scripts/home/system-alerts.js?v=repo-hygiene-20260927" defer></script>
-    <script src="scripts/home/core/dom.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/media.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/administrator-session.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
+    <script src="scripts/home/core/dom.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/media.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/administrator-session.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
     <script src="scripts/home/core/cursor-mode.js?v=desktop-motion-20261228" defer></script>
-    <script src="scripts/home/core/util.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/pointer-cursor.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/static-noise.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/activity.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/activation.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/core/windows.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
+    <script src="scripts/home/core/util.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/pointer-cursor.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/static-noise.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/activity.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/activation.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/core/windows.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
     <script src="scripts/home/modeling-portfolio.js?v=nhfw-shoots-20261220" defer></script>
     <script src="scripts/home/modeling-media-data.js?v=modeling-media-20261224" defer></script>
     <script src="scripts/home/modeling-media.js?v=modeling-media-20261224" defer></script>
     <script src="scripts/home/features/about.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/desktop.js?v=home-feature-modules-20261003" defer></script>
-    <script src="scripts/home/features/gallery.js?v=modeling-media-20261224" defer></script>
+    <script src="scripts/home/features/gallery.js?v=portfolio-20261231" defer></script>
     <script src="scripts/home/features/study.js?v=asset-paths-20261018" defer></script>
-    <script src="scripts/home/games/rules.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/games/minesweeper.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/games/snake.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/games/solitaire.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/games/sudoku.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/games/session.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/features/game-stats.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/features/snake.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/features/minesweeper.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/features/solitaire.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
-    <script src="scripts/home/features/sudoku.js?v=game-build-0f078dde917155004c8131ed8cb901122e759285b52c0311344a96dbf06fbf13" defer></script>
+    <script src="scripts/home/games/rules.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/games/minesweeper.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/games/snake.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/games/solitaire.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/games/sudoku.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/games/session.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/features/game-stats.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/features/snake.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/features/minesweeper.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/features/solitaire.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
+    <script src="scripts/home/features/sudoku.js?v=game-build-01b5c42ff338ece79697ae041f381712482c4e2777031e84be5c2ecc6f18e004" defer></script>
     <script src="scripts/home/features/life-counter.js?v=home-feature-modules-20261003" defer></script>
     <script src="scripts/home/features/neko.js?v=desktop-motion-20261228" defer></script>
     <script src="scripts/home/events/lightning.js?v=home-feature-modules-20261003" defer></script>

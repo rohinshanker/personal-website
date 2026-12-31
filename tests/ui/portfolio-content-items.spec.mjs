@@ -34,7 +34,7 @@ const expectContained = async (win, view) => {
 };
 
 const stepCarousel = async (panel, captions) => {
-  const image = panel.locator(".gallery-scroll > img[id$='-project-image']");
+  const image = panel.locator(".gallery-scroll > img[id$='-image']");
   const counter = panel.locator(".gallery-counter");
   const caption = panel.locator("[id$='-caption']");
   for (const [index, expected] of captions.entries()) {
@@ -43,13 +43,24 @@ const stepCarousel = async (panel, captions) => {
     await expect
       .poll(() => image.evaluate((img) => img.complete && img.naturalWidth))
       .toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        image.evaluate((img) => {
+          const { width, height } = img.getBoundingClientRect();
+          return Math.max(
+            Math.abs(height - img.parentElement.clientHeight),
+            Math.abs(height - (width * img.naturalHeight) / img.naturalWidth),
+          );
+        }),
+      )
+      .toBeLessThan(1);
     await panel.locator(".gallery-controls button").last().click();
   }
   await expect(counter).toHaveText(`1 of ${captions.length}`);
 };
 
 for (const viewport of viewports) {
-  test(`new Projects and Writing items render and navigate at ${viewport.name}`, async ({
+  test(`Projects, Creative Work and Writing items render and navigate at ${viewport.name}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -82,18 +93,102 @@ for (const viewport of viewports) {
     ]);
     await expectContained(projects, "projects-cyano-gene-visualizer");
 
-    await projects.locator('.selector-item[data-view="projects-win98-site-kit"]').click();
-    const kit = projects.locator('.viewer-content[data-view="projects-win98-site-kit"]');
-    await expect(kit).toBeVisible();
-    await expect(cyano).toBeHidden();
+    const select = async (win, view) => {
+      await win.locator(`.selector-item[data-view="${view}"]`).click();
+      const content = win.locator(`.viewer-content[data-view="${view}"]`);
+      await expect(content).toBeVisible();
+      await expectContained(win, view);
+      return content;
+    };
+    const reader = page.locator("#project-reader");
+    for (const code of ["4825", "4630"]) {
+      const panel = await select(projects, "projects-beng-" + code);
+      const counter = panel.locator(".gallery-counter");
+      await panel.getByRole("button", { name: "Previous slide" }).click();
+      await expect(counter).toHaveText("19 of 19");
+      await panel.getByRole("button", { name: "Next slide" }).click();
+      await expect(counter).toHaveText("1 of 19");
+      const launch = panel.getByRole("button", { name: "Open presentation" });
+      await launch.click();
+      await expect(reader).toBeVisible();
+      const pdf = reader.getByRole("link", { name: "Save PDF" });
+      await expect(pdf).toHaveAttribute(
+        "href",
+        "assets/projects/beng-" + code + "/presentation.pdf",
+      );
+      const [file] = await Promise.all([page.waitForEvent("download"), pdf.click()]);
+      expect(await file.failure()).toBeNull();
+      await reader.getByText("Next", { exact: true }).click();
+      await expect(counter).toHaveText("2 of 19");
+      await reader.getByText("Previous", { exact: true }).click();
+      await expect(counter).toHaveText("1 of 19");
+      await page.keyboard.press("ArrowLeft");
+      await expect(counter).toHaveText("19 of 19");
+      for (let i = 1; i <= 19; i++) {
+        await page.keyboard.press("ArrowRight");
+        await expect(reader.locator(".project-reader-pages span")).toHaveText(i + " of 19");
+        const img = reader.locator("img");
+        await expect(img).toHaveAttribute(
+          "src",
+          "assets/projects/beng-" + code + "/slide-" + String(i).padStart(2, "0") + ".webp",
+        );
+        await img.evaluate((image) => image.decode());
+      }
+      await reader.getByText("Zoom in").click();
+      expect(
+        await reader
+          .locator(".project-reader-media")
+          .evaluate((el) => el.scrollWidth > el.clientWidth),
+      ).toBe(true);
+      await reader.getByText("Zoom out").click();
+      await page.keyboard.press("Escape");
+      await expect(reader).toBeHidden();
+      await expect(launch).toBeFocused();
+      await panel.getByRole("button", { name: "Enlarge slide" }).click();
+      await expect(reader.locator(".project-reader-pages span")).toHaveText("19 of 19");
+      await reader.getByText("Back", { exact: true }).click();
+    }
+    const pichia = await select(projects, "projects-pichia-visualizer");
+    await pichia.getByRole("button", { name: "Enlarge PCA map" }).click();
+    await expect(reader).toBeVisible();
+    await expect(reader.locator("a")).toBeHidden();
+    await expect(reader.locator(".project-reader-pages")).toBeHidden();
+    await reader.locator("img").evaluate((img) => img.decode());
+    await reader.getByRole("button", { name: "Close" }).click();
+    await projects.getByRole("button", { name: "Close", exact: true }).click();
+
+    const creative = await openApp(page, "paint");
+    await expect(creative.locator(".selector-item.is-active")).toHaveAttribute(
+      "data-view",
+      "creative-pathfinder",
+    );
+    const matrix = await select(creative, "creative-matrix-v1-screensaver");
+    const animation = await matrix.locator(".matrix-preview").evaluate(async (img) => {
+      await img.decode();
+      const decoder = new ImageDecoder({
+        data: await (await fetch(img.src)).arrayBuffer(),
+        type: "image/webp",
+      });
+      await decoder.tracks.ready;
+      const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
+      decoder.close();
+      return { frameCount, loops: repetitionCount === Infinity };
+    });
+    expect(animation).toEqual({ frameCount: 50, loops: true });
+    const kit = await select(creative, "creative-win98-site-kit");
     await expect(kit.getByRole("link", { name: "Open showcase" })).toHaveAttribute(
       "href",
       "https://rohinshanker.github.io/win98-site-kit/",
     );
     await stepCarousel(kit, ["Showcase desktop", "Components demo"]);
-    await expectContained(projects, "projects-win98-site-kit");
-    await projects.getByRole("button", { name: "Close" }).click();
+    await creative.getByRole("button", { name: "Close" }).click();
 
+    await expect(creative).toBeHidden();
+    await openApp(page, "paint");
+    await expect(
+      creative.locator('.viewer-content[data-view="creative-pathfinder"]'),
+    ).toBeVisible();
+    await creative.getByRole("button", { name: "Close" }).click();
     const writing = await openApp(page, "taskmgr");
     const bioinformatics = '[data-view="writing-structural-bioinformatics"]';
     await expect(writing.locator(`.selector-item${bioinformatics}`)).toHaveClass(/is-active/);
