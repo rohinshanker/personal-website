@@ -15,7 +15,7 @@ Agent-written; the owner has read a summary in chat, not this file.
 - The scene rests for three seconds and then the cats carry the fallen icons back (`scripts/home/events/earthquake.js`). The spec installs the page clock and lets it run, so the scene keeps real time.
 - "bed fetch": after the scene reads `rest`, the test takes a screenshot and an accessibility scan and only then reads whether the fallen Neko icon is still translated and reachable. The failed run read neither: the rest was over. Nothing holds the scene while the scan runs.
 - "real mouse activates fallen … during carry": the test waits for the icon to be lifted 25 px and then pauses the clock. Its one failure came in a run of three specs together, and a later run cleared the folder that held its error before it was read, which was the agent's mistake. The same ten tests then passed 300 of 300 on the same two cores. A guess, not shown: the pause landed after the icon had been set down.
-- Until 2026-12-30 these tests paused the clock 100 ms ahead of the runner's time and failed outright when the runner stalled for longer (`A_release-run-ci-flakes__20261229.md`, last row). They now pause with `pauseClockSoon`, which takes the pause again after a miss; a pause that lands late is still late for the scene.
+- Until 2026-12-30 these tests paused the clock 100 ms ahead of the runner's time and failed outright when the runner stalled for longer (`docs/validation/test-suite.md`, "Browser fixtures and timing"). They now pause with `pauseClockSoon`, which takes the pause again after a miss; a pause that lands late is still late for the scene.
 
 ## What a repair would be
 

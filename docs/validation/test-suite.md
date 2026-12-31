@@ -240,7 +240,9 @@ The UI job runs fifteen shards, two workers per shard, with `fail-fast: false`
 and `retries: 0`. Tests are individually parallelizable. Each shard uploads a
 separate trace/failure-media/HTML-report artifact; the visual job runs in the
 pinned ARM container. A failed shard remains a failure instead of being hidden
-by a retry.
+by a retry. On GitHub's runners a shard takes two to five minutes from start to
+finish, setup included (2 min 09 s to 4 min 47 s in run 52724523759 of
+2026-12-30).
 
 When a shard's tests fail, its next step runs only those tests again with
 `--trace on` into `test-results/full-trace`, beside the first run's artifacts.
